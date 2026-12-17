@@ -1,0 +1,44 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{figstyle_tikz}
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    ybar=2pt,
+    bar width=9.5pt,
+    width=12.6cm,
+    height=4.0cm,
+    ymin=0, ymax=10.6,
+    ylabel={Host-Visible Block Writes (MB/s)},
+    ylabel style={font=\scriptsize, yshift=-2pt},
+    symbolic x coords={SQLite, AppendLog, OTA, LSM, SmallFiles, Rename, Xattr},
+    xtick=data,
+    xticklabels={SQLite\\WAL (80Hz), Append\\Logger, OTA\\Update, LSM\\Compact., Small\\Files, Rename\\Heavy, Zero-Data\\xattr},
+    xticklabel style={font=\tiny, align=center},
+    ytick={0,2,4,6,8,10},
+    yticklabel style={font=\tiny},
+    ymajorgrids=true,
+    grid style={gridc},
+    enlarge x limits=0.10,
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none, fill=none, font=\scriptsize},
+    nodes near coords,
+    every node near coord/.append style={font=\tiny, text=ink, yshift=0.5pt},
+]
+\addplot+[fill=cNone, draw=ink, line width=0.35pt] coordinates {
+    (SQLite, 2.55) (AppendLog, 1.10) (OTA, 1.56) (LSM, 6.67)
+    (SmallFiles, 8.01) (Rename, 5.32) (Xattr, 4.03)
+};
+\addplot+[fill=cWW, draw=ink, line width=0.35pt] coordinates {
+    (SQLite, 2.62) (AppendLog, 1.13) (OTA, 1.51) (LSM, 4.14)
+    (SmallFiles, 2.23) (Rename, 0.84) (Xattr, 0.89)
+};
+\legend{Default Linux (Unprotected), WearWall (1.0 MB/s Metadata Quota + 512 KB Burst)}
+
+% Divider between benign and high-churn workloads
+\draw[dashed, mute, line width=0.7pt] (rel axis cs:0.435, 0) -- (rel axis cs:0.435, 0.96);
+\node[font=\tiny\bfseries, text=cGreen, fill=cGreenL, rounded corners=1.5pt, inner sep=1.8pt]
+    at (rel axis cs:0.22, 0.91) {Benign: 0\% to --2.8\% ops impact};
+\node[font=\tiny\bfseries, text=cWW, fill=cWWL, rounded corners=1.5pt, inner sep=1.8pt]
+    at (rel axis cs:0.72, 0.91) {High Metadata Churn: --72\% to --84\% wear};
+\end{axis}
+\end{tikzpicture}
+\end{document}

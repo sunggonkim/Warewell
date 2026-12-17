@@ -1,0 +1,5 @@
+\section{Conclusion}\label{sec:conclusion}
+
+In this paper, we presented \WEARWALL, a three-layer storage isolation framework that closes the shared-journal accounting gap across logically separated containers on edge flash storage without kernel modifications.
+By decoupling NNLS-calibrated causality attribution from pre-journal-lock \texttt{SECCOMP\_RET\_USER\_NOTIF} admission pacing, \WEARWALL bounds shared \texttt{ext4/jbd2} wear and cross-container tail-latency interference without inducing priority inversion.
+Evaluated on Raspberry Pi 5 running Linux 6.18, \WEARWALL reduces multi-tenant attribution error by 11.2$\times$ over Linux default accounting (2.38~pp MAE), lowers chatty add-on wear by 74.7\% while doubling co-located \textit{SQLite} throughput and preserving zero false throttling on benign loggers, and adds 0.18\% end-to-end throughput overhead.

@@ -1,0 +1,56 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{figstyle_tikz}
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    ybar stacked,
+    bar width=11pt,
+    width=5.4cm,
+    height=4.0cm,
+    ymin=0, ymax=9.8,
+    ylabel={Host Write Rate (MB/s)},
+    ylabel style={font=\scriptsize, yshift=-3pt},
+    symbolic x coords={AtomicJSON, MQTTSpool, CrashLog, SQLiteDEL, SQLiteWAL},
+    xtick=data,
+    xticklabels={Atomic\\JSON, MQTT\\Spool, Crash\\Log, SQLite\\DEL, SQLite\\WAL},
+    xticklabel style={font=\tiny, align=center, yshift=1pt},
+    ytick={0,2,4,6,8},
+    yticklabel style={font=\tiny},
+    ymajorgrids=true,
+    grid style={gridc},
+    axis line style={ink, line width=0.5pt},
+    tick style={ink, line width=0.4pt},
+    enlarge x limits=0.14,
+    legend style={
+        at={(0.5,1.04)}, anchor=south,
+        legend columns=2,
+        draw=none, fill=none,
+        font=\tiny, /tikz/every even column/.append style={column sep=4pt}
+    },
+]
+% Task-attributed writes (what cgroup v2 sees)
+\addplot+[fill=cTeal, draw=ink, line width=0.35pt] coordinates {
+    (AtomicJSON, 1.67)
+    (MQTTSpool,  1.72)
+    (CrashLog,   3.89)
+    (SQLiteDEL,  6.41)
+    (SQLiteWAL,  5.11)
+};
+% Unaccounted jbd2 leaked writes
+\addplot+[fill=cNaive!85, draw=ink, line width=0.35pt, postaction={pattern=north east lines, pattern color=white}] coordinates {
+    (AtomicJSON, 6.47)
+    (MQTTSpool,  6.04)
+    (CrashLog,   0.08)
+    (SQLiteDEL,  0.00)
+    (SQLiteWAL,  1.36)
+};
+\legend{Task/cgroup Visible, Leaked via \texttt{jbd2}}
+
+\node[font=\tiny\bfseries, text=cNaive] at (axis cs:AtomicJSON,8.75) {79.5\%};
+\node[font=\tiny\bfseries, text=cNaive] at (axis cs:MQTTSpool,8.35) {77.9\%};
+\node[font=\tiny, text=mute] at (axis cs:CrashLog,4.55) {2.0\%};
+\node[font=\tiny, text=mute] at (axis cs:SQLiteDEL,7.0) {0\%};
+\node[font=\tiny\bfseries, text=cAmber] at (axis cs:SQLiteWAL,7.1) {21.0\%};
+\end{axis}
+\end{tikzpicture}
+\end{document}

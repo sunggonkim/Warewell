@@ -1,0 +1,185 @@
+\section{Evaluation}\label{sec:eval}
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.05}
+\caption{Evaluated Edge and Stress Storage Workloads}
+\label{tab:workloads}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{lll}
+\hline
+\textbf{Category} & \textbf{Workload} & \textbf{Persistence Pattern} \\
+\hline
+\multirow{5}{*}{Real Edge}
+ & \textit{SQLite WAL} & Embedded DB, 4~KB pages, \texttt{sync=FULL} \\
+ & \textit{SQLite DELETE} & Legacy rollback journal, \texttt{sync=FULL} \\
+ & \textit{AtomicJSON} & 256~B tmp + \texttt{fsync} + \texttt{rename} + dir \texttt{fsync} \\
+ & \textit{MQTTSpool} & 512~B spool create + \texttt{fsync} + \texttt{unlink} + dir \texttt{fsync} \\
+ & \textit{CrashLog} & 128~B retry-loop error log + \texttt{fsync} \\
+\hline
+\multirow{4}{*}{Benign}
+ & \textit{AppendLog} & 256~B $\times$ 8 log batch + \texttt{fdatasync} (~50~Hz) \\
+ & \textit{OTAUpdate} & 1~MB firmware write + \texttt{fsync} + atomic \texttt{rename} \\
+ & \textit{LSMCompact} & WAL append + 64~KB SST flush + \texttt{rename} \\
+ & \textit{SeqData} & 256~KB sequential write + \texttt{fsync} (~5~Hz) \\
+\hline
+\multirow{4}{*}{High-Churn}
+ & \textit{SmallFiles} & 512~B create + \texttt{fsync} + \texttt{unlink} churn \\
+ & \textit{RenameHeavy} & Rapid directory \texttt{rename} + dir \texttt{fsync} \\
+ & \textit{ZeroXattr} & 0~B data \texttt{fsetxattr} + \texttt{fsync} loop \\
+ & \textit{MultiProc4x} & 4 forked workers running \textit{ZeroXattr} \\
+\hline
+\end{tabular}
+\end{table}
+
+We evaluate \WEARWALL across five experimental suites answering five questions.
+First, how accurately does the causality model attribute shared \texttt{jbd2} writes under concurrent compound transactions (Sec.~\ref{sec:eval_attrib})?
+Second, how well does \WEARWALL isolate a realistic four-container edge stack without harming benign services (Sec.~\ref{sec:eval_edge})?
+Third, how does \WEARWALL generalize across seven diverse storage workloads and extend estimated flash lifetime (Sec.~\ref{sec:eval_workloads})?
+Fourth, how well does \WEARWALL withstand extreme metadata churn, multi-process \texttt{fork} scaling, and simultaneous three-tenant contention (Sec.~\ref{sec:eval_stress})?
+Fifth, what are the supervision overhead, 16~KB page-coalescing behavior, and bypass hardening properties (Sec.~\ref{sec:eval_overhead})?
+
+\noindent\textbf{Testbed and Workloads.}
+All experiments run live on a Raspberry Pi 5 (quad-core Arm Cortex-A76 at 2.4~GHz, 8~GB LPDDR4X) running Debian Raspberry Pi OS with Linux 6.18.50 (16~KB kernel page size) on a 238~GB microSD card (\texttt{mmcblk0}) formatted with \texttt{ext4} (4~KB block size, \texttt{data=ordered}, \texttt{mq-deadline} scheduler).
+Table~\ref{tab:workloads} summarizes the 13 evaluated workloads covering realistic edge applications, benign background services, and high-churn stress patterns.
+\textit{SQLite} runs stock version 3.46.1 via Python's standard \texttt{sqlite3} module over a 1,000-row table with random single-row updates under \texttt{PRAGMA synchronous=FULL}.
+
+\noindent\textbf{Baselines and Metrics.}
+We compare four policies inside the identical \texttt{wearwall\_gate} harness.
+\textit{Default Linux} (\texttt{none}) applies no admission pacing, reflecting standard \texttt{cgroup v2} behavior where \texttt{jbd2} writes bypass per-container limits.
+\textit{Naive fsync} caps \texttt{fsync} and \texttt{fdatasync} uniformly at 40~ops/s per container.
+\textit{Global jbd2} (\texttt{global\_stall}) enforces a shared global metadata token bucket across all containers, modeling direct throttling of the shared journal.
+\WEARWALL enforces per-container causality-attributed wear quotas with burst allowances.
+We report host-visible block writes from \texttt{/sys/block/mmcblk0/stat} (sectors $\times$ 512~B), block-layer write amplification (BL-WAF) relative to logical bytes, \texttt{jbd2} transaction counts from \texttt{/proc/fs/jbd2/mmcblk0p2-8/info}, application throughput (TPS or ops/s), and P50/P99 latency.
+Projected endurance uses a 50~TBW consumer TLC microSD lower-bound estimate from host-visible writes.
+
+\subsection{Causality-Aware Attribution Accuracy}\label{sec:eval_attrib}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig4_attribution.pdf}
+    \caption{Multi-tenant shared-journal attribution accuracy across four concurrent compound-transaction mixes (10 tenants total), showing mean absolute error (MAE) and maximum error on the left and representative tenant shares against ground truth on the right.}
+    \label{fig:attrib}
+\end{figure*}
+
+To evaluate Layer~1 attribution under concurrent shared transactions, we calibrated $(\alpha, \beta, \gamma)$ from seven 5~s isolated ground-truth runs and then tested four out-of-sample concurrent multi-tenant mixes lasting 6~s each.
+For each concurrent mix, ground-truth tenant share combines exact task \texttt{write\_bytes} with each tenant's executed operation count weighted by its isolated \texttt{jbd2} cost per operation, normalized to the measured unaccounted residual so compound-transaction batching discounts are reflected fairly.
+
+\noindent\textbf{Accuracy across Compound Mixes.}
+Figure~\ref{fig:attrib} compares \WEARWALL against Linux default accounting (\texttt{task\_write\_bytes} only) and naive handle-count proportional attribution ($H_i / \sum H_j$).
+Across all 10 tenants in the four mixes (\textit{Mix1} pairing \textit{ZeroXattr} with \textit{SQLite WAL}, \textit{Mix2} pairing 1~B \texttt{rename+xattr} with \textit{SeqData}, \textit{Mix3} running three-way \textit{ZeroXattr}, \textit{SmallFiles}, and \textit{SQLite WAL}, and \textit{Mix4} running three-way \textit{RenameHeavy}, \textit{AppendLog}, and \textit{SeqData}), Linux default accounting incurs 26.74~pp MAE and up to 67.21~pp error because \textit{ZeroXattr} and \textit{RenameHeavy} report 0.0\% host share while generating 51.7\% and 67.2\% of physical block writes.
+Naive handle-only splitting lowers MAE to 7.07~pp (max 17.80~pp) but misattributes sync-heavy workloads such as \textit{SQLite WAL} in \textit{Mix1} (13.9~pp error), which triggers frequent commits with minimal directory handle counts.
+By incorporating handles, dirty metadata blocks, and sync triggers together, \WEARWALL achieves 2.38~pp MAE (max 7.99~pp), improving attribution accuracy by 11.2$\times$ over Linux default and 3.0$\times$ over handle-only splitting.
+In \textit{Mix1}, \WEARWALL estimates \textit{ZeroXattr} at 52.4\% versus 51.7\% ground truth (0.6~pp error), and in \textit{Mix2} it estimates 1~B \texttt{rename+xattr} at 86.4\% versus 85.7\% (0.7~pp error) without blaming co-running \textit{SeqData}.
+Shared background overhead remained 0.0\% across all four mixes, confirming that no unrelated system traffic corrupted attribution.
+
+\subsection{Realistic Four-Container Edge Stack}\label{sec:eval_edge}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{fig5_edge_stack.pdf}
+    \caption{Isolation performance on a realistic four-container edge stack (\textit{SQLite WAL} core DB, \textit{AtomicJSON} add-on, \textit{MQTTSpool} add-on, and benign \textit{AppendLog} sensor logger) across four policies.}
+    \label{fig:edge_stack}
+\end{figure*}
+
+To test real-world edge consolidation without synthetic attacks, we ran four persistent containers concurrently for 6~s on one \texttt{ext4} microSD partition, comprising a core \textit{SQLite WAL} database (3.0~MB/s quota, 512~KB burst), two chatty third-party add-ons (\textit{AtomicJSON} and \textit{MQTTSpool}, each assigned a 350~KB/s wear cap equivalent to 30~GB/day with 64~KB burst), and a benign background \textit{AppendLog} sensor logger (600~KB/s quota, 256~KB burst).
+
+\noindent\textbf{Core Database Recovery and Zero False Throttling.}
+Running alone, the core \textit{SQLite WAL} database sustains 323.3~TPS with 2.45~ms P50 and 7.31~ms P99 commit latency.
+Under \textit{Default Linux}, the two chatty add-ons inject 4.82~MB/s (407~GB/day) of predominantly leaked \texttt{jbd2} writes, collapsing core \textit{SQLite} to 73.4~TPS (22.7\% of solo throughput) and inflating P99 latency to 25.13~ms (Figure~\ref{fig:intro_b} and Figure~\ref{fig:edge_stack}).
+\textit{Naive fsync} degrades core \textit{SQLite} further to 40.0~TPS (36.01~ms P99) and falsely throttles the benign sensor logger 224 times.
+\textit{Global jbd2} leaves core \textit{SQLite} stalled at 76.7~TPS (21.74~ms P99) due to shared journal debt while falsely pacing the sensor logger 143 times.
+In contrast, \WEARWALL paces only \textit{AtomicJSON} and \textit{MQTTSpool} outside kernel locks, slashing their combined wear by 74.7\% (4.82 to 1.22~MB/s), doubling core \textit{SQLite} throughput to 153.2~TPS (+109\% over \textit{Default Linux}), and lowering core P99 latency by 43.9\% (25.13 to 14.11~ms).
+Meanwhile, the benign sensor logger incurs zero pacing delays and completes 254 batches (+11.4\% higher than \textit{Default Linux}'s 228 batches) due to reduced \texttt{jbd2} lock contention.
+
+\subsection{Workload Generality and Flash Endurance}\label{sec:eval_workloads}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig6_workloads.pdf}
+    \caption{Host-visible block write rates across seven diverse workloads under Default Linux and \WEARWALL (1.0~MB/s metadata quota + 512~KB burst). Benign workloads remain unthrottled whereas high-churn metadata workloads drop by 72.2\% to 84.0\%.}
+    \label{fig:workloads}
+\end{figure*}
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.05}
+\caption{Seven-Workload Generality and Estimated 50~TBW MicroSD Lifetime (Unprotected $\rightarrow$ \WEARWALL)}
+\label{tab:workloads_res}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{lrrrrr}
+\hline
+\textbf{Workload} & \textbf{Unacc.} & \textbf{None (MB/s)} & \textbf{WW (MB/s)} & \textbf{Ops $\Delta$} & \textbf{Est. Life} \\
+\hline
+\textit{SQLite WAL} (80~Hz) & 36.5\% & 2.55 & 2.62 & +0.6\% & 217 $\rightarrow$ 211~d \\
+\textit{AppendLog} & 27.9\% & 1.10 & 1.13 & 0.0\% & 501 $\rightarrow$ 488~d \\
+\textit{OTAUpdate} & 7.2\% & 1.56 & 1.51 & $-$2.8\% & 354 $\rightarrow$ 365~d \\
+\textit{LSMCompact} & 45.6\% & 6.67 & 4.14 & $-$36.9\% & 83 $\rightarrow$ 133~d \\
+\textit{SmallFiles} & 66.7\% & 8.01 & 2.23 & $-$72.2\% & 69 $\rightarrow$ 247~d \\
+\textit{RenameHeavy} & 99.9\% & 5.32 & 0.84 & $-$85.0\% & 104 $\rightarrow$ 655~d \\
+\textit{ZeroXattr} & 99.9\% & 4.03 & 0.89 & $-$77.8\% & 137 $\rightarrow$ 619~d \\
+\hline
+\end{tabular}
+\end{table}
+
+We next evaluate generality across seven distinct workloads under one uniform \WEARWALL metadata policy (1.0~MB/s metadata quota, 512~KB burst), summarized in Figure~\ref{fig:workloads} and Table~\ref{tab:workloads_res}.
+
+\noindent\textbf{Selective Wear Containment.}
+Benign workloads remain within the metadata quota or burst allowance and suffer negligible throughput change.
+\textit{SQLite WAL} at a realistic 80~tx/s edge rate changes by +0.6\%, \textit{AppendLog} changes by 0.0\%, and three consecutive 1~MB atomic \textit{OTAUpdate} bursts change by $-$2.8\%.
+Unbounded background \textit{LSMCompact} generates 6.67~MB/s (45.6\% unaccounted metadata) and is smoothly bounded to 4.14~MB/s ($-$36.4\% host wear), extending estimated 50~TBW flash endurance from 83 to 133 days.
+High-churn metadata workloads (\textit{SmallFiles}, \textit{RenameHeavy}, and \textit{ZeroXattr}) leak 66.7\% to 99.9\% of writes under default Linux and drop by 72.2\%, 84.0\%, and 77.8\% under \WEARWALL, extending estimated microSD lifetime by 3.6$\times$ to 6.3$\times$ (e.g., 104 to 655 days for \textit{RenameHeavy}).
+
+\subsection{Isolation under Extreme Churn and Multi-Process Stress}\label{sec:eval_stress}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig7_stress_coalesce.pdf}
+    \caption{Co-located \textit{SQLite WAL} throughput across extreme single-process, 4-process \texttt{fork}, and 3-way simultaneous contention scenarios on the left, and 16~KB folio amplification versus dirty-page coalescing across 400 1-byte overwrites on the right.}
+    \label{fig:stress}
+\end{figure*}
+
+To verify resilience against worst-case metadata loops and multi-process contention, we co-located an unconstrained \textit{SQLite WAL} database (324.9~TPS alone, 7.28~ms P99) with four high-intensity stress scenarios (Figure~\ref{fig:stress}, left).
+
+\noindent\textbf{Single-Process, Fork-Inheritance, and Multi-Tenant Contention.}
+Against \textit{ZeroXattr} (S1, 99.9\% unaccounted) and 1~B \texttt{rename+xattr} (S2), \textit{Default Linux} drops \textit{SQLite} to 98.5 and 95.8~TPS (30.3\% and 29.5\% of solo throughput), \textit{Naive fsync} drops it to 39.9~TPS (32.14 to 43.61~ms P99), and \textit{Global jbd2} stalls it at 97.0 and 95.1~TPS (16.63 to 17.36~ms P99).
+\WEARWALL restores \textit{SQLite} to 266.1~TPS (81.9\%, 7.50~ms P99) in S1 and 231.2~TPS (71.1\%, 10.90~ms P99) in S2 while reducing high-churn tenant wear by 86.6\% and 85.0\%.
+When a noisy container spawns four child processes via \texttt{fork} (S3, \textit{MultiProc4x}), seccomp filter inheritance bounds all children jointly under one quota, restoring \textit{SQLite} to 264.6~TPS (81.4\%, 7.34~ms P99, within 0.06~ms of solo execution) and reducing combined child wear by 86.7\% (3.01 to 0.40~MB/s).
+In a symmetric fair-share test where both a 100~Hz \textit{SQLite WAL} tenant and \textit{ZeroXattr} receive an identical 1.2~MB/s quota (zero tier asymmetry), \textit{SQLite} experiences zero pacing delays and lowers P50 latency by 35.7\% (7.45 to 4.79~ms), while \textit{ZeroXattr} is paced 945 times ($-$64.7\% wear).
+Finally, under three simultaneous high-churn tenants (\textit{ZeroXattr}, 1~B \texttt{rename+xattr}, and \textit{SmallFiles}) running alongside \textit{SQLite} (D4), \WEARWALL triples \textit{SQLite} throughput from 72.5 to 216.6~TPS (+199\%) and lowers P99 latency from 22.59 to 12.25~ms ($-$45.8\%), while all three paced tenants complete bounded operations (104, 43, and 66 ops), confirming zero starvation.
+
+\subsection{Overhead, Coalescing, and Bypass Hardening}\label{sec:eval_overhead}
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.05}
+\caption{Supervision Overhead on Unconstrained \textit{SQLite WAL} (3 Interleaved 5~s Trials, Zero Pacing)}
+\label{tab:overhead}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{lrrrrr}
+\hline
+\textbf{Config} & \textbf{TPS} & \textbf{P50 (ms)} & \textbf{P99 (ms)} & \textbf{Hook Avg/P99} & \textbf{Sup. CPU} \\
+\hline
+Bare Native & 257.17 & 3.77 & 7.25 & N/A & N/A \\
+Supervised (\texttt{none}) & 249.82 & 4.01 & 7.93 & 1.85 / 5~$\mu$s & 1.21\% \\
+\textbf{\WEARWALL} & \textbf{256.70} & \textbf{3.76} & \textbf{7.19} & \textbf{1.83 / 2~$\mu$s} & \textbf{1.14\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+We isolate supervision costs, verify bypass resistance, and clarify the interaction between Raspberry Pi 5's 16~KB kernel page size and write coalescing.
+
+\noindent\textbf{Micro-Overhead and Bypass Hardening.}
+Table~\ref{tab:overhead} reports three interleaved 5~s trials of unconstrained \textit{SQLite WAL} to eliminate microSD FTL garbage-collection drift.
+\WEARWALL achieves 256.70~TPS versus 257.17~TPS native (0.18\% throughput difference), with identical P50 (3.76 vs. 3.77~ms) and P99 (7.19 vs. 7.25~ms) latencies.
+Mean \texttt{SECCOMP\_RET\_USER\_NOTIF} supervision overhead is 1.83~$\mu$s (2~$\mu$s P99), representing under 0.05\% of a 3.7~ms microSD commit, while the supervisor consumes 1.14\% of one CPU core.
+In our bypass probe, invoking \texttt{io\_uring\_setup} inside a supervised container returns \texttt{-1} with \texttt{errno=EPERM}, preventing asynchronous \texttt{IORING\_OP\_FSYNC} evasion.
+
+\noindent\textbf{16~KB Folio Amplification versus Dirty-Page Coalescing.}
+To test whether 16~KB pages on Raspberry Pi 5 always amplify small writes, we issued 400 1-byte overwrites while varying \texttt{fsync} cadence (Figure~\ref{fig:stress}, right).
+Flushing every write (400 \texttt{fsync} calls) writes 6.41~MB in task writeback (16,015~B/\texttt{fsync}, matching one 16~KB folio per sync) and 6.63~MB on \texttt{mmcblk0} across 401 \texttt{jbd2} transactions.
+Batching 10, 100, and 400 overwrites per \texttt{fsync} drops host-visible writes to 713~KB ($-$89.2\%), 119~KB ($-$98.2\%), and 73.7~KB ($-$98.9\%, a 90$\times$ reduction).
+Thus, 16~KB kernel pages amplify small writes only when forced synchronously per operation, underscoring why pacing high-frequency sync loops yields immediate flash wear savings.

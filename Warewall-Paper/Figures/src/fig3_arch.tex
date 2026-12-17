@@ -1,0 +1,57 @@
+\documentclass[tikz,border=3pt]{standalone}
+\input{figstyle_tikz}
+\begin{document}
+\begin{tikzpicture}[node distance=4mm and 5mm]
+
+% Top: Containers
+\node[box, fill=cGreenL, draw=cGreen, minimum width=2.2cm, minimum height=0.68cm] (t1) at (0, 2.55)
+  {\textbf{Core SQLite DB}\\{\tiny Within wear quota}};
+\node[box, fill=cAmberL, draw=cAmber, minimum width=2.2cm, minimum height=0.68cm] (t2) at (2.8, 2.55)
+  {\textbf{Chatty Add-on}\\{\tiny Exceeds wear quota}};
+\node[box, fill=cGreenL, draw=cGreen, minimum width=2.2cm, minimum height=0.68cm] (t3) at (5.6, 2.55)
+  {\textbf{Sensor Logger}\\{\tiny Absorbed by burst}};
+
+% Layer 2: Pre-Journal-Lock Admission Gate (SECCOMP_RET_USER_NOTIF)
+\node[box, fill=cWWL, draw=cWW, line width=0.8pt, minimum width=7.9cm, minimum height=0.98cm] (gate) at (2.8, 1.15) {};
+\node[font=\scriptsize\bfseries, text=cWW, anchor=north west] at ([xshift=4pt,yshift=-2pt]gate.north west)
+  {Layer 2: Pre-Journal-Lock Gate (\texttt{SECCOMP\_RET\_USER\_NOTIF})};
+\node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.0cm] (g1) at (0, 0.94)   {\ding{182} Fast pass (1.8~$\mu$s)};
+\node[box, fill=cNaiveL, draw=cNaive, font=\tiny, minimum width=2.2cm] (g2) at (2.8, 0.94) {\ding{183} Pace pre-lock (0 locks)};
+\node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.1cm] (g3) at (5.6, 0.94) {\ding{182} Fast pass (\texttt{io\_uring} EPERM)};
+
+% Kernel boundary line
+\draw[dashed, mute, line width=0.6pt] (-1.35, 0.45) -- (10.55, 0.45);
+\node[font=\tiny\itshape, text=mute, anchor=south east] at (10.55, 0.46) {Userspace};
+\node[font=\tiny\itshape, text=mute, anchor=north east] at (10.55, 0.44) {Linux 6.18 Kernel (Unmodified)};
+
+% Kernel boxes: VFS/ext4/jbd2 + block layer
+\node[box, fill=cBlueL, draw=cBlue, minimum width=3.5cm, minimum height=0.78cm] (kern) at (1.35, -0.25)
+  {\textbf{VFS / \texttt{ext4} / Shared \texttt{jbd2}}\\{\tiny Zero journal lock held during pacing}};
+\node[box, fill=cTealL, draw=cTeal, minimum width=3.3cm, minimum height=0.78cm] (ebpf) at (5.85, -0.25)
+  {\textbf{Layer 1: Telemetry / eBPF CO-RE}\\{\tiny \texttt{jbd2\_*}, \texttt{ext4\_sync}, \texttt{mmcblk0/stat}}};
+
+% Layer 3: Controller (Right)
+\node[box, fill=cGlobL, draw=cGlob, line width=0.8pt, minimum width=2.7cm, minimum height=2.55cm] (ctrl) at (9.15, 1.75)
+  {\textbf{Layer 3: Controller}\\[3pt]
+   {\tiny \ding{184} Causality Model}\\
+   {\tiny $C_i = \alpha H_i + \beta M_i + \gamma S_i$}\\[3pt]
+   {\tiny Exact / Prop / Shared}\\
+   {\tiny Split (MAE 2.38~pp)}\\[3pt]
+   {\tiny \ding{185} Wear Token Bucket}\\
+   {\tiny Quota + Burst + MaxPace}};
+
+% Arrows
+\draw[arr, draw=cGreen] (t1.south) -- (g1.north);
+\draw[redarr]           (t2.south) -- (g2.north);
+\draw[arr, draw=cGreen] (t3.south) -- (g3.north);
+
+\draw[arr] (g1.south) -- ++(0,-0.25) -| ([xshift=-0.8cm]kern.north);
+\draw[wwarr] (g2.south) -- ++(0,-0.25) -| (kern.north);
+\draw[arr] (g3.south) -- ++(0,-0.25) -| ([xshift=0.8cm]kern.north);
+
+\draw[darr, draw=cTeal] (kern.east) -- (ebpf.west) node[midway, above, font=\tiny\bfseries, text=cTeal] {trace};
+\draw[arr, draw=cTeal] (ebpf.east) -| (ctrl.south);
+\draw[wwarr] ([yshift=-14pt]ctrl.west) -- ([yshift=4pt]gate.east) node[midway, above, font=\tiny\bfseries, text=cWW] {delay};
+
+\end{tikzpicture}
+\end{document}

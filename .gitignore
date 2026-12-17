@@ -1,0 +1,22 @@
+# Exclude private reference paper archives and scratch pilot tests
+*.zip
+pilots/
+
+# Compiled binaries & temporary experiment outputs
+Warewall-code/bin/
+Warewall-code/results/_tmp*
+Warewall-code/bpf/*.o
+Warewall-code/bpf/vmlinux.h
+
+# LaTeX intermediate build artifacts (keep final main.pdf & Figures/*.pdf!)
+Warewall-Paper/*.aux
+Warewall-Paper/*.bbl
+Warewall-Paper/*.blg
+Warewall-Paper/*.log
+Warewall-Paper/*.out
+Warewall-Paper/Figures/src/*.aux
+Warewall-Paper/Figures/src/*.log
+Warewall-Paper/Figures/src/*.pdf
+
+__pycache__/
+*.pyc

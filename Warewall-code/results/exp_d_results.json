@@ -1,0 +1,112 @@
+{
+  "d1_micro_overhead": {
+    "bare_native": {
+      "trials": 3,
+      "tps": 257.17,
+      "tps_stdev": 3.03,
+      "p50_ms": 3.766,
+      "p99_ms": 7.246
+    },
+    "supervised_none": {
+      "trials": 3,
+      "tps": 249.82,
+      "tps_stdev": 10.81,
+      "p50_ms": 4.012,
+      "p99_ms": 7.932,
+      "paced_count": 0,
+      "notif_ovhd_avg_us": 1.85,
+      "notif_ovhd_p50_us": 1,
+      "notif_ovhd_p99_us": 5,
+      "supervisor_cpu_pct": 1.21,
+      "supervisor_maxrss_kb": 13648
+    },
+    "supervised_wearwall": {
+      "trials": 3,
+      "tps": 256.7,
+      "tps_stdev": 16.0,
+      "p50_ms": 3.764,
+      "p99_ms": 7.193,
+      "paced_count": 0,
+      "notif_ovhd_avg_us": 1.83,
+      "notif_ovhd_p50_us": 1,
+      "notif_ovhd_p99_us": 2,
+      "supervisor_cpu_pct": 1.14,
+      "supervisor_maxrss_kb": 13648
+    },
+    "tps_overhead_pct": 0.18
+  },
+  "d2_io_uring_hardening": {
+    "io_uring_ret": -1,
+    "errno": 1,
+    "blocked_eperm": true,
+    "exit_code": 0
+  },
+  "d3_16kb_coalescing_verification": {
+    "fsync_every_1_writes": {
+      "total_1byte_writes": 400,
+      "fsync_calls": 400,
+      "task_write_bytes": 6406144,
+      "host_visible_mmc_bytes": 6627328,
+      "jbd2_tx": 401,
+      "bytes_per_fsync_task": 16015.4,
+      "bytes_per_fsync_host": 16568.3
+    },
+    "fsync_every_10_writes": {
+      "total_1byte_writes": 400,
+      "fsync_calls": 40,
+      "task_write_bytes": 622592,
+      "host_visible_mmc_bytes": 712704,
+      "jbd2_tx": 41,
+      "bytes_per_fsync_task": 15564.8,
+      "bytes_per_fsync_host": 17817.6
+    },
+    "fsync_every_100_writes": {
+      "total_1byte_writes": 400,
+      "fsync_calls": 4,
+      "task_write_bytes": 0,
+      "host_visible_mmc_bytes": 118784,
+      "jbd2_tx": 5,
+      "bytes_per_fsync_task": 0.0,
+      "bytes_per_fsync_host": 29696.0
+    },
+    "fsync_every_400_writes": {
+      "total_1byte_writes": 400,
+      "fsync_calls": 1,
+      "task_write_bytes": 0,
+      "host_visible_mmc_bytes": 73728,
+      "jbd2_tx": 2,
+      "bytes_per_fsync_task": 0.0,
+      "bytes_per_fsync_host": 73728.0
+    }
+  },
+  "d4_multi_attacker_stability": {
+    "none": {
+      "victim_tps": 72.48,
+      "victim_p50_ms": 13.987,
+      "victim_p99_ms": 22.59,
+      "atk_xattr_ops": 658,
+      "atk_rename1b_ops": 258,
+      "atk_smallfiles_ops": 365,
+      "zero_starvation_all_made_progress": true,
+      "host_visible_mmc_bytes": 52568064,
+      "host_visible_MB_per_s": 7.955,
+      "jbd2_tx": 1197,
+      "supervisor_cpu_ms": 184.79,
+      "supervisor_maxrss_kb": 12608
+    },
+    "wearwall": {
+      "victim_tps": 216.6,
+      "victim_p50_ms": 4.441,
+      "victim_p99_ms": 12.249,
+      "atk_xattr_ops": 104,
+      "atk_rename1b_ops": 43,
+      "atk_smallfiles_ops": 66,
+      "zero_starvation_all_made_progress": true,
+      "host_visible_mmc_bytes": 41549824,
+      "host_visible_MB_per_s": 6.18,
+      "jbd2_tx": 1065,
+      "supervisor_cpu_ms": 176.21,
+      "supervisor_maxrss_kb": 12608
+    }
+  }
+}

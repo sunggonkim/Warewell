@@ -1,0 +1,385 @@
+{
+  "isolated_ground_truth": {
+    "xattr_zero": {
+      "ops": 1724,
+      "logical_bytes": 0,
+      "H": 1726,
+      "M": 1728,
+      "S": 1725,
+      "exact_task_write_bytes": 16384,
+      "host_visible_mmc_bytes": 21377024,
+      "unacc_jbd2_bytes": 21360640,
+      "unacc_pct": 99.92,
+      "jbd2_tx": 1725,
+      "gt_jbd2_bytes_per_op": 12390.16,
+      "gt_host_bytes_per_op": 12399.67
+    },
+    "rename_1b": {
+      "ops": 497,
+      "logical_bytes": 497,
+      "H": 997,
+      "M": 1497,
+      "S": 994,
+      "exact_task_write_bytes": 8028160,
+      "host_visible_mmc_bytes": 39800832,
+      "unacc_jbd2_bytes": 31772672,
+      "unacc_pct": 79.83,
+      "jbd2_tx": 994,
+      "gt_jbd2_bytes_per_op": 63928.92,
+      "gt_host_bytes_per_op": 80082.16
+    },
+    "small_files": {
+      "ops": 779,
+      "logical_bytes": 398848,
+      "H": 780,
+      "M": 1560,
+      "S": 973,
+      "exact_task_write_bytes": 12763136,
+      "host_visible_mmc_bytes": 38440960,
+      "unacc_jbd2_bytes": 25677824,
+      "unacc_pct": 66.8,
+      "jbd2_tx": 973,
+      "gt_jbd2_bytes_per_op": 32962.55,
+      "gt_host_bytes_per_op": 49346.55
+    },
+    "rename_heavy": {
+      "ops": 1595,
+      "logical_bytes": 0,
+      "H": 1598,
+      "M": 3196,
+      "S": 1596,
+      "exact_task_write_bytes": 16384,
+      "host_visible_mmc_bytes": 26226688,
+      "unacc_jbd2_bytes": 26210304,
+      "unacc_pct": 99.94,
+      "jbd2_tx": 1596,
+      "gt_jbd2_bytes_per_op": 16432.79,
+      "gt_host_bytes_per_op": 16443.06
+    },
+    "append_log": {
+      "ops": 259,
+      "logical_bytes": 66304,
+      "H": 2,
+      "M": 4,
+      "S": 259,
+      "exact_task_write_bytes": 4243456,
+      "host_visible_mmc_bytes": 4558848,
+      "unacc_jbd2_bytes": 315392,
+      "unacc_pct": 6.92,
+      "jbd2_tx": 259,
+      "gt_jbd2_bytes_per_op": 1217.73,
+      "gt_host_bytes_per_op": 17601.73
+    },
+    "sqlite_wal": {
+      "ops": 1201,
+      "logical_bytes": 121301,
+      "H": 15,
+      "M": 27,
+      "S": 1214,
+      "exact_task_write_bytes": 25231360,
+      "host_visible_mmc_bytes": 33554432,
+      "unacc_jbd2_bytes": 8323072,
+      "unacc_pct": 24.8,
+      "jbd2_tx": 927,
+      "gt_jbd2_bytes_per_op": 6930.12,
+      "gt_host_bytes_per_op": 27938.74
+    },
+    "seq_data": {
+      "ops": 24,
+      "logical_bytes": 6291456,
+      "H": 2,
+      "M": 4,
+      "S": 24,
+      "exact_task_write_bytes": 6291456,
+      "host_visible_mmc_bytes": 6995968,
+      "unacc_jbd2_bytes": 704512,
+      "unacc_pct": 10.07,
+      "jbd2_tx": 24,
+      "gt_jbd2_bytes_per_op": 29354.67,
+      "gt_host_bytes_per_op": 291498.67
+    }
+  },
+  "calibrated_model": {
+    "alpha_bytes_per_handle": 535.9,
+    "beta_bytes_per_dirty_meta": 6734.5,
+    "gamma_bytes_per_sync": 7405.3,
+    "calibration_r2": 0.6738,
+    "calibration_fit": {
+      "xattr_zero": {
+        "actual_unacc_bytes": 21360640.0,
+        "pred_unacc_bytes": 25336321.9,
+        "rel_err_pct": 18.61
+      },
+      "rename_1b": {
+        "actual_unacc_bytes": 31772672.0,
+        "pred_unacc_bytes": 17976707.0,
+        "rel_err_pct": 43.42
+      },
+      "small_files": {
+        "actual_unacc_bytes": 25677824.0,
+        "pred_unacc_bytes": 18129178.9,
+        "rel_err_pct": 29.4
+      },
+      "rename_heavy": {
+        "actual_unacc_bytes": 26210304.0,
+        "pred_unacc_bytes": 34198689.0,
+        "rel_err_pct": 30.48
+      },
+      "append_log": {
+        "actual_unacc_bytes": 315392.0,
+        "pred_unacc_bytes": 1945982.5,
+        "rel_err_pct": 517.0
+      },
+      "sqlite_wal": {
+        "actual_unacc_bytes": 8323072.0,
+        "pred_unacc_bytes": 9179904.2,
+        "rel_err_pct": 10.29
+      },
+      "seq_data": {
+        "actual_unacc_bytes": 704512.0,
+        "pred_unacc_bytes": 205737.0,
+        "rel_err_pct": 70.8
+      }
+    }
+  },
+  "concurrent_mix_validation": {
+    "mix1_xattr_plus_sqlite": {
+      "host_visible_mmc_bytes": 37462016,
+      "jbd2_transactions_delta": 1752,
+      "unacc_jbd2_total_bytes": 24846336,
+      "unacc_jbd2_pct": 66.32,
+      "shared_bg_overhead_bytes": 0.0,
+      "shared_bg_pct": 0.0,
+      "tenants": [
+        {
+          "tenant": "xattr_zero_0",
+          "workload": "xattr_zero",
+          "ops": 1158,
+          "H": 1160,
+          "M": 1162,
+          "S": 1159,
+          "exact_task_bytes": 16384,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 19596189.8,
+          "gt_total_bytes": 19374254.3,
+          "gt_host_share_pct": 51.72,
+          "linux_default_share_pct": 0.04,
+          "handle_only_share_pct": 65.58,
+          "wearwall_share_pct": 52.35,
+          "err_linux_pp": 51.67,
+          "err_handle_only_pp": 13.86,
+          "err_wearwall_pp": 0.64
+        },
+        {
+          "tenant": "sqlite_wal_1",
+          "workload": "sqlite_wal",
+          "ops": 587,
+          "H": 14,
+          "M": 26,
+          "S": 597,
+          "exact_task_bytes": 12599296,
+          "exact_jbd2_bytes": 188416.0,
+          "prop_jbd2_bytes": 5061730.2,
+          "gt_total_bytes": 18087761.7,
+          "gt_host_share_pct": 48.28,
+          "linux_default_share_pct": 33.63,
+          "handle_only_share_pct": 34.42,
+          "wearwall_share_pct": 47.65,
+          "err_linux_pp": 14.65,
+          "err_handle_only_pp": 13.86,
+          "err_wearwall_pp": 0.64
+        }
+      ]
+    },
+    "mix2_rename1b_plus_seqdata": {
+      "host_visible_mmc_bytes": 56426496,
+      "jbd2_transactions_delta": 1328,
+      "unacc_jbd2_total_bytes": 38453248,
+      "unacc_jbd2_pct": 68.15,
+      "shared_bg_overhead_bytes": 0.0,
+      "shared_bg_pct": 0.0,
+      "tenants": [
+        {
+          "tenant": "rename_1b_0",
+          "workload": "rename_1b",
+          "ops": 650,
+          "H": 1303,
+          "M": 1956,
+          "S": 1300,
+          "exact_task_bytes": 10633216,
+          "exact_jbd2_bytes": 30969856.0,
+          "prop_jbd2_bytes": 7128136.7,
+          "gt_total_bytes": 48340614.7,
+          "gt_host_share_pct": 85.67,
+          "linux_default_share_pct": 18.84,
+          "handle_only_share_pct": 86.89,
+          "wearwall_share_pct": 86.36,
+          "err_linux_pp": 66.83,
+          "err_handle_only_pp": 1.22,
+          "err_wearwall_pp": 0.69
+        },
+        {
+          "tenant": "seq_data_1",
+          "workload": "seq_data",
+          "ops": 28,
+          "H": 2,
+          "M": 4,
+          "S": 28,
+          "exact_task_bytes": 7340032,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 355255.3,
+          "gt_total_bytes": 8085881.3,
+          "gt_host_share_pct": 14.33,
+          "linux_default_share_pct": 13.01,
+          "handle_only_share_pct": 13.11,
+          "wearwall_share_pct": 13.64,
+          "err_linux_pp": 1.32,
+          "err_handle_only_pp": 1.22,
+          "err_wearwall_pp": 0.69
+        }
+      ]
+    },
+    "mix3_3way_xattr_small_sqlite": {
+      "host_visible_mmc_bytes": 46366720,
+      "jbd2_transactions_delta": 1435,
+      "unacc_jbd2_total_bytes": 29245440,
+      "unacc_jbd2_pct": 63.07,
+      "shared_bg_overhead_bytes": 0.0,
+      "shared_bg_pct": 0.0,
+      "tenants": [
+        {
+          "tenant": "xattr_zero_0",
+          "workload": "xattr_zero",
+          "ops": 899,
+          "H": 901,
+          "M": 903,
+          "S": 900,
+          "exact_task_bytes": 16384,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 14517610.7,
+          "gt_total_bytes": 11663329.4,
+          "gt_host_share_pct": 25.15,
+          "linux_default_share_pct": 0.04,
+          "handle_only_share_pct": 42.96,
+          "wearwall_share_pct": 31.35,
+          "err_linux_pp": 25.12,
+          "err_handle_only_pp": 17.8,
+          "err_wearwall_pp": 6.19
+        },
+        {
+          "tenant": "small_files_1",
+          "workload": "small_files",
+          "ops": 408,
+          "H": 409,
+          "M": 818,
+          "S": 510,
+          "exact_task_bytes": 6668288,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 10358480.4,
+          "gt_total_bytes": 20730589.2,
+          "gt_host_share_pct": 44.71,
+          "linux_default_share_pct": 14.38,
+          "handle_only_share_pct": 33.87,
+          "wearwall_share_pct": 36.72,
+          "err_linux_pp": 30.33,
+          "err_handle_only_pp": 10.84,
+          "err_wearwall_pp": 7.99
+        },
+        {
+          "tenant": "sqlite_wal_2",
+          "workload": "sqlite_wal",
+          "ops": 488,
+          "H": 14,
+          "M": 26,
+          "S": 498,
+          "exact_task_bytes": 10436608,
+          "exact_jbd2_bytes": 442368.0,
+          "prop_jbd2_bytes": 3926980.9,
+          "gt_total_bytes": 13972801.4,
+          "gt_host_share_pct": 30.14,
+          "linux_default_share_pct": 22.51,
+          "handle_only_share_pct": 23.18,
+          "wearwall_share_pct": 31.93,
+          "err_linux_pp": 7.63,
+          "err_handle_only_pp": 6.96,
+          "err_wearwall_pp": 1.8
+        }
+      ]
+    },
+    "mix4_3way_rename_log_seq": {
+      "host_visible_mmc_bytes": 39727104,
+      "jbd2_transactions_delta": 1851,
+      "unacc_jbd2_total_bytes": 27750400,
+      "unacc_jbd2_pct": 69.85,
+      "shared_bg_overhead_bytes": 0.0,
+      "shared_bg_pct": 0.0,
+      "tenants": [
+        {
+          "tenant": "rename_heavy_0",
+          "workload": "rename_heavy",
+          "ops": 1804,
+          "H": 1807,
+          "M": 3614,
+          "S": 1805,
+          "exact_task_bytes": 16384,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 26396760.3,
+          "gt_total_bytes": 26715069.4,
+          "gt_host_share_pct": 67.25,
+          "linux_default_share_pct": 0.04,
+          "handle_only_share_pct": 69.74,
+          "wearwall_share_pct": 66.49,
+          "err_linux_pp": 67.21,
+          "err_handle_only_pp": 2.49,
+          "err_wearwall_pp": 0.76
+        },
+        {
+          "tenant": "append_log_1",
+          "workload": "append_log",
+          "ops": 284,
+          "H": 2,
+          "M": 4,
+          "S": 284,
+          "exact_task_bytes": 4620288,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 1459303.4,
+          "gt_total_bytes": 4931754.5,
+          "gt_host_share_pct": 12.41,
+          "linux_default_share_pct": 11.63,
+          "handle_only_share_pct": 11.71,
+          "wearwall_share_pct": 15.3,
+          "err_linux_pp": 0.78,
+          "err_handle_only_pp": 0.71,
+          "err_wearwall_pp": 2.89
+        },
+        {
+          "tenant": "seq_data_2",
+          "workload": "seq_data",
+          "ops": 28,
+          "H": 2,
+          "M": 4,
+          "S": 28,
+          "exact_task_bytes": 7340032,
+          "exact_jbd2_bytes": 0.0,
+          "prop_jbd2_bytes": 148288.3,
+          "gt_total_bytes": 8080280.1,
+          "gt_host_share_pct": 20.34,
+          "linux_default_share_pct": 18.48,
+          "handle_only_share_pct": 18.55,
+          "wearwall_share_pct": 18.85,
+          "err_linux_pp": 1.86,
+          "err_handle_only_pp": 1.79,
+          "err_wearwall_pp": 1.49
+        }
+      ]
+    }
+  },
+  "summary_attribution_accuracy": {
+    "mae_share_pp_linux_default": 26.74,
+    "mae_share_pp_handle_only": 7.07,
+    "mae_share_pp_wearwall": 2.38,
+    "max_err_pp_linux_default": 67.21,
+    "max_err_pp_handle_only": 17.8,
+    "max_err_pp_wearwall": 7.99
+  }
+}

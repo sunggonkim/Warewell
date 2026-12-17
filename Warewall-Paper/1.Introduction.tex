@@ -1,0 +1,79 @@
+\section{Introduction}\label{sec:intro}
+
+Edge computing nodes, including smart-home hubs, industrial gateways, and autonomous robotics controllers, consolidate multiple stateful applications onto compact Linux boards backed by commodity microSD or eMMC flash~\cite{homeassistant2025recorder, nhtsa2021tesla}.
+Platforms such as \textit{Home Assistant}, \textit{k3s}, and \textit{balenaOS} execute each core service and third-party add-on in a separate container to isolate crashes, dependencies, and resource usage.
+Cloud servers employ enterprise NVMe SSDs, whereas edge nodes rely on finite-endurance flash media that provide low random write throughput and limited program-erase cycles.
+When unrestrained background writes saturate flash endurance, edge nodes suffer premature storage failure, as seen in widespread microSD burnout on \textit{Home Assistant} installations~\cite{homeassistant2025recorder} and the 2021 \textit{Tesla} MCU1 recall affecting 135,000 vehicles after excessive Linux logging exhausted 8~GB eMMC chips~\cite{nhtsa2021tesla}.
+
+To protect co-located services and flash lifetime, operators assign each container a dedicated storage directory, separate mount namespace, and \texttt{cgroup v2} block I/O limit (\texttt{io.max} or \texttt{io.cost})~\cite{linux2026cgroupv2}.
+However, persistent container file writes remain logically separated at the virtual filesystem layer yet physically unseparated at the underlying filesystem journal.
+When containers share a host \texttt{ext4} partition, crash-consistent metadata updates and synchronous flushes from every container converge into a single kernel journaling thread (\texttt{jbd2})~\cite{linux2026ext4}.
+Because Linux executes \texttt{jbd2} in the root control group rather than inside the originating container's cgroup, metadata journal writes bypass per-container \texttt{cgroup v2} limits and disappear from per-task block accounting.
+Consequently, a single chatty add-on performing standard durable updates saturates both physical flash wear and global journal locks, degrading unrelated core databases running in other containers.
+
+Existing OS mechanisms cannot close this gap without introducing secondary failures.
+First, \texttt{cgroup v2} writeback accounting tracks dirty data pages linked to an inode's owning cgroup, leaving shared \texttt{jbd2} journal commits unaccounted to prevent priority inversion~\cite{linux2026cgroupv2}.
+Second, throttling \texttt{jbd2} globally stalls all containers blocked on shared transaction commit locks, degrading latency-sensitive databases alongside noisy add-ons~\cite{kim2017enlightening}.
+Third, applying a uniform \texttt{fsync} rate cap across containers throttles legitimate transactional databases and background loggers together.
+Fourth, volatile mitigations such as RAM-backed logging (\texttt{log2ram}) or read-only root filesystems cannot protect stateful services whose correctness requires power-loss durability, including embedded databases, atomic configuration savers, and persistent IoT spools.
+
+Figure~\ref{fig:intro} quantifies this isolation failure on a Raspberry Pi 5 running Linux 6.18 over \texttt{ext4} and microSD (\texttt{mmcblk0}) using standard non-adversarial edge workloads.
+As shown in Figure~\ref{fig:intro_a}, textbook POSIX crash-safe JSON persistence (\textit{AtomicJSON}, writing 20.4~KB/s via temporary file, \texttt{fsync}, \texttt{rename}, and directory \texttt{fsync}) and an IoT store-and-forward queue (\textit{MQTTSpool}, 55.0~KB/s) generate 8.14~MB/s (687~GB/day) and 7.76~MB/s (655~GB/day) of host-visible block writes, respectively.
+Per-task accounting sees only 1.67~MB/s and 1.72~MB/s, leaking 79.5\% and 77.9\% of actual block writes through \texttt{jbd2}.
+When these two chatty add-ons run alongside a core \textit{SQLite} WAL database and a normal sensor logger (Figure~\ref{fig:intro_b}), default Linux reduces \textit{SQLite} throughput from 323.3 to 73.4~TPS (22.7\%) and inflates P99 commit latency from 7.31 to 25.13~ms.
+Uniform \texttt{fsync} capping (\textit{Naive fsync}) further depresses \textit{SQLite} to 40.0~TPS, and global journal throttling (\textit{Global jbd2}) stalls \textit{SQLite} at 76.7~TPS.
+In contrast, \WEARWALL isolates the shared metadata cost of the chatty add-ons, restoring \textit{SQLite} throughput to 153.2~TPS (+109\% over default Linux) while cutting add-on flash writes by 74.7\%.
+
+\begin{figure}[!t]
+    \centering
+    \subfloat[Leaked Block Writes (Real Apps).]{\includegraphics[width=0.49\columnwidth]{fig1_intro_a.pdf}\label{fig:intro_a}}%
+    \hfill%
+    \subfloat[4-Container Edge Stack TPS.]{\includegraphics[width=0.48\columnwidth]{fig1_intro_b.pdf}\label{fig:intro_b}}%
+    \caption{Shared \texttt{jbd2} accounting leaks in real edge workloads and resulting throughput collapse of co-located \textit{SQLite} WAL on Raspberry Pi 5.}
+    \label{fig:intro}
+\end{figure}
+
+Prior storage and container isolation studies address complementary subsets of these requirements, as summarized in Table~\ref{tab:intro}.
+Cross-layer schedulers~\cite{yang2015split, kim2017enlightening} and redesigned journaling filesystems~\cite{lu2014icefs, park2017ijournaling, patil2024fastcommit, chen2023cjfs, djfs2025fast} resolve journal lock contention or reduce metadata amplification, but all require invasive kernel or filesystem modifications and do not enforce per-container flash wear quotas.
+Multi-tenant flash isolation frameworks~\cite{huang2017flashblox, kim2020dcstore, bergman2022znswap, efdp2026arxiv} isolate wear and garbage collection using enterprise NVMe channels, NVM sets, ZNS zones, or Flexible Data Placement, none of which exist on commodity microSD or eMMC hardware.
+Container cgroup studies~\cite{gao2019houdini, heo2023iocost} and mobile flash wear defenses~\cite{zhang2019mobileflash} rely on per-cgroup block statistics that omit root-cgroup \texttt{jbd2} commits.
+Consequently, no prior framework enforces per-container shared metadata wear isolation on commodity edge flash without modifying the Linux kernel.
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.05}
+\caption{Comparison with Storage Isolation Frameworks (SMA: Shared Metadata Accounting across Containers, PKI: Priority-Inversion-Free Journal Isolation, ZKM: Zero Kernel Modification, CEF: Commodity Edge Flash Support without NVMe Hardware Partitioning, $\triangle$: Partial Support Only for Data Paths or Single-FS Tuning)}
+\label{tab:intro}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{llcccc}
+\hline
+\textbf{Study} & \textbf{Approach} & \textbf{SMA} & \textbf{PKI} & \textbf{ZKM} & \textbf{CEF} \\
+\hline
+Yang \textit{et al.}~\cite{yang2015split} & Split-Level I/O Scheduling & \checkmark & \checkmark & & \checkmark \\
+Kim \textit{et al.}~\cite{kim2017enlightening} & Journal Priority Propagation & & \checkmark & & \checkmark \\
+Lu \textit{et al.}~\cite{lu2014icefs} & Per-Cube FS Disentanglement & & \checkmark & & \checkmark \\
+Shirwadkar \textit{et al.}~\cite{patil2024fastcommit} & Logical FastCommit Journal & & $\triangle$ & & \checkmark \\
+Kim \textit{et al.}~\cite{chen2023cjfs} & Concurrent Dual Journaling & & \checkmark & & \checkmark \\
+Huang \textit{et al.}~\cite{huang2017flashblox} & SSD Channel Partitioning & & \checkmark & & \\
+Jung \textit{et al.}~\cite{kim2020dcstore} & NVM-Set Hardware Isolation & $\triangle$ & \checkmark & & \\
+Heo \textit{et al.}~\cite{heo2023iocost} & Block Occupancy Debt (\texttt{io.cost}) & $\triangle$ & $\triangle$ & \checkmark & \checkmark \\
+Zhang \textit{et al.}~\cite{zhang2019mobileflash} & Cgroup Write-Rate Limiter & & & \checkmark & \checkmark \\
+Gao \textit{et al.}~\cite{gao2019houdini} & Cgroup Out-of-Band Audit & & & \checkmark & \checkmark \\
+\hline
+\textbf{\WEARWALL (Ours)} & \textbf{Causality-Gated Metadata Isolation} & \checkmark & \checkmark & \checkmark & \checkmark \\
+\hline
+\end{tabular}
+\end{table}
+
+In this paper, we present \WEARWALL, a three-layer storage isolation framework for shared metadata cost isolation across containers on Linux edge flash without kernel changes.
+Our central design principle is to decouple shared-journal attribution from pre-lock admission control.
+Because mainline eBPF programs cannot call arbitrary sleep primitives inside kernel tracepoints, \WEARWALL separates kernel-visible causality accounting from safe user-space syscall pacing performed before a container acquires any \texttt{jbd2} transaction handle or inode lock.
+
+\WEARWALL combines three techniques to isolate logically separated container writes across a shared journal.
+First, \emph{causality-aware metadata accounting} calibrates a three-factor linear model over handle acquisitions, dirty metadata blocks, and commit-forcing sync calls to decompose compound \texttt{jbd2} writes into exact task data, exact single-tenant journal, proportional compound journal, and shared background overhead.
+Second, \emph{per-container wear quotas with burst tolerance} bound sustained high-amplification metadata churn while allowing benign loggers, firmware updates, and moderate databases to run without delay.
+Third, \emph{pre-journal-lock admission pacing} uses per-tenant \texttt{SECCOMP\_RET\_USER\_NOTIF} supervisor threads with automatic \texttt{fork} inheritance and \texttt{io\_uring} blocking to pace only quota-exceeding containers outside kernel locks.
+We implement \WEARWALL in C alongside a Linux 6.18 eBPF CO-RE attribution tracer and evaluate it across five experimental suites on Raspberry Pi 5.
+Across concurrent multi-tenant mixes, \WEARWALL reduces attribution error by 11.2$\times$ over Linux default accounting (2.38~pp vs. 26.74~pp MAE), lowers high-churn metadata wear by 72.2\% to 84.0\%, doubles co-located \textit{SQLite} throughput on a four-container edge stack with zero false throttling of benign loggers, and incurs 0.18\% end-to-end throughput overhead.
+We open-source \WEARWALL and all evaluation scripts at \url{https://github.com/sunggonkim/Warewell}.

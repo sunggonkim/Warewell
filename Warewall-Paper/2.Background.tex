@@ -1,0 +1,68 @@
+\section{Background}\label{sec:background}
+
+\subsection{Logically Separated Containers on Shared Edge Flash}\label{sec:back_edge}
+
+Edge devices consolidate diverse services on a single Linux kernel and one flash partition, creating a mismatch between logical container boundaries and physical storage execution.
+Understanding how persistent container writes travel through the virtual filesystem, page cache, and journal explains why standard resource controls break down.
+
+\noindent\textbf{Durable Edge Workloads.}
+Production edge stacks co-locate stateful services that require crash consistency across sudden power loss.
+Core orchestrators such as \textit{k3s} and \textit{Home Assistant} persist state in embedded \textit{SQLite} databases configured with synchronous commits (\texttt{PRAGMA synchronous=FULL})~\cite{sqlite2026wal, homeassistant2025recorder}.
+Third-party add-ons and configuration managers rely on the standard POSIX atomic persistence idiom, writing a small JSON payload to a temporary file, calling \texttt{fsync} on the file, invoking \texttt{rename} over the target path, and calling \texttt{fsync} on the parent directory.
+IoT gateways also maintain persistent store-and-forward spools that create small message files, flush them synchronously, and unlink them upon upstream acknowledgment.
+Because losing committed records violates application correctness, operators cannot relocate these directories to volatile RAM disks or read-only mounts.
+
+\noindent\textbf{Linux \texttt{cgroup v2} Block Accounting.}
+Linux \texttt{cgroup v2} integrates memory and I/O controllers so buffered page-cache writeback can be charged to the container that dirtied each inode~\cite{linux2026cgroupv2}.
+Administrators configure hard bandwidth or IOPS ceilings via \texttt{io.max} or proportional device-occupancy weights via \texttt{io.cost}~\cite{heo2023iocost}.
+When a container issues sequential buffered data writes, the kernel associates resulting data \texttt{bio} requests with the owning control group, enabling accurate per-container throttling at the block layer.
+This accounting model assumes that the block writes caused by a container execute under that container's cgroup identity.
+
+\noindent\textbf{Shared Journaling in \texttt{ext4/jbd2}.}
+On \texttt{ext4}, the default filesystem on Raspberry Pi OS and most Linux edge distributions, metadata consistency is enforced by \texttt{jbd2} in \texttt{data=ordered} mode~\cite{linux2026ext4}.
+Every file creation, unlink, directory rename, extended attribute update, or synchronous commit acquires a journal handle within a single filesystem-wide running transaction.
+When any process invokes \texttt{fsync} or \texttt{fdatasync} on a dirty inode or directory, \texttt{ext4} triggers \texttt{jbd2} to commit the active compound transaction sequentially to the on-disk journal before checkpoints write metadata to final locations.
+Although each container writes only inside its private mount path, all containers sharing the partition feed into this single global \texttt{jbd2} thread.
+
+\subsection{Limits of Shared-Journal Isolation}\label{sec:back_limits}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{fig2_unseparated.pdf}
+    \caption{Logically separated edge containers converge into a single unthrottled \texttt{ext4/jbd2} journal thread on \texttt{mmcblk0}, leaking metadata writes outside \texttt{cgroup v2} and inducing lock contention.}
+    \label{fig:unseparated}
+\end{figure}
+
+Figure~\ref{fig:unseparated} illustrates how logically separated container directories collapse into an unisolated physical write path.
+Three structural constraints in the Linux storage stack prevent existing controls from containing shared metadata costs.
+
+\noindent\textbf{Root-Cgroup Journal Accounting Leak.}
+Because a compound \texttt{jbd2} transaction aggregates metadata modifications from multiple processes and containers, the \texttt{jbd2} kernel thread executes inside the root control group~\cite{linux2026cgroupv2}.
+All journal descriptor blocks, logged metadata blocks, commit blocks, and write barriers issued by \texttt{jbd2} are charged to root rather than to the containers that dirtied the metadata or forced the commit.
+Even when an operator caps a noisy add-on with \texttt{io.max}, only its direct data pages are throttled, while its \texttt{jbd2} metadata traffic passes unthrottled to flash.
+
+\noindent\textbf{Priority Inversion under Direct Journal Throttling.}
+Linux intentionally avoids throttling \texttt{jbd2} because the journaling thread acquires global transaction locks (\texttt{j\_state\_lock} and \texttt{j\_wait\_transaction\_locked})~\cite{kim2017enlightening, linux2026cgroupv2}.
+If a block controller delays \texttt{jbd2} writes to limit a chatty container, every unrelated container executing \texttt{fsync} or acquiring a new handle during commit stalls in uninterruptible sleep (\texttt{D}-state).
+Thus, enforcing wear limits at the shared journal layer converts a noisy-neighbor wear problem into a system-wide latency stall.
+
+\noindent\textbf{Limits of Mount Options and Volatile Workarounds.}
+Filesystem-wide mount tuning cannot provide per-container isolation.
+Switching \texttt{ext4} from \texttt{data=ordered} to \texttt{data=writeback} relaxes crash consistency across the entire partition without eliminating metadata journaling~\cite{linux2026ext4}.
+Logical journaling extensions such as \texttt{ext4} \texttt{fast\_commit} reduce overhead for simple overwrites~\cite{patil2024fastcommit}, yet complex metadata sequences including cross-directory renames, extended attribute updates, and inode allocations fall back to full \texttt{jbd2} commits and still lack per-container accounting.
+In addition, \texttt{log2ram} protects disposable text logs but cannot buffer durable databases or atomic state checkpoints without sacrificing persistence.
+
+\subsection{Empirical Audit of Real-World Accounting Leaks}\label{sec:back_audit}
+
+To verify that shared-journal leaks occur under everyday edge workloads rather than synthetic exploits, we audited five non-adversarial persistence patterns on a Raspberry Pi 5 running Linux 6.18.50 (16~KB kernel page size, 4~KB \texttt{ext4} blocks, 238~GB microSD \texttt{mmcblk0}).
+Each workload ran in isolation for 5~s while we compared logical application writes, per-task block attribution (\texttt{/proc/<pid>/io write\_bytes}), and host-visible block writes (\texttt{/sys/block/mmcblk0/stat}).
+
+\noindent\textbf{Data-Page Amplification versus Metadata Leaks.}
+Our audit separates two distinct sources of flash wear on modern ARM64 edge boards.
+First, append-only or rollback-journal workloads such as a retry-loop logger (\textit{CrashLog}, 20.3~KB/s logical) and legacy \textit{SQLite} in default \texttt{DELETE} mode (10.5~KB/s logical) produce 3.97~MB/s and 6.41~MB/s of host-visible block writes (200$\times$ and 626$\times$ block-layer write amplification).
+On Raspberry Pi 5's 16~KB page kernel, flushing a dirty page on every \texttt{fsync} writes a full 16~KB folio, yet 98\% to 100\% of these writes appear in per-task accounting because they traverse the data writeback path.
+In contrast, workloads combining small durable updates with directory metadata operations exhibit severe accounting leaks.
+\textit{AtomicJSON} writes 20.4~KB/s of JSON state via temporary file creation, \texttt{fsync}, \texttt{rename}, and directory \texttt{fsync}, generating 8.14~MB/s (687~GB/day) on \texttt{mmcblk0}, of which 79.5\% (6.47~MB/s) escapes per-task accounting.
+\textit{MQTTSpool} writes 55.0~KB/s across durable spool files, generating 7.76~MB/s (655~GB/day) with 77.9\% (6.04~MB/s) leaked via \texttt{jbd2}.
+Even \textit{SQLite} WAL leaks 21.0\% of its 6.47~MB/s host-visible writes through shared journal commits.
+These measurements confirm that container isolation must explicitly attribute and regulate shared metadata costs before operations enter \texttt{jbd2}.

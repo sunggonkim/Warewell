@@ -1,0 +1,22 @@
+\section{Related Work}\label{sec:related}
+
+\noindent\textbf{Container I/O Isolation and Control Groups.}
+Linux \texttt{cgroup v2} added buffered writeback accounting and block occupancy scheduling via \texttt{blk-iocost}~\cite{linux2026cgroupv2, heo2023iocost} to isolate container storage bandwidth.
+Security and container studies demonstrated that containers evade resource ceilings through out-of-band kernel threads~\cite{gao2019houdini}, OverlayFS copy-on-write storms~\cite{satou2021overlayfs}, and microVM forwarding paths~\cite{free2024sec}.
+Split-Level I/O Scheduling~\cite{yang2015split} and Request-Centric Prioritization~\cite{kim2017enlightening} tracked cross-layer dependencies across system calls, page caches, and \texttt{jbd2} to prevent I/O priority inversion.
+
+In contrast, \WEARWALL addresses shared metadata accounting leaks under modern Linux 6.18 \texttt{cgroup v2} without kernel modifications.
+Rather than altering kernel schedulers or \texttt{jbd2} condition variables, \WEARWALL models multi-tenant journal causality externally and paces quota-exceeding containers prior to acquiring any kernel lock.
+
+\noindent\textbf{Filesystem Journaling and Metadata Scalability.}
+IceFS~\cite{lu2014icefs} disentangled shared filesystem state into per-container cubes with isolated journals, while iJournaling~\cite{park2017ijournaling}, FastCommit~\cite{patil2024fastcommit}, CJFS~\cite{chen2023cjfs}, and DJFS~\cite{djfs2025fast} introduced fine-grained logical, concurrent, or directory-level journaling to lower \texttt{fsync} latency and metadata lock contention.
+
+These systems redesign on-disk formats or kernel filesystem internals to improve aggregate throughput, without enforcing per-container flash wear quotas.
+\WEARWALL complements filesystem-level journaling improvements by regulating container-level metadata admission above standard stock \texttt{ext4} partitions.
+
+\noindent\textbf{Flash Endurance Isolation and eBPF Storage Extensions.}
+FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kim2020dcstore}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{efdp2026arxiv} isolate multi-tenant flash performance and write amplification using enterprise SSD channels, NVM sets, ZNS zones, or NVMe Flexible Data Placement.
+On consumer mobile flash, Zhang \textit{et al.}~\cite{zhang2019mobileflash} showed that small-file write loops wear out eMMC chips within weeks and proposed cgroup-based write rate limiting.
+
+In contrast, commodity microSD and eMMC edge devices lack NVMe hardware partitioning, and cgroup-based rate limiters miss up to 79.5\% of real-world metadata writes routed through \texttt{jbd2}.
+\WEARWALL bridges this gap by combining causality-aware metadata attribution with deadlock-free pre-lock admission pacing on stock edge Linux kernels.

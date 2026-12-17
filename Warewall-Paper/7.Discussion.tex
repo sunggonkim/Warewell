@@ -1,0 +1,16 @@
+\section{Discussion}\label{sec:discussion}
+
+\noindent\textbf{Generality across Filesystems and Storage Media.}
+Although our prototype targets \texttt{ext4/jbd2} on Raspberry Pi 5 microSD storage, the underlying mismatch between logically separated container paths and shared kernel transaction threads extends across Linux filesystems.
+Copy-on-write filesystems such as \textit{Btrfs} aggregate metadata updates inside \texttt{btrfs-transacti}, and \textit{XFS} flushes metadata asynchronously through \texttt{xfsaild} and shared committed-item logs.
+On enterprise NVMe SSDs, higher random IOPS and endurance delay physical wear-out, yet global journal commit serialization still produces cross-container P99 tail-latency degradation.
+Adapting \WEARWALL to \textit{Btrfs} or \textit{XFS} requires replacing only the filesystem-specific Layer~1 tracepoints and recalibrating $(\alpha, \beta, \gamma)$, while Layer~2 pre-lock admission pacing remains unchanged.
+
+\noindent\textbf{Host-Visible Writes versus Device-Internal NAND Wear.}
+Block counters in \texttt{/sys/block/mmcblk0/stat} measure host-visible writes submitted to the storage controller rather than internal NAND program-erase cycles.
+Commodity microSD and eMMC controllers perform hidden FTL garbage collection and wear leveling, multiplying device-internal wear by an additional device-level amplification factor ($\text{WAF}_{\text{FTL}} \ge 1$) that grows under small random synchronous writes.
+Therefore, our 50~TBW endurance figures represent conservative lower bounds on physical wear, and lowering host-visible random metadata writes by 72\% to 84\% reduces FTL garbage-collection pressure at least proportionally.
+
+\noindent\textbf{Kernel Evolution and Future Integration.}
+Enabling \texttt{ext4} \texttt{fast\_commit} lowers journal volume for simple overwrites~\cite{patil2024fastcommit}, yet complex directory renames and attribute updates still fall back to full \texttt{jbd2} commits without per-container quotas.
+Future Linux kernels with \texttt{sched\_ext} or sleepable BPF \texttt{struct\_ops} admission hooks in the VFS layer allow \WEARWALL to fold Layer~2 pacing directly into kernel-managed BPF programs without user-space notification round trips, further lowering hook overhead below 1~$\mu$s while preserving the same zero-lock wait invariant.

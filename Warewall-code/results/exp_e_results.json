@@ -1,0 +1,143 @@
+{
+  "e1_realistic_app_leak_audit": {
+    "atomic_json": {
+      "ops": 535,
+      "ops_per_s": 106.84,
+      "logical_KB_per_s": 20.42,
+      "task_write_MB_per_s": 1.669,
+      "host_visible_MB_per_s": 8.139,
+      "unacc_jbd2_MB_per_s": 6.469,
+      "unacc_jbd2_pct": 79.5,
+      "bl_waf_vs_logical": 408.0,
+      "projected_GB_per_day": 686.7,
+      "est_days_to_50TBW": 67.8,
+      "jbd2_tx": 1070
+    },
+    "mqtt_spool": {
+      "ops": 550,
+      "ops_per_s": 109.97,
+      "logical_KB_per_s": 54.97,
+      "task_write_MB_per_s": 1.718,
+      "host_visible_MB_per_s": 7.76,
+      "unacc_jbd2_MB_per_s": 6.043,
+      "unacc_jbd2_pct": 77.9,
+      "bl_waf_vs_logical": 144.6,
+      "projected_GB_per_day": 654.8,
+      "est_days_to_50TBW": 71.1,
+      "jbd2_tx": 1100
+    },
+    "crashloop_log": {
+      "ops": 1241,
+      "ops_per_s": 247.93,
+      "logical_KB_per_s": 20.33,
+      "task_write_MB_per_s": 3.889,
+      "host_visible_MB_per_s": 3.969,
+      "unacc_jbd2_MB_per_s": 0.08,
+      "unacc_jbd2_pct": 2.0,
+      "bl_waf_vs_logical": 199.9,
+      "projected_GB_per_day": 334.9,
+      "est_days_to_50TBW": 139.1,
+      "jbd2_tx": 1241
+    },
+    "sqlite_delete": {
+      "ops": 540,
+      "ops_per_s": 107.82,
+      "logical_KB_per_s": 10.49,
+      "task_write_MB_per_s": 6.636,
+      "host_visible_MB_per_s": 6.409,
+      "unacc_jbd2_MB_per_s": 0.0,
+      "unacc_jbd2_pct": 0.0,
+      "bl_waf_vs_logical": 625.9,
+      "projected_GB_per_day": 540.8,
+      "est_days_to_50TBW": 86.1,
+      "jbd2_tx": 552
+    },
+    "sqlite_wal": {
+      "ops": 1305,
+      "ops_per_s": 260.94,
+      "logical_KB_per_s": 25.33,
+      "task_write_MB_per_s": 5.113,
+      "host_visible_MB_per_s": 6.469,
+      "unacc_jbd2_MB_per_s": 1.356,
+      "unacc_jbd2_pct": 21.0,
+      "bl_waf_vs_logical": 261.5,
+      "projected_GB_per_day": 545.8,
+      "est_days_to_50TBW": 85.3,
+      "jbd2_tx": 927
+    }
+  },
+  "e2_4container_edge_stack": {
+    "baseline_core_alone": {
+      "core_tps": 323.26,
+      "core_p50_ms": 2.451,
+      "core_p99_ms": 7.307,
+      "host_visible_MB_per_s": 6.071
+    },
+    "policies": {
+      "none": {
+        "core_tps": 73.44,
+        "core_tps_vs_alone_pct": 22.7,
+        "core_p50_ms": 13.509,
+        "core_p99_ms": 25.127,
+        "core_paced_count": 0,
+        "sensor_logger_ops": 228,
+        "sensor_logger_p99_ms": 27.799,
+        "sensor_logger_paced_count": 0,
+        "atomic_addon_ops": 265,
+        "mqtt_spool_ops": 265,
+        "addons_combined_attrib_MB_per_s": 4.819,
+        "total_host_visible_MB_per_s": 8.012,
+        "projected_total_GB_per_day": 676.0,
+        "jbd2_tx": 1170
+      },
+      "naive_fsync": {
+        "core_tps": 39.97,
+        "core_tps_vs_alone_pct": 12.4,
+        "core_p50_ms": 25.104,
+        "core_p99_ms": 36.01,
+        "core_paced_count": 248,
+        "sensor_logger_ops": 238,
+        "sensor_logger_p99_ms": 20.283,
+        "sensor_logger_paced_count": 224,
+        "atomic_addon_ops": 121,
+        "mqtt_spool_ops": 121,
+        "addons_combined_attrib_MB_per_s": 2.152,
+        "total_host_visible_MB_per_s": 4.344,
+        "projected_total_GB_per_day": 366.5,
+        "jbd2_tx": 799
+      },
+      "global_stall": {
+        "core_tps": 76.65,
+        "core_tps_vs_alone_pct": 23.7,
+        "core_p50_ms": 13.278,
+        "core_p99_ms": 21.742,
+        "core_paced_count": 335,
+        "sensor_logger_ops": 229,
+        "sensor_logger_p99_ms": 21.562,
+        "sensor_logger_paced_count": 143,
+        "atomic_addon_ops": 217,
+        "mqtt_spool_ops": 218,
+        "addons_combined_attrib_MB_per_s": 4.146,
+        "total_host_visible_MB_per_s": 7.494,
+        "projected_total_GB_per_day": 632.3,
+        "jbd2_tx": 1149
+      },
+      "wearwall": {
+        "core_tps": 153.16,
+        "core_tps_vs_alone_pct": 47.4,
+        "core_p50_ms": 6.334,
+        "core_p99_ms": 14.112,
+        "core_paced_count": 0,
+        "sensor_logger_ops": 254,
+        "sensor_logger_p99_ms": 15.068,
+        "sensor_logger_paced_count": 0,
+        "atomic_addon_ops": 75,
+        "mqtt_spool_ops": 75,
+        "addons_combined_attrib_MB_per_s": 1.217,
+        "total_host_visible_MB_per_s": 6.535,
+        "projected_total_GB_per_day": 551.4,
+        "jbd2_tx": 1211
+      }
+    }
+  }
+}

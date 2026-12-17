@@ -1,0 +1,92 @@
+\section{\WEARWALL Design}\label{sec:design}
+
+\WEARWALL isolates shared filesystem metadata costs across containers sharing a single Linux partition without modifying the kernel or filesystem.
+Rather than throttling the global \texttt{jbd2} thread, \WEARWALL attributes shared journal writes back to their originating containers through a calibrated causality model and paces only quota-exceeding containers prior to syscall execution inside the kernel.
+This separation eliminates journal lock contention and priority inversion while sustaining near-zero overhead for benign workloads.
+
+\subsection{Overall Architecture}\label{sec:design_arch}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig3_arch.pdf}
+    \caption{Three-layer architecture of \WEARWALL separating kernel-visible attribution (Layer 1), pre-journal-lock \texttt{SECCOMP\_RET\_USER\_NOTIF} admission pacing (Layer 2), and causality-based quota control (Layer 3).}
+    \label{fig:arch}
+\end{figure*}
+
+Figure~\ref{fig:arch} shows the three decoupled layers of \WEARWALL.
+Mainline Linux eBPF tracing and LSM hooks cannot execute arbitrary sleep operations inside kernel contexts, making single-layer in-kernel syscall pacing infeasible without custom kernel patches.
+\WEARWALL resolves this constraint by splitting responsibility cleanly across three layers.
+
+\noindent\textbf{Layer 1: Attribution and Telemetry.}
+In privileged environments with BTF enabled, an eBPF CO-RE program attaches to \texttt{jbd2} and block tracepoints (\texttt{jbd2\_handle\_start}, \texttt{jbd2\_handle\_stats}, \texttt{ext4\_sync\_file\_enter}, \texttt{jbd2\_start\_commit}, \texttt{jbd2\_end\_commit}, and \texttt{block\_rq\_issue}) to record per-cgroup handle acquisitions, dirty metadata blocks, sync triggers, and host-visible writes issued by \texttt{jbd2} threads.
+In unprivileged or sandboxed environments, \WEARWALL pairs per-tenant syscall causality counters from Layer~2 with 50~ms telemetry windows over \texttt{/proc/<pid>/io}, \texttt{/sys/block/mmcblk0/stat}, and \texttt{/proc/fs/jbd2/*/info}.
+In both modes, Layer~1 performs observation only and never blocks kernel execution.
+
+\noindent\textbf{Layer 2: Pre-Journal-Lock Admission Gate.}
+Each container launches under a lightweight seccomp BPF filter installed with \texttt{SECCOMP\_FILTER\_FLAG\_NEW\_LISTENER}~\cite{linux2026seccomp}.
+High-frequency data and lookup syscalls (\texttt{read}, \texttt{write}, \texttt{openat}, \texttt{stat}, \texttt{mmap}) pass directly inside the kernel via \texttt{SECCOMP\_RET\_ALLOW} with zero user-space transitions.
+Only metadata-amplifying and commit-forcing syscalls trigger \texttt{SECCOMP\_RET\_USER\_NOTIF} notifications delivered to a dedicated per-tenant supervisor thread in \texttt{wearwall\_gate}.
+When a container remains within its wear quota (\ding{182}), its supervisor thread replies immediately with \texttt{SECCOMP\_USER\_NOTIF\_FLAG\_CONTINUE}.
+When a container exceeds its quota (\ding{183}), only that container's supervisor thread sleeps before sending \texttt{CONTINUE}.
+
+\noindent\textbf{Layer 3: Causality Controller.}
+The controller continuously converts Layer~1 telemetry into per-container host-visible block write attribution (\ding{184}) and updates each container's wear token bucket (\ding{185}).
+Because per-tenant supervisor threads operate independently, pacing a chatty add-on never delays notification handling for co-located databases or loggers.
+
+\subsection{Causality-Aware Shared Metadata Accounting}\label{sec:design_attrib}
+
+A central challenge in shared journaling is that transaction identifiers emitted by \texttt{jbd2\_handle\_start} do not map 1:1 to block requests measured at \texttt{block\_rq\_issue}.
+Multiple containers contribute handles to the same compound transaction, and a single transaction generates multiple block requests.
+Therefore, claiming exact block-level attribution for every compound journal write is unsound.
+\WEARWALL explicitly decomposes host-visible block writes $\Delta B_{\text{host}}$ in each 50~ms window into four components.
+
+\noindent\textbf{Exact, Proportional, and Background Decomposition.}
+We define $\Delta B_{\text{task}, i}$ as the exact process-tree writeback bytes recorded for container $i$ via \texttt{/proc/<pid>/io} (summing all descendants sharing its process group).
+The residual block writes unaccounted by per-task writeback are $\Delta B_{\text{unacc}} = \max(0, \Delta B_{\text{host}} - \sum_j \Delta B_{\text{task}, j})$.
+For each container $i$, \WEARWALL computes a three-factor causality score over the window:
+\begin{equation}\label{eq:causality}
+C_i = \alpha \Delta H_i + \beta \Delta M_i + \gamma \Delta S_i
+\end{equation}
+where $\Delta H_i$ counts journal handle acquisitions (\texttt{setxattr}, \texttt{renameat2}, \texttt{unlinkat}, \texttt{mkdirat}, \texttt{fallocate}, \texttt{ftruncate}), $\Delta M_i$ counts estimated dirty metadata blocks (one block for attribute or allocation updates, two blocks for directory-mutating operations updating both inode and directory entries), and $\Delta S_i$ counts commit-forcing sync triggers (\texttt{fsync}, \texttt{fdatasync}, weighted $4\times$ for filesystem-wide \texttt{sync} and \texttt{syncfs}).
+When only one container has $C_i > 0$ in a window, \WEARWALL assigns $\Delta B_{\text{unacc}}$ directly to that container as \emph{exact single-tenant journal writes}.
+When multiple containers have $C_i > 0$, \WEARWALL splits $\Delta B_{\text{unacc}}$ proportionally by $C_i / \sum_j C_j$ as \emph{causality-proportional journal writes}.
+When $\sum_j C_j = 0$ and $\Delta B_{\text{unacc}} > 0$, \WEARWALL records the residual as \emph{shared background overhead} rather than blaming idle containers.
+
+\noindent\textbf{Non-Negative Least Squares Calibration.}
+Fixed heuristic weights misestimate diverse workloads because \texttt{jbd2} commit overhead depends on block size, journal checksums, and device barrier behavior.
+\WEARWALL calibrates $(\alpha, \beta, \gamma) \ge 0$ offline via exact active-set non-negative least squares (NNLS) over isolated ground-truth runs on the target filesystem and block device.
+On our Raspberry Pi 5 \texttt{ext4} testbed, NNLS yields $\alpha = 535.9$~B/handle, $\beta = 6,734.5$~B/dirty-metadata-block, and $\gamma = 7,405.3$~B/sync.
+These fitted constants align with physical \texttt{ext4} layout, reflecting roughly two 4~KB journal descriptor and commit blocks per \texttt{fsync} plus one to two logged metadata blocks per dirty directory or inode update.
+
+\subsection{Wear Quotas and Burst Tolerance}\label{sec:design_quota}
+
+Logical write volume fails to capture physical flash wear because a 20.4~KB/s atomic JSON saver writes more physical blocks to microSD than a 1~MB/s sequential logger.
+\WEARWALL regulates each container using an estimated host-visible metadata write quota $Q_i$ (bytes/s) paired with a burst allowance $B_i$ (bytes) in a per-container token bucket.
+
+\noindent\textbf{Protecting Benign Bursts without Starvation.}
+Whenever container $i$ invokes a tracked metadata or sync syscall with modeled cost $c_{\text{op}} = \alpha dH + \beta dM + \gamma dS$, its supervisor thread refills tokens at rate $Q_i$ up to ceiling $B_i$.
+If available tokens satisfy $c_{\text{op}}$, the syscall proceeds immediately with zero sleep.
+Legitimate intermittent bursts, such as periodic \textit{SQLite} WAL checkpoints, moderate sensor logs, or multi-megabyte atomic firmware updates, fit inside $B_i$ and experience zero pacing.
+When a sustained metadata churn loop depletes $B_i$, the supervisor computes pacing delay $\tau = \min\left((c_{\text{op}} - \text{tokens}_i) / Q_i,\, \tau_{\max}\right)$, where $\tau_{\max} = 200$~ms bounds single-syscall delay so every container maintains forward progress without starvation.
+Optionally, \WEARWALL can also deduct measured $\Delta B_{\text{task}, i}$ from the bucket to enforce a unified host-visible write quota covering both data and metadata.
+
+\subsection{Pre-Journal-Lock Admission Pacing}\label{sec:design_gate}
+
+Enforcing $\tau$ safely requires delaying the offending container outside all kernel filesystem locks and closing bypass paths.
+
+\noindent\textbf{Zero-Lock Wait Invariant.}
+Because \texttt{SECCOMP\_RET\_USER\_NOTIF} intercepts the system call at kernel entry prior to dispatching \texttt{vfs\_fsync}, \texttt{vfs\_rename}, or \texttt{vfs\_setxattr}, a paced thread retains no VFS inode mutex, no \texttt{ext4} handle, and no \texttt{jbd2} transaction lock while sleeping.
+Consequently, pacing a noisy add-on never blocks \texttt{jbd2} commit progress for co-located databases.
+Additionally, delaying high-frequency sync loops reduces the rate at which premature \texttt{jbd2} transactions are forced onto flash, allowing co-located writes to commit with lower contention.
+
+\noindent\textbf{Inheritance and Bypass Prevention.}
+Because Linux propagates seccomp filters across \texttt{fork} and \texttt{clone}, spawning child worker processes inside a container automatically attaches every descendant to the same listener descriptor and shared tenant token bucket.
+To prevent asynchronous synchronization bypass via \texttt{io\_uring} (\texttt{IORING\_OP\_FSYNC}), the kernel BPF filter intercepts \texttt{\_\_NR\_io\_uring\_setup} and returns \texttt{-EPERM} directly in kernel space.
+For full-filesystem flushes (\texttt{sync} and \texttt{syncfs}), the controller applies a $4\times$ sync cost weight so global flush loops rapidly exhaust their tenant quota.
+
+\subsection{Implementation}\label{sec:design_impl}
+
+We implemented \WEARWALL in C without kernel modifications.
+The multi-tenant admission supervisor and telemetry engine (\texttt{src/wearwall\_gate.c}, 596 lines of C) runs one \texttt{pthread} per container listener descriptor, passes listener descriptors across \texttt{fork} via \texttt{SCM\_RIGHTS}, polls \texttt{/proc/<pid>/io}, \texttt{/sys/block/mmcblk0/stat}, and \texttt{/proc/fs/jbd2/mmcblk0p2-8/info} every 50~ms, and supports four policy modes (\texttt{none}, \texttt{naive\_fsync}, \texttt{global\_stall}, and \texttt{wearwall}) in one binary for fair comparison.
+We also implemented the privileged Linux 6.18 eBPF CO-RE attribution tracer (\texttt{bpf/wearwall\_attrib.bpf.c}, 209 lines of C, plus shared map headers in \texttt{bpf/wearwall\_common.h}) targeting the \texttt{jbd2}, \texttt{ext4}, and \texttt{block} tracepoints for production hosts with \texttt{CAP\_BPF}.
+Our benchmark driver (\texttt{src/workloads.c}, 414 lines of C) and \textit{SQLite} WAL/DELETE harness (\texttt{bench/sqlite\_victim.py}) execute stock binaries and standard library \textit{SQLite} 3.46.1 under supervision.

@@ -1,0 +1,68 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{figstyle_tikz}
+\begin{document}
+\begin{tikzpicture}
+% Panel (a): Co-located SQLite WAL TPS across Stress Scenarios (Exp C + D4)
+\begin{axis}[
+    name=ax1,
+    ybar=1.2pt,
+    bar width=7.2pt,
+    width=8.2cm,
+    height=4.0cm,
+    ymin=0, ymax=350,
+    ylabel={Co-Located SQLite TPS},
+    ylabel style={font=\scriptsize, yshift=-3pt},
+    symbolic x coords={S1, S2, S3, D4},
+    xtick=data,
+    xticklabels={S1: Zero-Data\\\texttt{xattr+fsync}, S2: 1B\\\texttt{rename+fsync}, S3: 4-Proc\\\texttt{fork} Churn, D4: 3-Way\\Concurrent},
+    xticklabel style={font=\tiny, align=center},
+    ytick={0,100,200,300},
+    yticklabel style={font=\tiny},
+    ymajorgrids=true,
+    grid style={gridc},
+    enlarge x limits=0.18,
+    legend style={at={(0.5,1.04)}, anchor=south, legend columns=4, draw=none, fill=none, font=\tiny, /tikz/every even column/.append style={column sep=3pt}},
+]
+\addplot+[fill=cNone,  draw=ink, line width=0.3pt] coordinates {(S1,98.5)  (S2,95.8)  (S3,138.1) (D4,72.5)};
+\addplot+[fill=cNaive, draw=ink, line width=0.3pt] coordinates {(S1,39.9)  (S2,39.9)  (S3,40.0)};
+\addplot+[fill=cGlob,  draw=ink, line width=0.3pt] coordinates {(S1,97.0)  (S2,95.1)  (S3,111.3)};
+\addplot+[fill=cWW,    draw=ink, line width=0.3pt] coordinates {(S1,266.1) (S2,231.2) (S3,264.6) (D4,216.6)};
+\draw[dashed, cGreen, line width=0.8pt] (rel axis cs:0, 0.928) -- (rel axis cs:1, 0.928)
+    node[pos=0.98, below left, font=\tiny\bfseries, text=cGreen, yshift=1pt] {Alone Ref. (325 TPS)};
+\legend{Default Linux, Naive fsync, Global jbd2, WearWall}
+\end{axis}
+
+% Panel (b): 16 KB Page-Cache Coalescing Verification (Exp D3, log scale!)
+\begin{axis}[
+    at={(ax1.east)}, anchor=west, xshift=1.15cm,
+    ymode=log,
+    ybar,
+    bar width=12pt,
+    width=4.6cm,
+    height=4.0cm,
+    ymin=30, ymax=15000,
+    ylabel={Host Writes (KB, log)},
+    ylabel style={font=\scriptsize, yshift=-3pt},
+    symbolic x coords={B1, B10, B100, B400},
+    xtick=data,
+    xticklabels={1/sync\\(400), 10/sync\\(40), 100/sync\\(4), 400/sync\\(1)},
+    xticklabel style={font=\tiny, align=center},
+    ytick={100,1000,10000},
+    yticklabels={100K, 1M, 10M},
+    yticklabel style={font=\tiny},
+    ymajorgrids=true,
+    grid style={gridc},
+    enlarge x limits=0.20,
+    nodes near coords,
+    point meta=explicit symbolic,
+    every node near coord/.append style={font=\tiny\bfseries, text=ink, yshift=1pt},
+]
+\addplot+[fill=cBlue, draw=ink, line width=0.35pt] coordinates {
+    (B1,   6472) [6.63M]
+    (B10,   696) [713K]
+    (B100,  116) [119K]
+    (B400,   72) [73.7K]
+};
+\end{axis}
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,43 @@
+% WearWall figure palette & TikZ/PGFPlots styles (inspired by HITO figstyle_tikz.tex & STATOR)
+% Clean sans-serif, high-contrast distinct hues, thin crisp lines, readable labels.
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{pifont}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta, positioning, fit, calc, patterns, shapes.geometric, backgrounds}
+
+\definecolor{ink}{HTML}{1F2937}
+\definecolor{mute}{HTML}{6B7280}
+\definecolor{gridc}{HTML}{E5E7EB}
+
+% High-contrast distinct series palette (no clashing blue shades)
+\definecolor{cWW}{HTML}{EA580C}      % WearWall (vivid orange)
+\definecolor{cWWL}{HTML}{FFEDD5}     % WearWall light tint
+\definecolor{cNone}{HTML}{64748B}    % Unprotected / Linux default (slate)
+\definecolor{cNoneL}{HTML}{F1F5F9}
+\definecolor{cNaive}{HTML}{DC2626}   % Naive fsync cap (crimson)
+\definecolor{cNaiveL}{HTML}{FEE2E2}
+\definecolor{cGlob}{HTML}{7C3AED}    % Global jbd2 stall (violet)
+\definecolor{cGlobL}{HTML}{EDE9FE}
+\definecolor{cTeal}{HTML}{0D9488}    % Task/cgroup or Handle-only (teal)
+\definecolor{cTealL}{HTML}{CCFBF1}
+\definecolor{cGreen}{HTML}{059669}   % Reference / Benign safe (emerald)
+\definecolor{cGreenL}{HTML}{D1FAE5}
+\definecolor{cBlue}{HTML}{2563EB}    % Actual host / Kernel (blue)
+\definecolor{cBlueL}{HTML}{DBEAFE}
+\definecolor{cAmber}{HTML}{D97706}   % Warning / Leak (amber)
+\definecolor{cAmberL}{HTML}{FEF3C7}
+
+\tikzset{
+  box/.style={draw=ink, line width=0.55pt, rounded corners=2pt, fill=white,
+              align=center, inner xsep=3.5pt, inner ysep=2.5pt, font=\scriptsize},
+  panel/.style={draw=mute, line width=0.55pt, rounded corners=3pt, dashed},
+  arr/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.65pt, draw=ink},
+  redarr/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.8pt, draw=cNaive},
+  wwarr/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.8pt, draw=cWW},
+  darr/.style={arr, dash pattern=on 2.2pt off 1.5pt},
+}
