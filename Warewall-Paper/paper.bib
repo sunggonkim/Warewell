@@ -22,12 +22,12 @@
   pages     = {375--390}
 }
 
-@inproceedings{kim2020dcstore,
-  author    = {Myoungsoo Jung and Jaehoon An and Donghyun Gouk and Sangwon Lee},
+@inproceedings{kwon2020dcstore,
+  author    = {Miryeong Kwon and Donghyun Gouk and Changrim Lee and Byounggeun Kim and Jooyoung Hwang and Myoungsoo Jung},
   title     = {{DC-Store}: Eliminating Noisy Neighbor Containers using Deterministic {I/O} Performance and Resource Isolation},
   booktitle = {18th USENIX Conference on File and Storage Technologies (FAST '20)},
   year      = {2020},
-  pages     = {181--196}
+  pages     = {183--191}
 }
 
 @inproceedings{lu2014icefs,
@@ -38,6 +38,14 @@
   pages     = {81--96}
 }
 
+@inproceedings{lee2015f2fs,
+  author    = {Changman Lee and Dongho Sim and Joo-Young Hwang and Sangyeun Cho},
+  title     = {{F2FS}: A New File System for Flash Storage},
+  booktitle = {13th USENIX Conference on File and Storage Technologies (FAST '15)},
+  year      = {2015},
+  pages     = {273--286}
+}
+
 @inproceedings{park2017ijournaling,
   author    = {Daejun Park and Dongkun Shin},
   title     = {{iJournaling}: Fine-Grained Journaling for Improving the Latency of \texttt{fsync} System Call},
@@ -46,26 +54,36 @@
   pages     = {787--798}
 }
 
-@inproceedings{patil2024fastcommit,
-  author    = {Harshad Shirwadkar and Theodore Ts'o},
-  title     = {{FastCommit}: Resource-Efficient, Performant and Cost-Effective File System Journaling},
-  booktitle = {2024 USENIX Annual Technical Conference (USENIX ATC '24)},
-  year      = {2024}
+@inproceedings{kim2021zjournal,
+  author    = {Jongseok Kim and Cassiano Campes and Joo-Young Hwang and Jinkyu Jeong and Euiseong Seo},
+  title     = {{Z-Journal}: Scalable Per-Core Journaling},
+  booktitle = {2021 USENIX Annual Technical Conference (USENIX ATC '21)},
+  year      = {2021},
+  pages     = {893--906}
 }
 
-@inproceedings{chen2023cjfs,
-  author    = {Jongseok Kim and Cassiano Campes and Joo-Young Hwang and Jinkyu Jeong and Euiseong Seo},
+@inproceedings{shirwadkar2024fastcommit,
+  author    = {Harshad Shirwadkar and Saurabh Kadekodi and Theodore Y. Ts'o},
+  title     = {{FastCommit}: Resource-Efficient, Performant and Cost-Effective File System Journaling},
+  booktitle = {2024 USENIX Annual Technical Conference (USENIX ATC '24)},
+  year      = {2024},
+  pages     = {157--171}
+}
+
+@inproceedings{oh2023cjfs,
+  author    = {Joontaek Oh and Seung Won Yoo and Hojin Nam and Changwoo Min and Youjip Won},
   title     = {{CJFS}: Concurrent Journaling for Better Scalability},
   booktitle = {21st USENIX Conference on File and Storage Technologies (FAST '23)},
   year      = {2023},
-  pages     = {195--210}
+  pages     = {167--181}
 }
 
-@inproceedings{djfs2025fast,
-  author    = {Seungwon Min and Jinkyu Jeong and Euiseong Seo},
-  title     = {{DJFS}: Directory-Granularity Journaling for Multi-Tenant Flash Storage},
+@inproceedings{yoo2025djfs,
+  author    = {Seung Won Yoo and Joontaek Oh and Myeongin Cheon and Bonmoo Koo and Wonseb Jeong and Hyunsub Song and Hyeonho Song and Donghun Lee and Youjip Won},
+  title     = {{DJFS}: Directory-Granularity Filesystem Journaling for {CMM-H} {SSDs}},
   booktitle = {23rd USENIX Conference on File and Storage Technologies (FAST '25)},
-  year      = {2025}
+  year      = {2025},
+  pages     = {35--51}
 }
 
 @inproceedings{gao2019houdini,
@@ -92,31 +110,34 @@
   pages     = {1--18}
 }
 
-@inproceedings{heo2023iocost,
-  author    = {Tejun Heo and Meta Storage Engineering},
-  title     = {{IOCost}: Block Input-Output Control for Containers in Datacenters},
-  booktitle = {Linux Kernel Block Cgroup Documentation and IEEE/ACM Systems Evaluation},
-  year      = {2023}
+@inproceedings{heo2022iocost,
+  author    = {Tejun Heo and Dan Schatzberg and Andrew Newell and Song Liu and Saravanan Dhakshinamurthy and Iyswarya Narayanan and Josef Bacik and Chris Mason and Chunqiang Tang and Dimitrios Skarlatos},
+  title     = {{IOCost}: Block {IO} Control for Containers in Datacenters},
+  booktitle = {Proceedings of the 27th ACM International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS '22)},
+  year      = {2022},
+  pages     = {595--608}
 }
 
 @inproceedings{satou2021overlayfs,
   author    = {Hirofumi Satou and Kenichi Kourai},
   title     = {Prevention of a {DoS} Attack with Copy-on-write in the Overlay Filesystem},
   booktitle = {IEEE International Conference on Dependable, Autonomic and Secure Computing (DASC '21)},
-  year      = {2021}
+  year      = {2021},
+  pages     = {76--83}
 }
 
-@inproceedings{free2024sec,
-  author    = {Yue Chen and Lin Wang and Zhiyun Qian},
+@inproceedings{wang2026free,
+  author    = {Shiwen Wang and Wu Luo and Kaicheng Liu and Zheyuan Xu and Yaowen Zheng and Wenhao Wang and Shijun Zhao and Peinan Li and Rui Hou},
   title     = {Enjoy the Free Lunch, Someone Paid for Us: Escaping Resource Limits of MicroVM-based Containers},
-  booktitle = {33rd USENIX Security Symposium (USENIX Security '24)},
-  year      = {2024}
+  booktitle = {35th USENIX Security Symposium (USENIX Security '26)},
+  year      = {2026},
+  pages     = {3735--3751}
 }
 
-@article{efdp2026arxiv,
-  author    = {Hao Wu and Jian Huang and Sungjin Lee},
+@article{moon2026efdp,
+  author    = {Hajin Moon and Taewan Noh and Chaeeun Yoon and Jeonghun Lee and Junyoung Han and Joo-Young Hwang and Youngjae Kim},
   title     = {{eFDP}: {eBPF}-Driven Adaptive Lifetime-Aware Data Placement for Shared {FDP} {SSDs}},
-  journal   = {arXiv preprint},
+  journal   = {arXiv preprint arXiv:2611.06461},
   year      = {2026}
 }
 
@@ -143,7 +164,7 @@
 
 @misc{nhtsa2021tesla,
   author       = {{National Highway Traffic Safety Administration (NHTSA)}},
-  title        = {Safety Recall Report 21V-035: {eMMC} Flash Memory Wear-Out in Media Control Unit},
+  title        = {Safety Recall Report 21V-035: {eMMC} Flash Memory Wear-Out in Media Control Unit (134,951 Vehicles)},
   howpublished = {U.S. Department of Transportation},
   year         = {2021}
 }

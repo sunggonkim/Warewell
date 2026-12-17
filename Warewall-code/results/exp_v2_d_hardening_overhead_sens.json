@@ -1,0 +1,212 @@
+{
+  "d1_bypass_hardening": {
+    "bypass_o_sync": {
+      "none": {
+        "host_kib_s": 3838.2,
+        "ops": 1243,
+        "paced": 0,
+        "safety_pulses": 0
+      },
+      "wearwall": {
+        "host_kib_s": 185.8,
+        "ops": 48,
+        "paced": 25,
+        "safety_pulses": 25
+      },
+      "host_reduction_pct": 95.2
+    },
+    "bypass_pwritev2": {
+      "none": {
+        "host_kib_s": 3821.8,
+        "ops": 1239,
+        "paced": 0,
+        "safety_pulses": 0
+      },
+      "wearwall": {
+        "host_kib_s": 340.5,
+        "ops": 100,
+        "paced": 94,
+        "safety_pulses": 0
+      },
+      "host_reduction_pct": 91.1
+    },
+    "bypass_msync": {
+      "none": {
+        "host_kib_s": 8218.1,
+        "ops": 2658,
+        "paced": 0,
+        "safety_pulses": 0
+      },
+      "wearwall": {
+        "host_kib_s": 353.9,
+        "ops": 112,
+        "paced": 108,
+        "safety_pulses": 0
+      },
+      "host_reduction_pct": 95.7
+    },
+    "bypass_open_creat": {
+      "none": {
+        "host_kib_s": 11.6,
+        "ops": 199323,
+        "paced": 0,
+        "safety_pulses": 0
+      },
+      "wearwall": {
+        "host_kib_s": 13.1,
+        "ops": 326,
+        "paced": 158,
+        "safety_pulses": 0
+      },
+      "host_reduction_pct": -12.9
+    },
+    "multiproc_xattr": {
+      "none": {
+        "host_kib_s": 4209.4,
+        "ops": 4,
+        "paced": 0,
+        "safety_pulses": 0
+      },
+      "wearwall": {
+        "host_kib_s": 366.4,
+        "ops": 4,
+        "paced": 624,
+        "safety_pulses": 0
+      },
+      "host_reduction_pct": 91.3
+    },
+    "io_uring_setup": {
+      "io_uring_ret": -1,
+      "errno": 1,
+      "blocked_eperm": true
+    }
+  },
+  "d2_sigurg_and_hol": {
+    "sigurg_safety": {
+      "workload": "sigurg_safety",
+      "ops": 13,
+      "signals_delivered": 48,
+      "eintr_errors": 0
+    },
+    "multithread_hol": {
+      "workload": "multithread_hol",
+      "heavy_ops": 724,
+      "light_ops": 94,
+      "light_p50_ms": 20.998,
+      "light_p99_ms": 27.037,
+      "light_max_ms": 27.037
+    }
+  },
+  "d3_tracee_rtt_and_e2e": {
+    "tracee_rtt": {
+      "bare_ftruncate": {
+        "avg_us": 0.67,
+        "p50_us": 0.66,
+        "p95_us": 0.68,
+        "p99_us": 0.7
+      },
+      "wearwall_ftruncate_tracee_rtt": {
+        "avg_us": 10.42,
+        "p50_us": 7.28,
+        "p95_us": 29.99,
+        "p99_us": 60.39
+      },
+      "bare_openat_rdonly": {
+        "avg_us": 1.19,
+        "p50_us": 1.18,
+        "p95_us": 1.2,
+        "p99_us": 1.21
+      },
+      "wearwall_openat_rdonly_fastpath": {
+        "avg_us": 0.99,
+        "p50_us": 0.99,
+        "p95_us": 0.99,
+        "p99_us": 1.01
+      }
+    },
+    "e2e_sqlite_5trial": {
+      "trials": 5,
+      "bare_tps_mean": 316.62,
+      "bare_tps_ci95": 9.36,
+      "bare_p99_mean": 7.24,
+      "wearwall_tps_mean": 327.63,
+      "wearwall_tps_ci95": 12.19,
+      "wearwall_p99_mean": 7.18,
+      "tps_delta_pct": 3.48,
+      "supervisor_cpu_pct": 1.14,
+      "supervisor_internal_avg_us": 1.64
+    }
+  },
+  "d4_sensitivity": {
+    "burst": {
+      "16KiB": {
+        "ota_p50_ms": 65.253,
+        "ota_paced": 10,
+        "atomic_host_kib_s": 301.1
+      },
+      "64KiB": {
+        "ota_p50_ms": 24.325,
+        "ota_paced": 1,
+        "atomic_host_kib_s": 308.0
+      },
+      "256KiB": {
+        "ota_p50_ms": 461.367,
+        "ota_paced": 7,
+        "atomic_host_kib_s": 339.1
+      },
+      "1024KiB": {
+        "ota_p50_ms": 24.942,
+        "ota_paced": 0,
+        "atomic_host_kib_s": 454.2
+      }
+    },
+    "tau_max": {
+      "50ms": {
+        "core_tps": 293.99,
+        "core_p99_ms": 19.282,
+        "addon_ops": 80,
+        "addon_attrib_kib_s": 353.4
+      },
+      "100ms": {
+        "core_tps": 286.21,
+        "core_p99_ms": 18.491,
+        "addon_ops": 83,
+        "addon_attrib_kib_s": 328.6
+      },
+      "200ms": {
+        "core_tps": 286.24,
+        "core_p99_ms": 19.504,
+        "addon_ops": 89,
+        "addon_attrib_kib_s": 339.8
+      },
+      "400ms": {
+        "core_tps": 291.32,
+        "core_p99_ms": 20.914,
+        "addon_ops": 79,
+        "addon_attrib_kib_s": 317.2
+      }
+    }
+  },
+  "d5_16kib_coalescing": {
+    "batch_1": {
+      "fsyncs": 400,
+      "host_kib": 6468.0,
+      "jbd2_tx": 401
+    },
+    "batch_10": {
+      "fsyncs": 40,
+      "host_kib": 708.0,
+      "jbd2_tx": 41
+    },
+    "batch_100": {
+      "fsyncs": 4,
+      "host_kib": 116.0,
+      "jbd2_tx": 5
+    },
+    "batch_400": {
+      "fsyncs": 1,
+      "host_kib": 76.0,
+      "jbd2_tx": 2
+    }
+  }
+}

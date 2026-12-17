@@ -1,5 +1,6 @@
-\section{Conclusion}\label{sec:conclusion}
+\section{Conclusion}
+\label{sec:conclusion}
 
-In this paper, we presented \WEARWALL, a three-layer storage isolation framework that closes the shared-journal accounting gap across logically separated containers on edge flash storage without kernel modifications.
-By decoupling NNLS-calibrated causality attribution from pre-journal-lock \texttt{SECCOMP\_RET\_USER\_NOTIF} admission pacing, \WEARWALL bounds shared \texttt{ext4/jbd2} wear and cross-container tail-latency interference without inducing priority inversion.
-Evaluated on Raspberry Pi 5 running Linux 6.18, \WEARWALL reduces multi-tenant attribution error by 11.2$\times$ over Linux default accounting (2.38~pp MAE), lowers chatty add-on wear by 74.7\% while doubling co-located \textit{SQLite} throughput and preserving zero false throttling on benign loggers, and adds 0.18\% end-to-end throughput overhead.
+Logically separated edge containers converge inside Linux's shared \texttt{ext4/jbd2} journal, causing routine POSIX atomic saves and message spools to leak up to 79.5\% of host-visible microSD writes past \texttt{cgroup v2} limits while inflating co-located database latency by 3.4$\times$.
+We presented \WEARWALL, a zero-kernel-modification framework combining primitive-calibrated causality attribution with decoupled online EWMA and exact residual debt debiting, endurance-derived elastic quotas, and a hardened asynchronous \texttt{SECCOMP\_RET\_USER\_NOTIF} gate prior to kernel lock acquisition.
+On Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5}), \WEARWALL reduces out-of-sample attribution MAE by 11.4$\times$ (4.53 vs.\ 51.70~pp), locks 60-second steady-state add-on wear to 699.1~KiB/s against a 700~KiB/s cap (99.9\% accuracy) while boosting co-located \textit{SQLite} throughput by 3.11$\times$ ($-$47.0\% P99), reduces high-churn wear by 60.6\% to 79.0\%, doubles idle-period throughput via elastic slack borrowing, seals six bypass vectors with zero \texttt{EINTR} or HoL stalls, and adds 0.00~$\mu$s on fast-path \texttt{openat(O\_RDONLY)} and 7.28~$\mu$s median tracee RTT on trapped metadata syscalls.

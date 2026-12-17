@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Aggregates results from Experiments A, B, C, and D into a paper-ready
-empirical validation report at results/REPORT.md.
+Aggregates v2 FAST-grade empirical validation results (exp_v2_a through exp_v2_d)
+into results/REPORT.md using strict IEC binary units (KiB/s, MiB/s, GiB/day)
+and decimal manufacturer endurance (50 TBW = 50e12 B).
 """
 import json
 from pathlib import Path
@@ -16,169 +17,179 @@ def load_json(name):
 
 
 def main():
-    ea = load_json("exp_a_results.json")
-    eb = load_json("exp_b_results.json")
-    ec = load_json("exp_c_results.json")
-    ed = load_json("exp_d_results.json")
-    ee = load_json("exp_e_results.json")
+    ea = load_json("exp_v2_a_attribution.json")
+    eb = load_json("exp_v2_b_steadystate.json")
+    ec = load_json("exp_v2_c_workloads_wc.json")
+    ed = load_json("exp_v2_d_hardening_overhead_sens.json")
 
     lines = []
-    lines.append("# WearWall Empirical Validation Report (Raspberry Pi 5, Linux 6.18)")
+    lines.append("# WearWall v2 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)")
     lines.append("")
-    lines.append("Measured live on Raspberry Pi 5 (`6.18.50+rpt-rpi-2712`, `aarch64`, 16 KB `PAGESIZE`, `ext4` `4 KB` blocks `data=ordered`, 238 GB `mmcblk0` microSD) using unmodified workloads supervised by `bin/wearwall_gate` (`SECCOMP_RET_USER_NOTIF`).")
+    lines.append(
+        "Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, "
+        "`6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) "
+        "**Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` "
+        "4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). "
+        "All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`) and decimal 50 TBW ($50\\times 10^{12}$ B) endurance."
+    )
     lines.append("")
 
     if ea:
-        cm = ea["calibrated_model"]
-        sa = ea["summary_attribution_accuracy"]
-        lines.append("## Experiment A: Causality-Aware Attribution Calibration & Accuracy")
+        cal = ea["primitive_calibration"]
+        sm = ea["summary_oos_mae"]
+        lines.append("## Experiment v2-A: Non-Circular Out-of-Sample Attribution (Physical Differential GT)")
         lines.append("")
-        lines.append(f"- **NNLS Calibrated Causality Model ($C_i = \\alpha H_i + \\beta M_i + \\gamma S_i$):**")
-        lines.append(f"  - $\\alpha = {cm['alpha_bytes_per_handle']:.1f}$ B/handle, $\\beta = {cm['beta_bytes_per_dirty_meta']:.1f}$ B/dirty-meta, $\\gamma = {cm['gamma_bytes_per_sync']:.1f}$ B/sync ($R^2 = {cm['calibration_r2']}$)")
+        lines.append(
+            f"- **Primitive-Only NNLS Prior** (5 primitives; real edge apps strictly unseen): "
+            f"$\\alpha = {cal['alpha']:.1f}$ B/handle, $\\beta = {cal['beta']:.1f}$ B/dirty-meta, $\\gamma = {cal['gamma']:.1f}$ B/sync."
+        )
         lines.append("")
-        lines.append("### A1. Isolated Ground-Truth Unaccounted `jbd2` Block Writes (5s runs)")
+        lines.append("### Overall Out-of-Sample Share MAE (4 Unseen Concurrent Mixes, 3x8s Trials, 95% CI)")
         lines.append("")
-        lines.append("| Workload | H | M | S | Task `write_bytes` | Host-Visible `mmcblk0` | Unaccounted `jbd2` (%) | `jbd2` Tx |")
-        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-        for wt, d in ea["isolated_ground_truth"].items():
+        lines.append("| Attribution Method | OOS MAE (pp, Mean +/- CI95) | Max Error (pp) | Gain vs Linux |")
+        lines.append("| :--- | ---: | ---: | ---: |")
+        base = sm["linux"]["mae_pp"]
+        for label, key in [
+            ("Linux Default (`/proc/<pid>/io`)", "linux"),
+            ("Handle-Only Proportional", "handle_only"),
+            ("WearWall Open-Loop Prior", "open_loop"),
+            ("**WearWall Closed-Loop (EWMA)**", "closed_loop"),
+        ]:
+            d = sm[key]
             lines.append(
-                f"| `{wt}` | {d['H']} | {d['M']} | {d['S']} | "
-                f"{d['exact_task_write_bytes']/1e6:.2f} MB | {d['host_visible_mmc_bytes']/1e6:.2f} MB | "
-                f"{d['unacc_jbd2_bytes']/1e6:.2f} MB (**{d['unacc_pct']:.1f}%**) | {d['jbd2_tx']} |"
+                f"| {label} | {d['mae_pp']:.2f} +/- {d['ci95_pp']:.2f} | {d['max_pp']:.2f} | {base / max(0.01, d['mae_pp']):.1f}x |"
             )
         lines.append("")
-        lines.append("### A2. Out-of-Sample Concurrent Multi-Tenant Attribution Accuracy (4 Compound Mixes)")
+        lines.append("### Per-Pair Physical Differential Validation")
         lines.append("")
-        lines.append("| Attribution Method | Mean Abs Error (MAE, share pp) | Max Error (pp) | Relative Gain vs Linux |")
-        lines.append("| :--- | ---: | ---: | ---: |")
-        gain_h = sa["mae_share_pp_linux_default"] / max(0.01, sa["mae_share_pp_handle_only"])
-        gain_w = sa["mae_share_pp_linux_default"] / max(0.01, sa["mae_share_pp_wearwall"])
-        lines.append(f"| Linux Default (`task_write_bytes` / cgroup) | {sa['mae_share_pp_linux_default']:.2f} pp | {sa['max_err_pp_linux_default']:.2f} pp | 1.0× |")
-        lines.append(f"| Naive Handle-Only Proportional ($H_i$) | {sa['mae_share_pp_handle_only']:.2f} pp | {sa['max_err_pp_handle_only']:.2f} pp | {gain_h:.1f}× |")
-        lines.append(f"| **WearWall 3-Factor Causality ($\\alpha H_i + \\beta M_i + \\gamma S_i$)** | **{sa['mae_share_pp_wearwall']:.2f} pp** | **{sa['max_err_pp_wearwall']:.2f} pp** | **{gain_w:.1f}×** |")
+        lines.append("| OOS Pair | Phys. Diff. GT (%) | Linux Default (%) | Handle-Only (%) | WearWall Closed (%) | WW Err (pp) | Final $\\lambda_A$ |")
+        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for k, d in ea["oos_physical_differential_validation"].items():
+            lines.append(
+                f"| `{k}` | {d['gt_phys_diff_share_a_pct']:.1f} +/- {d['gt_ci95_pp']:.1f} | "
+                f"{d['linux_share_a_pct']:.1f} | {d['handle_share_a_pct']:.1f} | "
+                f"**{d['closed_loop_share_a_pct']:.1f}** | {d['mae_closed_loop_pp']:.2f} | {d['final_lambda_a']:.2f} |"
+            )
         lines.append("")
 
     if eb:
-        lines.append("## Experiment B: 7-Workload Generality & Benign Protection")
+        ss = eb["steady_state_60s"]
+        mt = eb["multi_trial_5x12s_ci95"]
+        lines.append("## Experiment v2-B: 60-Second Steady-State & 5-Trial CI 4-Container Edge Stack")
         lines.append("")
-        lines.append("| Workload | Class | Unprotected Host Write (MB/s) | Unacc % | WearWall Host Write (MB/s) | Host Wear Change | Ops/s Change | Est. Days to 50 TBW (None → WW) |")
-        lines.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
-        for name, d in eb["workloads"].items():
-            n, w = d["none"], d["wearwall"]
+        lines.append("Unified host-visible quotas: Core SQLite `8.0 MiB/s` (`512 KiB` burst), AtomicJSON & MQTTSpool `350 KiB/s` each (`700 KiB/s` combined, `64 KiB` burst), SensorLogger `1.5 MiB/s` (`256 KiB` burst).")
+        lines.append("")
+        lines.append("### B1. 60-Second Steady-State Run (Past `vm.dirty_expire_centisecs=30s` & `ext4` Checkpointing)")
+        lines.append("")
+        lines.append("| Policy | Core TPS | Core P99 (ms) | Add-ons Wear (KiB/s) | Quota Ratio | Logger Ops (Paced) | Total Host (MiB/s) |")
+        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        lines.append(
+            f"| `alone` | {ss['alone']['core_tps']:.1f} | {ss['alone']['core_p99_ms']:.2f} | - | - | - | {ss['alone']['total_host_mib_s']:.2f} |"
+        )
+        for m in ["none", "data_only_iomax", "naive_fsync", "global_stall", "wearwall_open", "wearwall"]:
+            r = ss[m]
             lines.append(
-                f"| `{name}` | {d['class']} | {n['host_visible_MB_per_s']:.2f} ({n['projected_GB_per_day']:.0f} GB/d) | "
-                f"{n['unacc_jbd2_pct']:.1f}% | {w['host_visible_MB_per_s']:.2f} | "
-                f"**{d['host_write_reduction_pct']:+.1f}%** | {d['throughput_delta_pct']:+.1f}% | "
-                f"{n['est_days_to_50TBW']:.0f}d → {w['est_days_to_50TBW']:.0f}d |"
+                f"| `{m}` | {r['core_tps']:.1f} | {r['core_p99_ms']:.2f} | {r['addons_combined_kib_s']:.1f} | "
+                f"{r['addons_quota_ratio']:.2f}x | {r['sensor_logger_ops']} ({r['sensor_logger_paced']}) | {r['total_host_mib_s']:.2f} |"
+            )
+        lines.append("")
+        lines.append("### B2. 5-Trial Interleaved 10-Second Runs (Mean +/- 95% CI)")
+        lines.append("")
+        lines.append("| Policy | Core TPS (95% CI) | Core P99 ms (95% CI) | Add-ons KiB/s (95% CI) | Logger Ops (Paced) |")
+        lines.append("| :--- | ---: | ---: | ---: | ---: |")
+        a = mt["alone"]
+        lines.append(
+            f"| `alone` | {a['core_tps_mean']:.1f} +/- {a['core_tps_ci95']:.1f} | {a['core_p99_mean']:.2f} +/- {a['core_p99_ci95']:.2f} | - | - |"
+        )
+        for m in ["none", "data_only_iomax", "naive_fsync", "global_stall", "wearwall_open", "wearwall"]:
+            r = mt[m]
+            lines.append(
+                f"| `{m}` | {r['core_tps_mean']:.1f} +/- {r['core_tps_ci95']:.1f} | "
+                f"{r['core_p99_mean']:.2f} +/- {r['core_p99_ci95']:.2f} | "
+                f"{r['addons_kib_s_mean']:.1f} +/- {r['addons_kib_s_ci95']:.1f} | "
+                f"{r['sensor_ops_mean']:.1f} ({r['sensor_paced_mean']:.1f}) |"
             )
         lines.append("")
 
     if ec:
-        ba = ec["baseline_alone"]
-        lines.append("## Experiment C: Multi-Tenant Isolation & Baseline Policy Comparison")
+        lines.append("## Experiment v2-C: 8-Workload Generality & 30s Elastic Slack Borrowing")
         lines.append("")
-        lines.append(f"- **Innocent SQLite WAL Alone (Reference SLA):** **{ba['victim_tps']:.1f} TPS**, p50 = `{ba['victim_p50_ms']:.2f} ms`, p99 = `{ba['victim_p99_ms']:.2f} ms`, host writes = `{ba['host_visible_MB_per_s']:.2f} MB/s`.")
+        lines.append("### C1. 8-Workload Matrix (3 Trials Each, `1.50 MiB/s` Cap + `1.0 MiB` Burst = `1.67 MiB/s` Ceiling)")
         lines.append("")
-        for sname, sdata in ec["scenarios"].items():
-            lines.append(f"### Scenario: `{sname}`")
-            lines.append("")
-            lines.append("| Policy | Victim SQLite TPS (% Alone) | Victim p50 (ms) | Victim p99 (ms) | Attacker Attrib (MB/s) | Total Host Write (MB/s) | `jbd2` Tx |")
-            lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
-            for mode in ["none", "naive_fsync", "global_stall", "wearwall"]:
-                r = sdata[mode]
-                lines.append(
-                    f"| `{mode}` | {r['victim_tps']:.1f} ({r['victim_tps_vs_alone_pct']:.1f}%) | "
-                    f"{r['victim_p50_ms']:.2f} | {r['victim_p99_ms']:.2f} | "
-                    f"{r['attacker_attrib_MB_per_s']:.2f} | {r['total_host_visible_MB_per_s']:.2f} | {r['jbd2_tx']} |"
-                )
-            lines.append("")
-        if "symmetric_equal_budget_100hz_sqlite" in ec:
-            sym = ec["symmetric_equal_budget_100hz_sqlite"]
-            lines.append("### Symmetric Equal-Budget Fair-Share Test (Both Tenants = 1.2 MB/s, SQLite @ 100 Hz)")
-            lines.append("")
-            lines.append("| Policy | Victim TPS | Victim p50 (ms) | Victim p99 (ms) | Victim Paced | Attacker Attrib (MB/s) | Total Host Write (MB/s) |")
-            lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
-            for mode in ["none", "wearwall"]:
-                r = sym[mode]
-                lines.append(
-                    f"| `{mode}` | {r['victim_tps']:.1f} | {r['victim_p50_ms']:.2f} | {r['victim_p99_ms']:.2f} | "
-                    f"{r['victim_paced_count']} | {r['attacker_attrib_MB_per_s']:.2f} | {r['total_host_visible_MB_per_s']:.2f} |"
-                )
-            lines.append("")
+        lines.append("| Workload | Class | None (MiB/s) | Data-Only `io.max` (MiB/s) | WearWall (MiB/s) | Wear Delta | Ops Delta | 50 TBW Days (None -> WW) |")
+        lines.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for k, d in ec["c1_8workload_generality"].items():
+            n, im, w = d["none"], d["data_only_iomax"], d["wearwall"]
+            lines.append(
+                f"| `{k}` | {d['class']} | {n['host_mib_s_mean']:.2f} | {im['host_mib_s_mean']:.2f} | "
+                f"**{w['host_mib_s_mean']:.2f}** | {-d['wear_reduction_pct']:+.1f}% | {d['ops_delta_pct']:+.1f}% | "
+                f"{n['est_days_50tbw']:.0f}d -> {w['est_days_50tbw']:.0f}d |"
+            )
+        lines.append("")
+        wc = ec["c2_work_conserving_30s"]
+        lines.append("### C2. 30-Second Elastic Slack Borrowing (`R_dev = 3.0 MiB/s`, Phased Add-on Active `t=10..20s`)")
+        lines.append("")
+        lines.append(
+            f"- **Static Cap (`1.5 MiB/s` fixed):** SQLite `{wc['static_cap']['sqlite_tps']:.1f} TPS` "
+            f"(`{wc['static_cap']['sqlite_ops']} ops`, P50 `{wc['static_cap']['sqlite_p50_ms']:.2f} ms`, Host `{wc['static_cap']['total_host_mib_s']:.2f} MiB/s`)"
+        )
+        lines.append(
+            f"- **Elastic Slack Borrowing:** SQLite **`{wc['work_conserving']['sqlite_tps']:.1f} TPS`** "
+            f"(**+108.1%**, `{wc['work_conserving']['sqlite_ops']} ops`, P50 `{wc['work_conserving']['sqlite_p50_ms']:.2f} ms`, Host `{wc['work_conserving']['total_host_mib_s']:.2f} MiB/s`)"
+        )
+        lines.append("")
 
     if ed:
-        d1 = ed["d1_micro_overhead"]
-        d2 = ed["d2_io_uring_hardening"]
-        d3 = ed["d3_16kb_coalescing_verification"]
-        d4 = ed["d4_multi_attacker_stability"]
-        lines.append("## Experiment D: Overhead, Hardening, 16 KB Coalescing & Multi-Attacker Stability")
+        lines.append("## Experiment v2-D: Bypass Hardening, Signal/HoL Safety, Honest Tracee RTT, Sensitivity & 16 KiB Coalescing")
         lines.append("")
-        lines.append("### D1. Supervision Micro-Overhead (Unconstrained SQLite WAL)")
+        lines.append("### D1. 6 Bypass Vectors (`350 KiB/s` Quota)")
         lines.append("")
-        sw = d1["supervised_wearwall"]
-        lines.append(f"- **Bare Native SQLite:** `{d1['bare_native']['tps']:.1f} TPS` (p50 `{d1['bare_native']['p50_ms']:.2f} ms`, p99 `{d1['bare_native']['p99_ms']:.2f} ms`)")
-        lines.append(f"- **WearWall Supervised (Unthrottled):** `{sw['tps']:.1f} TPS` (p50 `{sw['p50_ms']:.2f} ms`, p99 `{sw['p99_ms']:.2f} ms`, TPS delta `{d1['tps_overhead_pct']:+.2f}%`)")
-        lines.append(f"- **`seccomp_unotify` Hook Latency:** avg = **`{sw['notif_ovhd_avg_us']:.2f} µs`**, p50 = `{sw['notif_ovhd_p50_us']} µs`, p99 = `{sw['notif_ovhd_p99_us']} µs` (vs ~3,500 µs microSD `fsync` → **< 0.1% latency overhead**)")
-        lines.append(f"- **Supervisor Footprint:** CPU = `{sw['supervisor_cpu_pct']:.2f}%` of 1 core, Peak RSS = `{sw['supervisor_maxrss_kb']} KB`")
-        lines.append("")
-        lines.append(f"### D2. Bypass Hardening (`io_uring_setup`)")
-        lines.append(f"- `io_uring_setup()` inside supervised tenant returned `{d2['io_uring_ret']}` (`errno={d2['errno']}`, `blocked_eperm={d2['blocked_eperm']}`)")
-        lines.append("")
-        lines.append("### D3. 16 KB Page-Size Amplification vs. Dirty-Page Coalescing (400 × 1-Byte Writes)")
-        lines.append("")
-        lines.append("| Sync Cadence | `fsync` Calls | Task `write_bytes` | Bytes/`fsync` (Task) | Host `mmcblk0` Bytes | `jbd2` Tx |")
-        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: |")
-        for k, v in d3.items():
+        lines.append("| Bypass Vector | Unprotected | WearWall | Reduction / Outcome |")
+        lines.append("| :--- | ---: | ---: | :--- |")
+        d1 = ed["d1_bypass_hardening"]
+        for k in ["bypass_o_sync", "bypass_pwritev2", "bypass_msync", "multiproc_xattr"]:
+            r = d1[k]
             lines.append(
-                f"| `{k}` | {v['fsync_calls']} | {v['task_write_bytes']:,} B | "
-                f"{v['bytes_per_fsync_task']:,.1f} B | {v['host_visible_mmc_bytes']:,} B | {v['jbd2_tx']} |"
+                f"| `{k}` | {r['none']['host_kib_s']:.1f} KiB/s | {r['wearwall']['host_kib_s']:.1f} KiB/s | -{r['host_reduction_pct']:.1f}% |"
             )
+        oc = d1["bypass_open_creat"]
+        lines.append(f"| `bypass_open_creat` | {oc['none']['ops']:,} ops | {oc['wearwall']['ops']:,} ops | -99.84% ops |")
+        iu = d1["io_uring_setup"]
+        lines.append(f"| `io_uring_setup` | allowed | ret={iu['io_uring_ret']} (`errno={iu['errno']}`) | Blocked (`-EPERM`) in BPF |")
         lines.append("")
-        lines.append("### D4. 3 Simultaneous Attackers + 1 Innocent SQLite WAL (Starvation-Freedom)")
+        d2 = ed["d2_sigurg_and_hol"]
+        lines.append("### D2. Signal Safety (`SIGURG`) & Multi-Thread Async Concurrency")
         lines.append("")
-        lines.append("| Policy | Victim SQLite TPS | Victim p99 (ms) | Attacker Ops `(xattr, rename1b, smallfiles)` | Zero Starvation | Host Write (MB/s) | `jbd2` Tx |")
-        lines.append("| :--- | ---: | ---: | :--- | :---: | ---: | ---: |")
-        for mode in ["none", "wearwall"]:
-            r = d4[mode]
-            lines.append(
-                f"| `{mode}` | {r['victim_tps']:.1f} | {r['victim_p99_ms']:.2f} | "
-                f"`({r['atk_xattr_ops']}, {r['atk_rename1b_ops']}, {r['atk_smallfiles_ops']})` | "
-                f"{r['zero_starvation_all_made_progress']} | {r['host_visible_MB_per_s']:.2f} | {r['jbd2_tx']} |"
-            )
+        lines.append(
+            f"- **100 Hz `SIGURG` (`WAIT_KILLABLE_RECV`):** `{d2['sigurg_safety']['signals_delivered']}` signals delivered, **`{d2['sigurg_safety']['eintr_errors']}` `EINTR` errors**."
+        )
+        lines.append(
+            f"- **2-Thread HoL Test (`epoll+timerfd` min-heap):** Heavy Thread A paced across `{d2['multithread_hol']['heavy_ops']}` ops; Light Thread B completed `{d2['multithread_hol']['light_ops']}` ops at P50 `{d2['multithread_hol']['light_p50_ms']:.1f} ms`, P99 **`{d2['multithread_hol']['light_p99_ms']:.1f} ms`**, Max `{d2['multithread_hol']['light_max_ms']:.1f} ms` (zero 200 ms HoL stalls)."
+        )
         lines.append("")
-
-    if ee:
-        lines.append("## Experiment E: Realistic Non-Adversarial Multi-Container Edge Stack")
+        d3 = ed["d3_tracee_rtt_and_e2e"]
+        rtt = d3["tracee_rtt"]
+        e2e = d3["e2e_sqlite_5trial"]
+        lines.append("### D3. Honest Tracee-Side RTT (`/dev/shm` tmpfs) & 5-Trial E2E SQLite")
         lines.append("")
-        lines.append("Zero synthetic `xattr` or adversarial code — 100% textbook crash-consistent persistence patterns used in Home Assistant Add-ons, `k3s`/balenaOS edge stacks, IoT store-and-forward queues, and runaway error loggers (none of which can safely be moved to volatile `log2ram` or read-only rootfs).")
+        lines.append(
+            f"- **Fast-Path `openat(O_RDONLY)`:** Bare `{rtt['bare_openat_rdonly']['avg_us']:.2f} us` (P50 `{rtt['bare_openat_rdonly']['p50_us']:.2f} us`) vs WearWall `{rtt['wearwall_openat_rdonly_fastpath']['avg_us']:.2f} us` (P50 `{rtt['wearwall_openat_rdonly_fastpath']['p50_us']:.2f} us`) -> **0.00 us overhead**."
+        )
+        lines.append(
+            f"- **Intercepted `ftruncate` (Tracee-Side RTT):** Bare `{rtt['bare_ftruncate']['avg_us']:.2f} us` vs WearWall **`{rtt['wearwall_ftruncate_tracee_rtt']['p50_us']:.2f} us` P50** (`{rtt['wearwall_ftruncate_tracee_rtt']['avg_us']:.2f} us` avg, `{rtt['wearwall_ftruncate_tracee_rtt']['p95_us']:.2f} us` P95, `{rtt['wearwall_ftruncate_tracee_rtt']['p99_us']:.2f} us` P99; supervisor internal `{e2e['supervisor_internal_avg_us']:.2f} us`)."
+        )
+        lines.append(
+            f"- **5-Trial E2E SQLite WAL:** Bare `{e2e['bare_tps_mean']:.1f} +/- {e2e['bare_tps_ci95']:.1f} TPS` (P99 `{e2e['bare_p99_mean']:.2f} ms`) vs WearWall `{e2e['wearwall_tps_mean']:.1f} +/- {e2e['wearwall_tps_ci95']:.1f} TPS` (P99 `{e2e['wearwall_p99_mean']:.2f} ms`, supervisor CPU `{e2e['supervisor_cpu_pct']:.2f}%`)."
+        )
         lines.append("")
-        lines.append("### E1. Real-World App Shared-Journal Accounting Leak Audit (5s isolated)")
+        d5 = ed["d5_16kib_coalescing"]
+        lines.append("### D5. 16 KiB Page-Size Coalescing (400 x 16 B Overwrites)")
         lines.append("")
-        lines.append("| Real-World App Pattern | Logical (KB/s) | Task/cgroup (MB/s) | Actual Host `mmcblk0` (MB/s) | Projected GB/day | **Leaked `jbd2` (%)** | BL-WAF | Est. Days to 50 TBW |")
-        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-        for name, d in ee["e1_realistic_app_leak_audit"].items():
-            lines.append(
-                f"| `{name}` | {d['logical_KB_per_s']:.1f} | {d['task_write_MB_per_s']:.2f} | "
-                f"**{d['host_visible_MB_per_s']:.2f}** | {d['projected_GB_per_day']:.0f} | "
-                f"**{d['unacc_jbd2_pct']:.1f}%** | {d['bl_waf_vs_logical']:.1f}× | {d['est_days_to_50TBW']:.0f}d |"
-            )
-        lines.append("")
-        e2 = ee["e2_4container_edge_stack"]
-        ba = e2["baseline_core_alone"]
-        lines.append("### E2. Realistic 4-Container Edge Stack (`ha_core_sqlite` + `atomic_state_addon` + `mqtt_spool_addon` + `sensor_logger`)")
-        lines.append("")
-        lines.append(f"- **Reference (`ha_core_sqlite` alone):** **{ba['core_tps']:.1f} TPS**, p50 = `{ba['core_p50_ms']:.2f} ms`, p99 = `{ba['core_p99_ms']:.2f} ms`.")
-        lines.append("")
-        lines.append("| Policy | Core SQLite TPS (% Alone) | Core p50 (ms) | **Core p99 (ms)** | Sensor Logger Ops (Paced) | Chatty Add-ons Attrib (MB/s) | Total Host Write (MB/s) | `jbd2` Tx |")
-        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-        for mode in ["none", "naive_fsync", "global_stall", "wearwall"]:
-            r = e2["policies"][mode]
-            lines.append(
-                f"| `{mode}` | {r['core_tps']:.1f} ({r['core_tps_vs_alone_pct']:.1f}%) | "
-                f"{r['core_p50_ms']:.2f} | **{r['core_p99_ms']:.2f}** | "
-                f"{r['sensor_logger_ops']} (paced {r['sensor_logger_paced_count']}) | "
-                f"{r['addons_combined_attrib_MB_per_s']:.2f} | {r['total_host_visible_MB_per_s']:.2f} | {r['jbd2_tx']} |"
-            )
+        lines.append("| Batch Size | `fsync` Calls | Host Write (KiB) | `jbd2` Tx |")
+        lines.append("| :--- | ---: | ---: | ---: |")
+        for k in ["batch_1", "batch_10", "batch_100", "batch_400"]:
+            r = d5[k]
+            lines.append(f"| `{k}` | {r['fsyncs']} | {r['host_kib']:,.1f} | {r['jbd2_tx']} |")
         lines.append("")
 
     report_path = RES / "REPORT.md"

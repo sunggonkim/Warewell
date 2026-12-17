@@ -1,0 +1,152 @@
+{
+  "primitive_calibration": {
+    "alpha": 2094.9,
+    "beta": 4234.7,
+    "gamma": 5955.4,
+    "primitives": {
+      "xattr_zero": {
+        "H": 1767,
+        "M": 1773,
+        "S": 1764,
+        "open_creat": 2,
+        "task_bytes": 16384,
+        "host_bytes": 21762048,
+        "unacc_bytes": 21745664
+      },
+      "rename_heavy": {
+        "H": 1629,
+        "M": 3260,
+        "S": 1625,
+        "open_creat": 2,
+        "task_bytes": 16384,
+        "host_bytes": 26812416,
+        "unacc_bytes": 26796032
+      },
+      "small_files": {
+        "H": 1678,
+        "M": 4195,
+        "S": 1047,
+        "open_creat": 839,
+        "task_bytes": 13713408,
+        "host_bytes": 41291776,
+        "unacc_bytes": 27578368
+      },
+      "append_log": {
+        "H": 4,
+        "M": 10,
+        "S": 256,
+        "open_creat": 2,
+        "task_bytes": 4177920,
+        "host_bytes": 5881856,
+        "unacc_bytes": 1703936
+      },
+      "seq_data": {
+        "H": 4,
+        "M": 10,
+        "S": 24,
+        "open_creat": 2,
+        "task_bytes": 6291456,
+        "host_bytes": 6840320,
+        "unacc_bytes": 548864
+      }
+    }
+  },
+  "solo_anchors": {
+    "sqlite_wal_60hz": {
+      "mean_host_bytes": 16610645.333333334,
+      "ci95_host_bytes": 131208.50775996977,
+      "mean_ops": 476.3333333333333,
+      "bytes_per_op": 34871.89363191043
+    },
+    "append_log": {
+      "mean_host_bytes": 9330688,
+      "ci95_host_bytes": 44215.65756490039,
+      "mean_ops": 409.6666666666667,
+      "bytes_per_op": 22776.292921074044
+    }
+  },
+  "oos_physical_differential_validation": {
+    "oos1_atomic_plus_sqlite60": {
+      "tenant_a": "atomic_json",
+      "anchor_b": "sqlite_wal_60hz",
+      "gt_phys_diff_share_a_pct": 75.29,
+      "gt_ci95_pp": 0.59,
+      "linux_share_a_pct": 15.87,
+      "handle_share_a_pct": 83.7,
+      "open_loop_share_a_pct": 76.9,
+      "closed_loop_share_a_pct": 77.14,
+      "final_lambda_a": 1.716,
+      "mae_linux_pp": 59.42,
+      "mae_handle_pp": 8.42,
+      "mae_open_loop_pp": 1.61,
+      "mae_closed_loop_pp": 1.86
+    },
+    "oos2_mqttspool_plus_sqlite60": {
+      "tenant_a": "mqtt_spool",
+      "anchor_b": "sqlite_wal_60hz",
+      "gt_phys_diff_share_a_pct": 74.97,
+      "gt_ci95_pp": 0.61,
+      "linux_share_a_pct": 16.14,
+      "handle_share_a_pct": 83.44,
+      "open_loop_share_a_pct": 76.72,
+      "closed_loop_share_a_pct": 76.98,
+      "final_lambda_a": 1.646,
+      "mae_linux_pp": 58.83,
+      "mae_handle_pp": 8.47,
+      "mae_open_loop_pp": 1.75,
+      "mae_closed_loop_pp": 2.01
+    },
+    "oos3_crashlog_plus_sqlite60": {
+      "tenant_a": "crashloop_log",
+      "anchor_b": "sqlite_wal_60hz",
+      "gt_phys_diff_share_a_pct": 59.29,
+      "gt_ci95_pp": 0.25,
+      "linux_share_a_pct": 66.16,
+      "handle_share_a_pct": 67.7,
+      "open_loop_share_a_pct": 72.89,
+      "closed_loop_share_a_pct": 73.02,
+      "final_lambda_a": 0.443,
+      "mae_linux_pp": 6.87,
+      "mae_handle_pp": 8.41,
+      "mae_open_loop_pp": 13.6,
+      "mae_closed_loop_pp": 13.73
+    },
+    "oos4_rename_plus_appendlog": {
+      "tenant_a": "rename_heavy",
+      "anchor_b": "append_log",
+      "gt_phys_diff_share_a_pct": 81.75,
+      "gt_ci95_pp": 0.11,
+      "linux_share_a_pct": 0.05,
+      "handle_share_a_pct": 86.76,
+      "open_loop_share_a_pct": 82.22,
+      "closed_loop_share_a_pct": 82.26,
+      "final_lambda_a": 0.967,
+      "mae_linux_pp": 81.7,
+      "mae_handle_pp": 5.01,
+      "mae_open_loop_pp": 0.47,
+      "mae_closed_loop_pp": 0.51
+    }
+  },
+  "summary_oos_mae": {
+    "linux": {
+      "mae_pp": 51.7,
+      "ci95_pp": 16.24,
+      "max_pp": 81.79
+    },
+    "handle_only": {
+      "mae_pp": 7.58,
+      "ci95_pp": 0.89,
+      "max_pp": 8.89
+    },
+    "open_loop": {
+      "mae_pp": 4.36,
+      "ci95_pp": 3.17,
+      "max_pp": 13.8
+    },
+    "closed_loop": {
+      "mae_pp": 4.53,
+      "ci95_pp": 3.16,
+      "max_pp": 13.99
+    }
+  }
+}

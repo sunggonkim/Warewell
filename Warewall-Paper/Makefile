@@ -1,7 +1,8 @@
 .PHONY: all figs check stats clean
 
 FIGS = fig1_intro_a fig1_intro_b fig2_unseparated fig3_arch \
-       fig4_attribution fig5_edge_stack fig6_workloads fig7_stress_coalesce
+       fig4_attribution fig5_steadystate_60s fig6_workloads_wc \
+       fig7_bypass_coalesce fig8_sensitivity
 
 all: main.pdf
 

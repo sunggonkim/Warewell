@@ -2,51 +2,55 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left panel: Attribution Error (MAE & Max Error)
+% Left: Non-Circular OOS Physical Differential GT MAE (with 95% CI error bars!)
 \begin{axis}[
     name=ax1,
-    ybar=2pt,
-    bar width=11pt,
+    ybar,
+    bar width=12pt,
+    bar shift=0pt,
     width=5.8cm,
     height=4.0cm,
-    ymin=0, ymax=78,
-    ylabel={Share Error (pp)},
+    ymin=0, ymax=76,
+    ylabel={OOS Share MAE (pp)},
     ylabel style={font=\scriptsize, yshift=-3pt},
-    symbolic x coords={Linux, HandleOnly, WearWall},
-    xtick=data,
-    xticklabels={Linux Default\\(\texttt{write\_bytes}), Naive\\Handle-Only, \textbf{WearWall}\\(Causality)},
+    symbolic x coords={Linux, Handle, OpenWW, ClosedWW},
+    xtick={Linux, Handle, OpenWW, ClosedWW},
+    xticklabels={Linux\\Default, Handle\\Only, WW\\Open, \textbf{WW}\\\textbf{Closed}},
     xticklabel style={font=\tiny, align=center},
     ytick={0,20,40,60},
     yticklabel style={font=\tiny},
     ymajorgrids=true,
     grid style={gridc},
-    enlarge x limits=0.26,
-    legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none, fill=none, font=\tiny},
-    nodes near coords,
-    every node near coord/.append style={font=\tiny\bfseries, text=ink, yshift=1pt},
+    enlarge x limits=0.22,
 ]
-\addplot+[fill=cBlue, draw=ink, line width=0.35pt] coordinates {
-    (Linux, 26.74) (HandleOnly, 7.07) (WearWall, 2.38)
-};
-\addplot+[fill=cAmber, draw=ink, line width=0.35pt, postaction={pattern=north east lines, pattern color=white}] coordinates {
-    (Linux, 67.21) (HandleOnly, 17.80) (WearWall, 7.99)
-};
-\legend{Mean Abs. Error (MAE), Max Tenant Error}
+\addplot+[fill=cNone, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.6pt}]
+    coordinates {(Linux, 51.70) +- (0, 16.24)};
+\addplot+[fill=cTeal, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.6pt}]
+    coordinates {(Handle, 7.58) +- (0, 0.89)};
+\addplot+[fill=cBlue, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.6pt}]
+    coordinates {(OpenWW, 4.36) +- (0, 3.17)};
+\addplot+[fill=cWW, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.6pt}]
+    coordinates {(ClosedWW, 4.53) +- (0, 3.16)};
+
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Linux, 71.5) {51.7};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Handle, 12.8) {7.6};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:OpenWW, 11.8) {4.4};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:ClosedWW, 12.0) {4.5};
 \end{axis}
 
-% Right panel: Mix 1 & Mix 2 Ground-Truth vs Attributed Share (%)
+% Right: Per-Pair Unseen OOS Host Write Share vs Model-Free Physical Differential GT
 \begin{axis}[
     at={(ax1.east)}, anchor=west, xshift=1.15cm,
-    ybar=1.5pt,
-    bar width=7.5pt,
-    width=6.8cm,
+    ybar=1.3pt,
+    bar width=7.2pt,
+    width=7.1cm,
     height=4.0cm,
     ymin=0, ymax=102,
-    ylabel={Host Write Share (\%)},
+    ylabel={Tenant A Host Share (\%)},
     ylabel style={font=\scriptsize, yshift=-3pt},
-    symbolic x coords={M1-X, M1-S, M2-R, M4-R},
+    symbolic x coords={OOS1, OOS2, OOS3, OOS4},
     xtick=data,
-    xticklabels={Mix1:\\\texttt{xattr}, Mix1:\\SQLite, Mix2:\\\texttt{rename1b}, Mix4:\\\texttt{rename}},
+    xticklabels={OOS1:\\AtomicJSON, OOS2:\\MQTTSpool, OOS3:\\CrashLog, OOS4:\\RenameHvy},
     xticklabel style={font=\tiny, align=center},
     ytick={0,25,50,75,100},
     yticklabel style={font=\tiny},
@@ -55,11 +59,11 @@
     enlarge x limits=0.18,
     legend style={at={(0.5,1.03)}, anchor=south, legend columns=4, draw=none, fill=none, font=\tiny, /tikz/every even column/.append style={column sep=3pt}},
 ]
-\addplot+[fill=cGreen, draw=ink, line width=0.3pt] coordinates {(M1-X,51.7) (M1-S,48.3) (M2-R,85.7) (M4-R,67.2)};
-\addplot+[fill=cNone,  draw=ink, line width=0.3pt] coordinates {(M1-X,0.0)  (M1-S,33.6) (M2-R,18.8) (M4-R,0.0)};
-\addplot+[fill=cTeal,  draw=ink, line width=0.3pt] coordinates {(M1-X,65.6) (M1-S,34.4) (M2-R,86.9) (M4-R,69.7)};
-\addplot+[fill=cWW,    draw=ink, line width=0.3pt] coordinates {(M1-X,52.4) (M1-S,47.6) (M2-R,86.4) (M4-R,66.5)};
-\legend{Ground Truth, Linux Default, Handle-Only, WearWall}
+\addplot+[fill=cGreen, draw=ink, line width=0.3pt] coordinates {(OOS1,75.3) (OOS2,75.0) (OOS3,59.3) (OOS4,81.8)};
+\addplot+[fill=cNone,  draw=ink, line width=0.3pt] coordinates {(OOS1,15.9) (OOS2,16.1) (OOS3,66.2) (OOS4,0.1)};
+\addplot+[fill=cAmber, draw=ink, line width=0.3pt] coordinates {(OOS1,83.7) (OOS2,83.4) (OOS3,67.7) (OOS4,86.8)};
+\addplot+[fill=cWW,    draw=ink, line width=0.3pt] coordinates {(OOS1,77.1) (OOS2,77.0) (OOS3,73.0) (OOS4,82.3)};
+\legend{Phys. Diff. GT, Linux Default, Handle-Only, WearWall}
 \end{axis}
 \end{tikzpicture}
 \end{document}

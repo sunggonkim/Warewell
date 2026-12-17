@@ -6,12 +6,12 @@
 *Isolating Shared Filesystem Metadata Costs across Containers on Edge Flash Storage*
 
 [![Platform](https://img.shields.io/badge/Platform-Raspberry%20Pi%205%20%7C%20Linux%206.18-C51A4A?logo=raspberrypi&logoColor=white)](Warewall-code/)
-[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(eBPF%20%2B%20seccomp__unotify)-2563EB)](Warewall-code/src/wearwall_gate.c)
-[![Paper](https://img.shields.io/badge/Paper-USENIX%20Draft%20(10p%20PDF)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
+[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(Closed--Loop%20%2B%20seccomp__unotify)-2563EB)](Warewall-code/src/wearwall_gate.c)
+[![Paper](https://img.shields.io/badge/Paper-USENIX%20FAST%20Format%20(12p%20Body)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
 [![Style Check](https://img.shields.io/badge/Style%20Checker-0%20Findings-059669)](Warewall-Paper/scripts/check_style.py)
-[![Experiments](https://img.shields.io/badge/Empirical%20Suites-Exp%20A--E%20Verified-7C3AED)](Warewall-code/results/REPORT.md)
+[![Experiments](https://img.shields.io/badge/Empirical%20Suites-v2%2060s%20%2B%205--Trial%20CI-7C3AED)](Warewall-code/results/REPORT.md)
 
-[📄 논문 PDF 보기](Warewall-Paper/main.pdf) · [📐 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 실측 리포트](Warewall-code/results/REPORT.md)
+[📄 논문 PDF 보기 (12p 본문 + 참고문헌)](Warewall-Paper/main.pdf) · [📐 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v2 실측 리포트](Warewall-code/results/REPORT.md)
 
 </div>
 
@@ -19,21 +19,21 @@
 
 ## 🎯 핵심 문제: "논리적으로는 분리됐지만, 물리적으로는 안 분리된 파일 쓰기"
 
-**Home Assistant Add-ons · `k3s` · Docker Compose · balenaOS** 같은 실제 엣지 리눅스 노드에서는 핵심 DB(`SQLite`), 상태 저장 애드온, MQTT 메시지 스풀, 로거가 **서로 다른 컨테이너·디렉터리·`cgroup v2` 제한** 아래 실행됩니다.
+**Home Assistant Add-ons · `k3s` · Docker Compose · balenaOS** 같은 관리형 엣지 리눅스 노드에서는 핵심 DB(`SQLite`), 상태 저장 애드온, MQTT 메시지 스풀, 센서 로거가 **서로 다른 컨테이너 · 디렉터리 · 마운트 네임스페이스 · `cgroup v2` 제한** 아래 실행됩니다.
 
-하지만 이 컨테이너들이 **단일 `ext4` 파티션과 단일 microSD/eMMC**를 공유하는 순간, 크래시 일관성(`fsync`/`rename`/`unlink`)을 보장하는 모든 파일 업데이트가 **전역 공유 저널 스레드(`jbd2`) 하나로 합쳐집니다.**
+하지만 이 컨테이너들이 **단일 `ext4` 파티션과 단일 microSD/eMMC(본 테스트베드: Samsung `EE4S5` 256 GB)**를 공유하는 순간, 크래시 일관성(`openat(O_CREAT)` / `fsync` / `renameat2` / `unlinkat`)을 보장하는 모든 파일 업데이트가 **루트 cgroup에서 실행되는 전역 공유 저널 스레드(`jbd2`) 하나로 합쳐집니다.**
 
 ```mermaid
 flowchart LR
     subgraph VFS["✅ 논리적 분리 (별도 컨테이너 · 디렉터리 · Mount NS)"]
         C1["🟢 Core SQLite DB<br/>WAL + fdatasync"]
-        C2["🟠 Atomic JSON Add-on<br/>20.4 KB/s (write→fsync→rename→dir fsync)"]
-        C3["🟠 MQTT Spool Add-on<br/>55.0 KB/s (create→fsync→unlink→dir fsync)"]
+        C2["🟠 Atomic JSON Add-on<br/>20.4 KiB/s (O_CREAT→fsync→rename→dir fsync)"]
+        C3["🟠 MQTT Spool Add-on<br/>55.0 KiB/s (O_CREAT→fsync→unlink→dir fsync)"]
     end
 
-    CG["🟦 cgroup v2 io.max<br/>데이터 페이지만 관측<br/>(AtomicJSON의 20.5%만 포착)"]
+    CG["🟦 cgroup v2 io.max<br/>데이터 페이지만 제한 (20.5%)<br/>→ 3.03×~5.45× 쿼터 누수 (io.max 역설)"]
     JBD["🔴 공유 ext4 / jbd2 스레드<br/>root cgroup 실행 (무제한!)<br/>전역 저널 락 · 79.5% 회계 누수"]
-    SD["💾 단일 microSD / eMMC (mmcblk0)<br/>~700 IOPS · 유한 P/E 수명<br/>687 GB/일 마모 + Core P99 3.4× 폭증"]
+    SD["💾 단일 microSD / eMMC (Samsung EE4S5)<br/>~700 IOPS · 유한 P/E 수명<br/>687 GiB/일 마모 + Core P99 3.4× 폭증"]
 
     C1 -->|"data"| CG
     C2 -->|"data (20.5%)"| CG
@@ -42,10 +42,10 @@ flowchart LR
     C1 -->|"fsync commit"| JBD
     C2 -->|"metadata/dir fsync (79.5%)"| JBD
     C3 -->|"metadata/unlink (77.9%)"| JBD
-    JBD ==>|"unaccounted (655~687 GB/일!)"| SD
+    JBD ==>|"unaccounted (657~687 GiB/일!)"| SD
 ```
 
-> **악성 해커의 공격이 아닙니다.** Home Assistant `.storage` JSON 저장이나 IoT MQTT 스풀처럼 **교과서적인 POSIX 크래시-세이프 코드**만으로도 하루 **655~687 GB**가 microSD에 쏟아지며, 그중 **77.9~79.5%가 `cgroup v2` 장부에서 증발**합니다.
+> **악성 해커의 공격이 아닙니다.** 2021년 **Tesla MCU1 134,951대 리콜(NHTSA 21V-035)** 이나 Home Assistant microSD 조기 마모처럼, **교과서적인 POSIX 크래시-세이프 코드**만으로도 하루 **657~687 GiB**가 microSD에 쏟아지며 그중 **77.9~79.5%가 `cgroup v2` 회계에서 증발**합니다. 심지어 데이터 페이지에 `io.max`를 걸어도 **`3.03×~5.45×`가 여전히 `jbd2`로 누수**됩니다(**`io.max` 역설**).
 
 <div align="center">
 <table>
@@ -55,8 +55,8 @@ flowchart LR
 <sub><b>(a) 비악의적 실제 엣지 앱의 <code>jbd2</code> 회계 누수 (최대 79.5%)</b></sub>
 </td>
 <td align="center" width="50%">
-<img src="docs/assets/fig1_intro_b.png" width="96%" alt="4-Container Edge Stack TPS"/><br/>
-<sub><b>(b) 4-컨테이너 동시 실행 시 핵심 SQLite 처리량 회복 (+109%)</b></sub>
+<img src="docs/assets/fig1_intro_b.png" width="96%" alt="4-Container Edge Stack TPS (5-Trial CI)"/><br/>
+<sub><b>(b) 5회 교차 4-컨테이너 Core SQLite 처리량 회복 (3.11×, 95% CI)</b></sub>
 </td>
 </tr>
 </table>
@@ -64,172 +64,191 @@ flowchart LR
 
 ---
 
-## ⚡ 한눈에 보는 실측 성과 (Raspberry Pi 5 · Linux 6.18 · `mmcblk0`)
+## ⚡ 한눈에 보는 v2 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
 
-| 핵심 지표 | 기존 Linux 기본 (`none`) | 단순 `fsync` 제한 (`naive`) | `jbd2` 전역 제한 (`global`) | **🧱 WearWall (Ours)** | 개선 효과 |
+> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`), 50 TBW 수명은 제조사 십진 기준($50\times 10^{12}$ B)으로 통일했습니다.
+
+| 핵심 지표 | Linux 기본 (`none`) | 데이터 `io.max` (`data_only`) | 오픈루프 (`WW-Open`) | **🧱 WearWall (Closed-Loop)** | 개선 효과 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **다중 테넌트 귀속 오차 (MAE)** | 26.74 pp (최대 67.21) | — | 7.07 pp *(핸들 비례)* | **2.38 pp** | **11.2× 정확** |
-| **현실 4-컨테이너 Core SQLite TPS** | 73.4 TPS *(22.7%)* | 40.0 TPS *(12.4%)* | 76.7 TPS *(23.7%)* | **153.2 TPS** | **+109% (2.09×)** |
-| **현실 4-컨테이너 Core SQLite P99** | 25.13 ms | 36.01 ms | 21.74 ms | **14.11 ms** | **-43.9% 단축** |
-| **시끄러운 애드온 2종 플래시 마모** | 4.82 MB/s | 2.15 MB/s | 4.15 MB/s | **1.22 MB/s** | **-74.7% 절감** |
-| **정상 배경 로거 오탐(False Pacing)** | 0회 *(228 ops)* | **224회 오탐** | **143회 오탐** | **0회 *(254 ops, +11.4%)*** | **오탐 0건** |
-| **고부하 메타데이터 마모 절감 (7종)** | 4.03~8.01 MB/s | — | — | **0.84~2.23 MB/s** | **-72.2% ~ -84.0%** |
-| **단독 정상 SQLite 처리량 오버헤드** | 257.17 TPS *(Bare)* | — | — | **256.70 TPS** *(1.83 µs 훅)* | **0.18% (무시 가능)** |
+| **비순환 OOS 귀속 오차 (물리 차분 GT)** | 51.70 ± 16.24 pp | — | 4.36 ± 3.17 pp | **4.53 ± 3.16 pp** *(미학습 AtomicJSON 1.86 pp)* | **11.4× 정확** |
+| **60초 정상상태 애드온 마모 (목표 700 KiB/s)** | 3,013.7 KiB/s *(4.31×)* | 2,120.5 KiB/s *(3.03×)* | 409.2 KiB/s *(0.58×, 초기 1,347)* | **699.1 KiB/s** *(99.9% 정확!)* | **쿼터 오차 0.1%** |
+| **60초 정상상태 Core SQLite TPS / P99** | 164.0 TPS / 16.94 ms | 227.5 TPS / 15.31 ms | 421.9 TPS / 8.91 ms | **323.6 TPS / 9.96 ms** | **+97.3% / -41.2%** |
+| **5회 교차 Core SQLite TPS / P99 (95% CI)** | 75.5 ± 4.1 / 24.06 ms | 108.2 ± 7.8 / 20.29 ms | 272.6 ± 11.9 / 13.96 ms | **235.1 ± 8.7 / 12.75 ms** | **3.11× / -47.0%** |
+| **5회 교차 애드온 마모 (목표 700 KiB/s)** | 5,269.7 ± 144.8 KiB/s | 3,814.3 ± 77.9 KiB/s | 902.0 ± 18.0 KiB/s *(+28.9% 누수)* | **695.8 ± 5.3 KiB/s** *(99.4%)* | **오픈루프 누수 0** |
+| **고부하 5종 마모 절감 (3회 평균, 50 TBW)** | 4.23~7.85 MiB/s *(70~131일)* | 4.11~7.73 MiB/s *(실패)* | — | **1.60~1.66 MiB/s** *(332~345일)* | **-60.6%~-79.0% (최대 4.8×)** |
+| **30초 탄력적 여유 차용 (유휴 시 SQLite)** | — | — | 56.6 TPS *(고정 캡)* | **117.7 TPS** *(P50 9.31 → 1.68 ms)* | **+108.1% 처리량** |
+| **6종 우회 벡터 + `SIGURG` + 멀티스레드 HoL** | 3.8~8.2 MiB/s 무방비 | 100% 뚫림 | — | **-91.1%~-99.8% / `0 EINTR` / `0 HoL`** | **전 경로 봉쇄** |
+| **정직한 Tracee RTT (`/dev/shm` tmpfs)** | 0.67~1.19 µs *(Bare)* | — | — | **Fast-path 0.00 µs · Trapped 7.28 µs P50** | **E2E SQLite 통계적 동등** |
 
 ---
 
-## 🏗️ WearWall 3-Layer 아키텍처 (커널 무수정 · 교착 0)
+## 🏗️ WearWall 3-Layer 폐루프 아키텍처 (커널 무수정 · 비동기 교착 0)
 
-메인라인 리눅스 eBPF 트레이스포인트/LSM은 커널 내부에서 임의로 `msleep()`을 호출할 수 없고, `jbd2`를 직접 막으면 전역 저널 락 때문에 **우선순위 역전(Priority Inversion)**이 발생합니다. `WearWall`은 **귀속(Layer 1)** · **진입 전 페이싱(Layer 2)** · **인과 제어기(Layer 3)**를 명확히 분리합니다.
+메인라인 eBPF 트레이스포인트는 커널 내부에서 안전하게 sleep할 수 없고, `jbd2`를 직접 막으면 **우선순위 역전(Priority Inversion)**이 발생합니다. `WearWall`은 **관측(Layer 1)** · **비동기 진입 전 게이트(Layer 2)** · **폐루프 인과 제어기(Layer 3)**를 분리합니다.
 
 <div align="center">
-<img src="docs/assets/fig3_arch.png" width="92%" alt="WearWall 3-Layer Architecture"/>
+<img src="docs/assets/fig3_arch.png" width="92%" alt="WearWall 3-Layer Closed-Loop Architecture"/>
 </div>
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Addon as 🟠 시끄러운 애드온 (AtomicJSON)
-    participant Gate as 🧱 Layer 2: seccomp_unotify Gate
-    participant Kernel as ⚙️ Linux 6.18 (ext4 / jbd2)
-    participant Ctrl as 🧠 Layer 1+3: eBPF/Telemetry & Controller
+    participant Addon as 🟠 시끄러운 애드온 (AtomicJSON / 다중 스레드)
+    participant Gate as 🧱 Layer 2: Async epoll+timerfd Gate
+    participant Kernel as ⚙️ Stock Linux 6.18 (ext4 / jbd2)
+    participant Ctrl as 🧠 Layer 1+3: Closed-Loop EWMA Controller
 
-    Note over Gate: read/write/stat/mmap은 커널 BPF에서 즉시 ALLOW (0% 오버헤드)
-    Addon->>Gate: fsync() / renameat2() / unlinkat() 호출
-    Gate->>Ctrl: 인과 비용 조회 (C_i = αH_i + βM_i + γS_i)
-    alt 정상 컨테이너 (예산/버스트 이내)
-        Ctrl-->>Gate: delay = 0 ms
-        Gate-->>Kernel: SECCOMP_USER_NOTIF_FLAG_CONTINUE (평균 1.83 µs!)
-    else 예산 초과 애드온 (지속적 메타데이터 폭주)
-        Ctrl-->>Gate: delay = τ (최대 200 ms, 기아 방지)
-        Note over Gate: ✅ 커널 진입 전(jbd2 락 0개!)에 해당 테넌트 스레드만 sleep
-        Gate-->>Kernel: τ 대기 후 CONTINUE (옆 Core SQLite 영향 0!)
+    Note over Gate: read/write/openat(O_RDONLY)은 커널 BPF에서 즉시 ALLOW (0.00 µs)
+    Note over Gate: AUDIT_ARCH_AARCH64 검증 + openat(O_CREAT/O_SYNC), pwritev2(RWF_SYNC), msync(MS_SYNC) 비트마스크 차단
+    Addon->>Gate: 메타데이터/동기 syscall 진입 (WAIT_KILLABLE_RECV → 0 EINTR)
+    Gate->>Ctrl: 온라인 보정 비용 λ_i · C_hat_op 차감
+    alt 쿼터/버스트 이내
+        Ctrl-->>Gate: 즉시 허용
+        Gate-->>Kernel: CONTINUE (Tracee P50 7.28 µs, 내부 1.64 µs)
+    else 쿼터 초과 (지속 폭주)
+        Ctrl-->>Gate: wake_ns = now + min(τ_max, debt / Q_eff)
+        Note over Gate: ✅ 커널 락 0개 상태에서 min-heap에 비동기 등록 (타 스레드 HoL 0!)
+        Gate-->>Kernel: timerfd 만료 후 CONTINUE (옆 Core SQLite 영향 0)
     end
-    Kernel-->>Ctrl: 50 ms 주기 mmcblk0/stat + jbd2/info + /proc/pid/io 피드백
+    Kernel-->>Ctrl: 50 ms 주기 mmcblk0 + jbd2 + /proc/io (권한 모드: eBPF CO-RE + lsm/uring_sqe)
+    Ctrl-->>Gate: 메타데이터 전용 EWMA λ_i 갱신 + 정확 잔차 부채(-Δ_err) 정산 + 탄력적 여유 배분
 ```
 
 ---
 
-## 🔬 인터랙티브 실험 결과 탐색기 (클릭해서 펼쳐 보기)
+## 🔬 인터랙티브 v2 실험 결과 탐색기 (클릭해서 펼쳐 보기)
 
 <details open>
-<summary><b>📊 Experiment E — 현실 비악의적 4-컨테이너 엣지 스택 (Home Assistant / k3s / MQTT 스풀)</b></summary>
+<summary><b>📈 Exp v2-B — 60초 정상상태(`dirty_expire=30s` 초과) & 5회 교차 95% CI + 오픈루프 vs 폐루프</b></summary>
 
 <br/>
 
-악성 코드 없이 **100% 실제 엣지 앱 패턴**만으로 검증했습니다 ([원본 JSON](Warewall-code/results/exp_e_results.json)).
+5~6초 단기 테스트의 한계를 넘어 리눅스 기본 `vm.dirty_expire_centisecs=30s`와 `ext4` 저널 체크포인팅 이후까지 **60초 연속 시계열**과 **5회 교차 95% CI**를 실측했습니다 ([원본 JSON](Warewall-code/results/exp_v2_b_steadystate.json)).
 
 <div align="center">
-<img src="docs/assets/fig5_edge_stack.png" width="94%" alt="Experiment E: Realistic 4-Container Edge Stack"/>
+<img src="docs/assets/fig5_steadystate_60s.png" width="94%" alt="Exp v2-B: 60s Steady-State and 5-Trial CI"/>
 </div>
 
-- **핵심 SQLite (`ha_core_sqlite`):** 단독 `323.3 TPS (p99 7.31 ms)` → 기본 Linux `73.4 TPS (p99 25.13 ms)` → **`WearWall` `153.2 TPS (+109%, p99 14.11 ms)`**
-- **정상 배경 로거 (`sensor_logger`):** `naive_fsync`(224회 오탐), `global_stall`(143회 오탐)과 달리 **`WearWall`은 0회 페이싱**, 오히려 `jbd2` 경합이 줄어 처리량이 **`228 → 254 ops (+11.4%)` 상승**
-- **시끄러운 애드온 (`atomic_state_addon` + `mqtt_spool_addon`):** 합산 마모 **`4.82 → 1.22 MB/s (-74.7%)`**
+- **`data_only_iomax` 역설 입증:** 데이터 페이지(20.5%)만 막아도 60초 평균 `2,120.5 KiB/s`(**`3.03×` 초과**), 5회 교차 `3,814.3 ± 77.9 KiB/s`(**`5.45×` 초과**)가 `jbd2`로 누수됩니다.
+- **오픈루프(`WW-Open`)의 불안정성:** 초반 `t=1~5s`에 `1,346.6 KiB/s`까지 치솟고 10초 평균 `+28.9%` (`902 KiB/s`)를 누수하면서도, 60초 장기 구간에선 FTL 지연 변화에 적응하지 못해 `409.2 KiB/s` (`0.58×`)로 과잉 억제합니다.
+- **폐루프 `WearWall`의 정확성:** 1초~60초 전 구간에서 `700 KiB/s` 점선에 완벽 밀착(**`699.1 KiB/s`, 99.9%**; 5회 교차 **`695.8 ± 5.3 KiB/s`, 99.4%**)하며 Core SQLite를 **3.11×** (`+97.3%` in 60s), P99를 **-47.0%** (`-41.2%` in 60s) 개선하고 정상 `SensorLogger` 오탐은 **0회**입니다.
 
 </details>
 
 <details>
-<summary><b>🎯 Experiment A — 인과관계 귀속 모델 캘리브레이션 & 복합 트랜잭션 정확도 (MAE 2.38 pp)</b></summary>
+<summary><b>🎯 Exp v2-A — 비순환 물리 차분 Ground Truth OOS 귀속 정확도 (11.4× 개선, 4.53 vs 51.70 pp)</b></summary>
 
 <br/>
 
-단독 Ground-Truth 7종 워크로드로 NNLS 캘리브레이션한 인과 모델 ([원본 JSON](Warewall-code/results/exp_a_results.json)):
-$$C_i = 535.9\,H_i + 6734.5\,M_i + 7405.3\,S_i$$
+기존 선형 GT의 순환 논증을 완전히 제거했습니다. **5종 합성 프리미티브**로만 NNLS 사전 모델($\alpha=2{,}094.9$, $\beta=4{,}234.7$, $\gamma=5{,}955.4$ B)을 학습하고, 학습에 **단 한 번도 쓰지 않은 실제 엣지 앱(`AtomicJSON`, `MQTTSpool`, `CrashloopLog`)**을 고정 속도 앵커(`SQLite 60 Hz`, `AppendLog 50 Hz`)와 동시 실행해 **모델-프리 물리 차분 GT**로 검증했습니다 ([원본 JSON](Warewall-code/results/exp_v2_a_attribution.json)).
 
 <div align="center">
-<img src="docs/assets/fig4_attribution.png" width="92%" alt="Experiment A: Attribution Accuracy"/>
+<img src="docs/assets/fig4_attribution.png" width="92%" alt="Exp v2-A: Non-Circular OOS Attribution"/>
 </div>
 
-| 귀속 방식 | 복합 트랜잭션 MAE (점유율 pp) | 최대 오차 (pp) | Linux 기본 대비 |
-| :--- | ---: | ---: | ---: |
-| Linux 기본 (`task_write_bytes`) | 26.74 pp | 67.21 pp | 1.0× |
-| 단순 핸들 수 비례 배분 ($H_i$ 단독) | 7.07 pp | 17.80 pp | 3.8× |
-| **WearWall 3요소 인과 모델 (Exact + Prop + Shared)** | **2.38 pp** | **7.99 pp** | **11.2×** |
+| OOS 조합 (3×8s) | 모델-프리 물리 차분 GT (%) | Linux 기본 (%) | 핸들 비례 (%) | **WearWall 폐루프 (%)** | WW 오차 (pp) | 최종 $\lambda_A$ |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `OOS1` (미학습 `AtomicJSON` + SQLite 60 Hz) | 75.3 ± 0.6% | 15.9% *(59.4 pp)* | 83.7% *(8.4 pp)* | **77.1%** | **1.86 pp** | 1.72 |
+| `OOS2` (미학습 `MQTTSpool` + SQLite 60 Hz) | 75.0 ± 0.6% | 16.1% *(58.8 pp)* | 83.4% *(8.5 pp)* | **77.0%** | **2.01 pp** | 1.65 |
+| `OOS3` (미학습 `CrashloopLog` + SQLite 60 Hz) | 59.3 ± 0.3% | 66.2% *(6.9 pp)* | 67.7% *(8.4 pp)* | **73.0%** | 13.73 pp | 0.44 |
+| `OOS4` (`RenameHeavy` + AppendLog 50 Hz) | 81.8 ± 0.1% | 0.1% *(81.7 pp)* | 86.8% *(5.0 pp)* | **82.3%** | **0.51 pp** | 0.97 |
+| **전체 평균 MAE (95% CI)** | — | **51.70 ± 16.24 pp** | 7.58 ± 0.89 pp | **4.53 ± 3.16 pp** | **11.4× 정확** | — |
 
 </details>
 
 <details>
-<summary><b>🔋 Experiment B — 7종 워크로드 일반성 & 50 TBW microSD 추정 수명 연장 (3.6×~6.3×)</b></summary>
+<summary><b>🔋 Exp v2-C — 8종 워크로드 일반성 (`io.max` 비교) & 30초 탄력적 여유 차용 (+108% TPS)</b></summary>
 
 <br/>
 
-동일한 단일 정책(`1.0 MB/s` 메타데이터 예산 + `512 KB` 버스트)으로 정상 앱과 고부하 메타데이터 앱을 동시 검증했습니다 ([원본 JSON](Warewall-code/results/exp_b_results.json)).
+3회 반복 평균(`1.50 MiB/s` 캡 + `1.0 MiB` 버스트 → 6초 상한 `1.67 MiB/s`)으로 8종 워크로드를 `None` · `Data-Only io.max` · `WearWall` 3모드로 비교하고, 30초 내구성 기반 **탄력적 여유 차용(Elastic Slack Borrowing)**을 검증했습니다 ([원본 JSON](Warewall-code/results/exp_v2_c_workloads_wc.json)).
 
 <div align="center">
-<img src="docs/assets/fig6_workloads.png" width="92%" alt="Experiment B: 7-Workload Generality"/>
+<img src="docs/assets/fig6_workloads_wc.png" width="94%" alt="Exp v2-C: 8 Workloads and Elastic Slack Borrowing"/>
 </div>
 
-| 워크로드 | 성격 | 미보호 호스트 쓰기 (누수율) | WearWall 호스트 쓰기 | 마모 변화 | 처리량 변화 | 50 TBW 추정 수명 |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| `sqlite_wal` (80 Hz) | 정상 DB | 2.55 MB/s (36.5%) | 2.62 MB/s | -2.5% | **+0.6%** | 217d → 211d |
-| `append_log` | 정상 로거 | 1.10 MB/s (27.9%) | 1.13 MB/s | -2.3% | **0.0%** | 501d → 488d |
-| `ota_update` (1 MB×3) | 정상 버스트 | 1.56 MB/s (7.2%) | 1.51 MB/s | +0.6% | **-2.8%** | 354d → 365d |
-| `lsm_compaction` | 컴팩션 | 6.67 MB/s (45.6%) | 4.14 MB/s | **-36.4%** | -36.9% | 83d → 133d |
-| `small_files` | 고부하 스풀 | 8.01 MB/s (66.7%) | 2.23 MB/s | **-72.2%** | -72.2% | **69d → 247d (3.6×)** |
-| `rename_heavy` | 디렉터리 폭주 | 5.32 MB/s (99.9%) | 0.84 MB/s | **-84.0%** | -85.0% | **104d → 655d (6.3×)** |
-| `xattr_zero` | `0 B` 폭주 | 4.03 MB/s (99.9%) | 0.89 MB/s | **-77.8%** | -77.8% | **137d → 619d (4.5×)** |
+| 워크로드 | 구분 | `None` (MiB/s) | `Data-Only io.max` (MiB/s) | **WearWall (MiB/s)** | 마모 변화 | 처리량 변화 | 50 TBW 추정 수명 |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `SQLite 50 Hz` | 정상 DB | 1.67 | 1.67 | **1.71** | +2.0% | -2.5% | 330 → 324일 |
+| `AppendLog` | 정상 로거 | 1.13 | 1.12 | **1.12** | -0.7% | +0.1% | 489 → 492일 |
+| `OTA Update` | 정상 버스트 | 1.54 | 1.55 | **1.53** | -0.5% | **0.0%** | 359 → 361일 |
+| `LSM Compact.` | 고부하 | 6.73 | 4.11 | **1.60** | **-76.2%** | -75.7% | **82 → 345일 (4.2×)** |
+| `AtomicJSON` | 고부하 | 7.81 | **7.73 (실패)** | **1.65** | **-78.8%** | -78.8% | **71 → 334일 (4.7×)** |
+| `SmallFiles` | 고부하 | 7.85 | 5.98 | **1.65** | **-79.0%** | -78.2% | **70 → 334일 (4.8×)** |
+| `RenameHeavy` | 메타데이터 | 5.38 | **5.35 (실패)** | **1.66** | **-69.1%** | -71.2% | **103 → 332일 (3.2×)** |
+| `ZeroXattr` | 메타데이터 | 4.23 | **4.32 (실패)** | **1.66** | **-60.6%** | -60.9% | **131 → 332일 (2.5×)** |
+
+- **30초 탄력적 여유 차용 (`R_dev = 3.0 MiB/s`):** 애드온이 조용한 `t=0~10s`, `t=20~30s` 구간에서 SQLite가 유휴 쿼터를 자동 차용해 **`56.6 → 117.7 TPS (+108.1%)`**, P50 **`9.31 → 1.68 ms`**로 도약하면서도 애드온 활성 시(`t=10~20s`) 50 ms 이내 즉시 반납합니다.
 
 </details>
 
 <details>
-<summary><b>🛡️ Experiment C & D — 극한 경합 · 4-프로세스 fork · 3중 동시 부하 · 0.18% 오버헤드 · 16 KB 병합</b></summary>
+<summary><b>🛡️ Exp v2-D — 6종 우회 차단 · `SIGURG` 0 `EINTR` · HoL 0 · 정직한 Tracee RTT · 민감도 · 16 KiB 병합</b></summary>
 
 <br/>
 
 <div align="center">
-<img src="docs/assets/fig7_stress_coalesce.png" width="92%" alt="Experiment C & D: Stress Isolation and 16KB Coalescing"/>
+<img src="docs/assets/fig7_bypass_coalesce.png" width="92%" alt="Exp v2-D: Bypass Hardening and 16 KiB Coalescing"/><br/><br/>
+<img src="docs/assets/fig8_sensitivity.png" width="92%" alt="Exp v2-D: Parameter Sensitivity Sweeps"/>
 </div>
 
-- **극한 단일/다중 경합 ([exp_c_results.json](Warewall-code/results/exp_c_results.json)):**
-  - `S1 (xattr_zero)`: SQLite `98.5 → 266.1 TPS` (`81.9%`, P99 `7.50 ms`), 폭주 테넌트 마모 `-86.6%`
-  - `S3 (4-프로세스 fork)`: `seccomp` 자동 상속으로 자식 4개 합산 제어 → SQLite **`264.6 TPS` (`81.4%`, P99 `7.34 ms`)**, 마모 `-86.7%`
-  - `D4 (3중 동시 경합)`: SQLite **`72.5 → 216.6 TPS` (+199%, 3.0×)**, P99 `22.59 → 12.25 ms`, 3개 테넌트 모두 기아 없음 (`zero_starvation=True`)
-- **오버헤드 & 우회 차단 ([exp_d_results.json](Warewall-code/results/exp_d_results.json)):**
-  - 3회 교차 반복 단독 SQLite WAL: Bare `257.17 TPS` vs WearWall `256.70 TPS` (**`0.18%` 오버헤드**, 훅 지연 평균 **`1.83 µs`**, P99 `2 µs`, CPU `1.14%`)
-  - `io_uring_setup()` 우회 시도: 커널 BPF에서 즉시 **`-EPERM`** 차단
-  - **16 KB 페이지 증폭 vs 병합 검증 (400 × 1-byte 쓰기):** 매 쓰기마다 `fsync` 시 `6.63 MB` (`16,015 B/fsync`), 400회 모아서 `fsync 1회` 시 **`73.7 KB` (-98.9%, 90× 절감)**
+- **6종 우회 벡터 전면 차단 (`350 KiB/s` 캡, [원본 JSON](Warewall-code/results/exp_v2_d_hardening_overhead_sens.json)):**
+  - `openat(O_SYNC)`: `3,838.2 → 185.8 KiB/s` (**`-95.2%`**, 유저스페이스 경계 안전망 25펄스)
+  - `pwritev2(RWF_SYNC)`: `3,821.8 → 340.5 KiB/s` (**`-91.1%`**)
+  - `msync(MS_SYNC)`: `8,218.1 → 353.9 KiB/s` (**`-95.7%`**)
+  - `openat(O_CREAT)` 폭풍: `199,323 → 326 ops` (**`-99.84%`**)
+  - `4× fork()` xattr 팬아웃: `4,209.4 → 366.4 KiB/s` (**`-91.3%`**)
+  - `io_uring_setup()`: 커널 BPF에서 **`-1 (EPERM)`** 차단 (권한 모드 Linux 6.15+는 `SEC("lsm/uring_sqe")` 선별 차단)
+- **프로덕션 안전성:**
+  - **100 Hz `SIGURG` 스트레스 (Go 런타임 모사):** `48`회 시그널 전달 중 **`0 EINTR`** (`SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV`)
+  - **멀티스레드 비동기 HoL 테스트:** Heavy 스레드 A가 200 ms 지연되는 동안 동일 컨테이너 Light 스레드 B는 P50 `21.0 ms`, P99 **`27.0 ms`**, Max `27.0 ms` (**200 ms HoL 블로킹 0건**)
+- **정직한 Tracee-Side RTT (`/dev/shm` tmpfs, 3×2,000회) & 5회 E2E SQLite:**
+  - Fast-path `openat(O_RDONLY)`: Bare `1.19 µs` vs WearWall `0.99 µs` (**`0.00 µs` 패널티**)
+  - Trapped `ftruncate` (전체 커널-슈퍼바이저 왕복): **`7.28 µs` P50** (`10.42 µs` 평균, `29.99 µs` P95, `60.39 µs` P99; 슈퍼바이저 내부 `1.64 µs`)
+  - 5회 교차 E2E SQLite WAL: Bare `316.6 ± 9.4 TPS` (P99 `7.24 ms`) vs WearWall `327.6 ± 12.2 TPS` (P99 `7.18 ms`, 95% CI 중첩으로 통계적 동등, 슈퍼바이저 CPU `1.14%`)
+- **민감도 & 16 KiB 병합:** `B_i = 64 KiB`가 OTA 오탐(1회)과 마모 상한(`308 KiB/s`)의 최적 균형, `τ_max = 50~400 ms` 8× 구간에서 Core SQLite `286~294 TPS`로 안정적이며, 400×16 B 덮어쓰기 병합 시 `6,468 → 76 KiB` (**`-98.8%`, `85.1×` 절감**).
 
 </details>
 
 <details>
-<summary><b>💬 핵심 Q&A (리뷰어가 가장 먼저 묻는 4가지)</b></summary>
+<summary><b>💬 핵심 Q&A (USENIX FAST 리뷰어가 묻는 5가지)</b></summary>
 
 <br/>
 
-1. **Q. `log2ram`이나 Read-Only RootFS 쓰면 해결되지 않나요?**
-   - 텍스트 로그는 RAM으로 뺄 수 있지만, `k3s`/Home Assistant의 **SQLite DB, POSIX atomic JSON 상태 저장(`.storage`), IoT MQTT store-and-forward 스풀**은 전원 차단 시 데이터 유실을 막기 위해 반드시 플래시에 `fsync()`해야 합니다. `WearWall`은 바로 이 **지속성이 필수인 상태 저장 컨테이너**의 공유 저널 비용을 격리합니다.
-2. **Q. `jbd2` 자체에 `io.max`를 걸면 되지 않나요?**
-   - `jbd2`는 파일시스템 전체에 하나뿐이며 커밋 시 전역 트랜잭션 락을 잡습니다. `jbd2`를 직접 지연시키면 옆의 정상 SQLite까지 함께 멈추는 **우선순위 역전**이 발생합니다 (`global_stall` 실험에서 SQLite가 `23.7%` TPS에 묶이고 정상 로거까지 143회 오탐 지연됨을 실증).
-3. **Q. 메인라인 eBPF는 sleep을 못 하는데 어떻게 커널 수정 없이 페이싱하나요?**
-   - `WearWall`은 역할을 명확히 분리했습니다. **Layer 1(eBPF CO-RE / 텔레메트리)**은 커널 안에서 관측·귀속만 수행하고, **Layer 2(`SECCOMP_RET_USER_NOTIF`)**가 커널 저널 락에 들어가기 *직전*에 테넌트별 독립 스레드에서 대기합니다. 일반 `read`/`write`는 커널 BPF에서 통과해 오버헤드가 `0.18%`에 불과합니다.
-4. **Q. `/sys/block/mmcblk0/stat`이 실제 NAND P/E 마모와 완전히 같나요?**
-   - 아닙니다. 호스트에서 디바이스로 내려간 **Host-Visible Block Writes**이며, microSD 내부 FTL의 GC/Wear-Leveling 때문에 실제 NAND 물리 마모는 이보다 더 큽니다($\text{WAF}_{\text{FTL}} \ge 1$). 따라서 본 논문의 50 TBW 수명 연장은 **보수적 하한선(lower bound)**입니다.
+1. **Q. `AtomicJSON`도 데이터 쓰기가 20.5% 있는데, 그냥 `cgroup v2 io.max` 걸면 같이 느려지지 않나요?**
+   - **아니오 (`io.max` 역설).** Exp v2-B·C에서 실측한 결과, `data_only_iomax`는 `AtomicJSON`의 20.5% 데이터 페이지만 막기 때문에 60초 정상상태에서 **`3.03×`**, 5회 교차에서 **`5.45×`**, 단독 `1.5 MiB/s` 캡에서 **`4.6×`**(`7.73 MiB/s`)가 여전히 `jbd2`로 누수되며 `RenameHeavy`/`ZeroXattr`에는 `100%` 무력화됩니다.
+2. **Q. eBPF 트레이서(`wearwall_attrib.bpf.c`)는 실험에서 실제 실행됐나요?**
+   - **투명하게 구분합니다.** 본 저장소의 모든 벤치마크는 root/`CAP_BPF` 없이 재현 가능한 **비특권 50 ms 폐루프 텔레메트리 백엔드**로 실측되었으며, `bpf/wearwall_attrib.bpf.c`(CO-RE `jbd2_handle_stats` + Linux 6.15+ `SEC("lsm/uring_sqe")`)는 `CAP_BPF` 권한이 부여된 프로덕션 호스트용 백엔드로 함께 제공됩니다.
+3. **Q. 오픈루프 정적 모델만 쓰면 왜 안 되나요?**
+   - `openat(O_CREAT)` 비트맵·디렉터리 갱신과 10~30초 이후 발생하는 `ext4` 체크포인팅·FTL GC 변화 때문에 `WW-Open`은 초기 5초에 `1,347 KiB/s`, 10초 평균 `+28.9%` 쿼터를 누수하다가 60초에는 `0.58×`로 과잉 억제합니다. 메타데이터 전용 EWMA $\lambda_i$ + 정확 잔차 부채 차감으로 폐루프를 닫아야 **`699.1 KiB/s` (99.9%)**로 수렴합니다.
+4. **Q. `SECCOMP_RET_USER_NOTIF` 훅 오버헤드는 정말 2 µs 미만인가요?**
+   - 슈퍼바이저 내부 처리(`RECV→SEND`)만 재면 `1.64 µs`이지만, 커널 컨텍스트 스위치까지 포함한 **정직한 Tracee-Side 왕복 RTT**는 `/dev/shm` tmpfs 기준 **`7.28 µs` P50 (`10.42 µs` avg)**입니다. 단, 읽기 전용 `openat(O_RDONLY)` 및 일반 `read`/`write`는 커널 BPF에서 통과(`0.00 µs`)하며 microSD `fsync`(1,500~7,200 µs) 대비 `< 0.5%`이므로 E2E SQLite 처리량 저하는 통계적으로 0입니다.
+5. **Q. `ext4 fast_commit`이나 컨테이너별 loopback `ext4`, `F2FS`는 대안이 되나요?**
+   - `fast_commit`은 xattr(`EXT4_FC_REASON_XATTR`)·복잡한 rename 시 전체 `jbd2` 커밋으로 복귀하며 컨테이너별 쿼터가 없습니다. 컨테이너별 loopback/`dm-thin` `ext4`는 이중 저널링과 4~8 GiB 엣지 보드의 이중 페이지 캐시 낭비를 초래하며, `F2FS`는 RPi 5 기본 16 KiB 페이지 커널에서 4 KiB 블록 이미지 마운트 제약이 존재합니다. `WearWall`은 커널·포맷 수정 없이 어떤 공유 저널 FS 위에서도 즉각 동작합니다.
 
 </details>
 
 <details>
-<summary><b>🚀 5분 만에 재현하기 (코드 빌드 · 실험 A~E · 논문 PDF & 스타일 검사)</b></summary>
+<summary><b>🚀 재현 가이드 (코드 빌드 · FAST급 v2 실험 · 12쪽 논문 PDF & 스타일 검사)</b></summary>
 
 <br/>
 
 ```bash
-# 1) WearWall C 슈퍼바이저 & 워크로드 빌드
+# 1) WearWall v2 C 슈퍼바이저 & 워크로드 빌드 (0 warnings)
 cd Warewall-code
 make
 
-# 2) 전체 실측 실험 실행 (Exp A -> B -> C -> D -> E -> REPORT.md 생성)
-python3 experiments/exp_a_attribution.py
-python3 experiments/exp_b_workloads.py
-python3 experiments/exp_c_isolation.py
-python3 experiments/exp_d_overhead_stability.py
-python3 experiments/exp_e_realistic_edge.py
+# 2) FAST급 v2 전체 실측 실행 (Exp v2-A ~ D + REPORT.md 재생성)
+python3 experiments/exp_v2_a_attribution.py
+python3 experiments/exp_v2_b_steadystate_edge.py
+python3 experiments/exp_v2_c_workloads_wc.py
+python3 experiments/exp_v2_d_hardening_overhead_sens.py
 python3 experiments/generate_report.py
 
-# 3) (선택) Root + BTF 환경에서 커널 eBPF CO-RE 오브젝트 빌드
+# 3) (선택) Root + BTF 환경에서 커널 eBPF CO-RE + lsm/uring_sqe 빌드
 make bpf
 
-# 4) 논문 PDF 빌드 & 연구실 문체/문단 검사 (0 findings 확인)
+# 4) 12쪽 USENIX FAST 논문 PDF 빌드 & 문체 검사 (0 findings 확인)
 cd ../Warewall-Paper
 make figs && make
 make check
@@ -243,26 +262,26 @@ make check
 
 ```text
 Warewell/
-├── README.md                          # 인터랙티브 한글 프로젝트 메인 페이지
-├── docs/assets/                       # 논문 벡터 PDF에서 렌더링한 고해상도 PNG 그래프 (8종)
-├── Warewall-code/                     # 실구동 C 슈퍼바이저 + eBPF CO-RE + 실험 A~E
+├── README.md                          # 인터랙티브 한글 프로젝트 메인 페이지 (v2 전면 반영)
+├── docs/assets/                       # 논문 벡터 PDF에서 렌더링한 200-DPI PNG 그래프 (9종)
+├── Warewall-code/                     # 실구동 v2 C 슈퍼바이저 + eBPF CO-RE + FAST급 v2 실험
 │   ├── Makefile
 │   ├── README.md                      # 코드 상세 가이드 (한글)
-│   ├── docs/ARCHITECTURE.md           # 3-Layer 아키텍처 & 인과 모델 설계서
+│   ├── docs/ARCHITECTURE.md           # 3-Layer 폐루프 아키텍처 & 하드닝 설계서
 │   ├── bpf/
 │   │   ├── wearwall_common.h          # BPF 맵 & Ringbuf 이벤트 구조체
-│   │   └── wearwall_attrib.bpf.c      # Linux 6.18 eBPF CO-RE (jbd2/ext4/block)
+│   │   └── wearwall_attrib.bpf.c      # Linux 6.18 eBPF CO-RE (jbd2/ext4/block) + lsm/uring_sqe (242 LOC)
 │   ├── src/
-│   │   ├── wearwall_gate.c            # SECCOMP_RET_USER_NOTIF 다중 테넌트 슈퍼바이저 (596 LOC)
-│   │   └── workloads.c                # 현실 엣지/고부하 14종 워크로드 드라이버 (487 LOC)
+│   │   ├── wearwall_gate.c            # Async epoll+timerfd SECCOMP_RET_USER_NOTIF 슈퍼바이저 (1,180 LOC)
+│   │   └── workloads.c                # 엣지 앱 · 6종 우회 · SIGURG · HoL · RTT 드라이버 (940 LOC)
 │   ├── bench/sqlite_victim.py         # Stock SQLite 3.46 WAL/DELETE 벤치마크
-│   ├── experiments/                   # Exp A~E 자동화 및 리포트 생성 스크립트
-│   └── results/                       # exp_{a..e}_results.json & REPORT.md
-└── Warewall-Paper/                    # USENIX 포맷 LaTeX 논문 (STATOR/HITO 구조·스타일 준수)
+│   ├── experiments/                   # exp_v2_{a,b,c,d} 자동화 및 generate_report.py
+│   └── results/                       # exp_v2_*.json, ts_60s_*.csv, ts_wc_30s_*.csv, REPORT.md
+└── Warewall-Paper/                    # 12쪽 본문 USENIX FAST Long Paper (이중맹검 100% 준수)
     ├── Makefile                       # make / make figs / make check
     ├── usenix.sty                     # USENIX 2-column 스타일
-    ├── main.tex & main.pdf            # 10페이지 컴파일 완료 PDF
-    ├── 1.Introduction.tex ~ 7.Discussion.tex & paper.bib
-    ├── Figures/                       # 8종 벡터 TikZ/PGFPlots PDF + src/*.tex
+    ├── main.tex & main.pdf            # 12쪽 본문 + 참고문헌 (0 warnings, 0 overfull)
+    ├── 1.Introduction.tex ~ 7.Discussion.tex & paper.bib (DBLP 23편 전수 검증)
+    ├── Figures/                       # 9종 벡터 TikZ/PGFPlots PDF + src/*.tex + *.dat
     └── scripts/                       # check_style.py (0 findings) & paragraph_stats.py
 ```

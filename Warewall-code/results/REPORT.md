@@ -1,132 +1,107 @@
-# WearWall Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
+# WearWall v2 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
 
-Measured live on Raspberry Pi 5 (`6.18.50+rpt-rpi-2712`, `aarch64`, 16 KB `PAGESIZE`, `ext4` `4 KB` blocks `data=ordered`, 238 GB `mmcblk0` microSD) using unmodified workloads supervised by `bin/wearwall_gate` (`SECCOMP_RET_USER_NOTIF`).
+Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`) and decimal 50 TBW ($50\times 10^{12}$ B) endurance.
 
-## Experiment A: Causality-Aware Attribution Calibration & Accuracy
+## Experiment v2-A: Non-Circular Out-of-Sample Attribution (Physical Differential GT)
 
-- **NNLS Calibrated Causality Model ($C_i = \alpha H_i + \beta M_i + \gamma S_i$):**
-  - $\alpha = 535.9$ B/handle, $\beta = 6734.5$ B/dirty-meta, $\gamma = 7405.3$ B/sync ($R^2 = 0.6738$)
+- **Primitive-Only NNLS Prior** (5 primitives; real edge apps strictly unseen): $\alpha = 2094.9$ B/handle, $\beta = 4234.7$ B/dirty-meta, $\gamma = 5955.4$ B/sync.
 
-### A1. Isolated Ground-Truth Unaccounted `jbd2` Block Writes (5s runs)
+### Overall Out-of-Sample Share MAE (4 Unseen Concurrent Mixes, 3x8s Trials, 95% CI)
 
-| Workload | H | M | S | Task `write_bytes` | Host-Visible `mmcblk0` | Unaccounted `jbd2` (%) | `jbd2` Tx |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `xattr_zero` | 1726 | 1728 | 1725 | 0.02 MB | 21.38 MB | 21.36 MB (**99.9%**) | 1725 |
-| `rename_1b` | 997 | 1497 | 994 | 8.03 MB | 39.80 MB | 31.77 MB (**79.8%**) | 994 |
-| `small_files` | 780 | 1560 | 973 | 12.76 MB | 38.44 MB | 25.68 MB (**66.8%**) | 973 |
-| `rename_heavy` | 1598 | 3196 | 1596 | 0.02 MB | 26.23 MB | 26.21 MB (**99.9%**) | 1596 |
-| `append_log` | 2 | 4 | 259 | 4.24 MB | 4.56 MB | 0.32 MB (**6.9%**) | 259 |
-| `sqlite_wal` | 15 | 27 | 1214 | 25.23 MB | 33.55 MB | 8.32 MB (**24.8%**) | 927 |
-| `seq_data` | 2 | 4 | 24 | 6.29 MB | 7.00 MB | 0.70 MB (**10.1%**) | 24 |
-
-### A2. Out-of-Sample Concurrent Multi-Tenant Attribution Accuracy (4 Compound Mixes)
-
-| Attribution Method | Mean Abs Error (MAE, share pp) | Max Error (pp) | Relative Gain vs Linux |
+| Attribution Method | OOS MAE (pp, Mean +/- CI95) | Max Error (pp) | Gain vs Linux |
 | :--- | ---: | ---: | ---: |
-| Linux Default (`task_write_bytes` / cgroup) | 26.74 pp | 67.21 pp | 1.0× |
-| Naive Handle-Only Proportional ($H_i$) | 7.07 pp | 17.80 pp | 3.8× |
-| **WearWall 3-Factor Causality ($\alpha H_i + \beta M_i + \gamma S_i$)** | **2.38 pp** | **7.99 pp** | **11.2×** |
+| Linux Default (`/proc/<pid>/io`) | 51.70 +/- 16.24 | 81.79 | 1.0x |
+| Handle-Only Proportional | 7.58 +/- 0.89 | 8.89 | 6.8x |
+| WearWall Open-Loop Prior | 4.36 +/- 3.17 | 13.80 | 11.9x |
+| **WearWall Closed-Loop (EWMA)** | 4.53 +/- 3.16 | 13.99 | 11.4x |
 
-## Experiment B: 7-Workload Generality & Benign Protection
+### Per-Pair Physical Differential Validation
 
-| Workload | Class | Unprotected Host Write (MB/s) | Unacc % | WearWall Host Write (MB/s) | Host Wear Change | Ops/s Change | Est. Days to 50 TBW (None → WW) |
+| OOS Pair | Phys. Diff. GT (%) | Linux Default (%) | Handle-Only (%) | WearWall Closed (%) | WW Err (pp) | Final $\lambda_A$ |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `oos1_atomic_plus_sqlite60` | 75.3 +/- 0.6 | 15.9 | 83.7 | **77.1** | 1.86 | 1.72 |
+| `oos2_mqttspool_plus_sqlite60` | 75.0 +/- 0.6 | 16.1 | 83.4 | **77.0** | 2.01 | 1.65 |
+| `oos3_crashlog_plus_sqlite60` | 59.3 +/- 0.2 | 66.2 | 67.7 | **73.0** | 13.73 | 0.44 |
+| `oos4_rename_plus_appendlog` | 81.8 +/- 0.1 | 0.1 | 86.8 | **82.3** | 0.51 | 0.97 |
+
+## Experiment v2-B: 60-Second Steady-State & 5-Trial CI 4-Container Edge Stack
+
+Unified host-visible quotas: Core SQLite `8.0 MiB/s` (`512 KiB` burst), AtomicJSON & MQTTSpool `350 KiB/s` each (`700 KiB/s` combined, `64 KiB` burst), SensorLogger `1.5 MiB/s` (`256 KiB` burst).
+
+### B1. 60-Second Steady-State Run (Past `vm.dirty_expire_centisecs=30s` & `ext4` Checkpointing)
+
+| Policy | Core TPS | Core P99 (ms) | Add-ons Wear (KiB/s) | Quota Ratio | Logger Ops (Paced) | Total Host (MiB/s) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `alone` | 618.0 | 5.99 | - | - | - | 5.35 |
+| `none` | 164.0 | 16.94 | 3013.7 | 4.31x | 2183 (0) | 7.30 |
+| `data_only_iomax` | 227.5 | 15.31 | 2120.5 | 3.03x | 2292 (0) | 7.04 |
+| `naive_fsync` | 39.9 | 32.97 | 2190.3 | 3.13x | 2388 (2326) | 4.03 |
+| `global_stall` | 168.6 | 19.37 | 2213.6 | 3.16x | 2204 (1698) | 6.56 |
+| `wearwall_open` | 421.9 | 8.91 | 409.2 | 0.58x | 2673 (0) | 5.65 |
+| `wearwall` | 323.6 | 9.96 | 699.1 | 1.00x | 2496 (0) | 6.39 |
+
+### B2. 5-Trial Interleaved 10-Second Runs (Mean +/- 95% CI)
+
+| Policy | Core TPS (95% CI) | Core P99 ms (95% CI) | Add-ons KiB/s (95% CI) | Logger Ops (Paced) |
+| :--- | ---: | ---: | ---: | ---: |
+| `alone` | 451.0 +/- 4.2 | 7.11 +/- 0.17 | - | - |
+| `none` | 75.5 +/- 4.1 | 24.06 +/- 2.16 | 5269.7 +/- 144.8 | 381.4 (0.0) |
+| `data_only_iomax` | 108.2 +/- 7.8 | 20.29 +/- 1.50 | 3814.3 +/- 77.9 | 394.0 (0.0) |
+| `naive_fsync` | 39.9 +/- 0.0 | 36.72 +/- 1.68 | 2530.9 +/- 216.5 | 396.8 (374.4) |
+| `global_stall` | 81.7 +/- 1.9 | 26.44 +/- 7.90 | 4238.7 +/- 116.4 | 384.0 (239.6) |
+| `wearwall_open` | 272.6 +/- 11.9 | 13.96 +/- 2.45 | 902.0 +/- 18.0 | 430.2 (0.0) |
+| `wearwall` | 235.1 +/- 8.7 | 12.75 +/- 1.51 | 695.8 +/- 5.3 | 422.4 (0.0) |
+
+## Experiment v2-C: 8-Workload Generality & 30s Elastic Slack Borrowing
+
+### C1. 8-Workload Matrix (3 Trials Each, `1.50 MiB/s` Cap + `1.0 MiB` Burst = `1.67 MiB/s` Ceiling)
+
+| Workload | Class | None (MiB/s) | Data-Only `io.max` (MiB/s) | WearWall (MiB/s) | Wear Delta | Ops Delta | 50 TBW Days (None -> WW) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `sqlite_wal` | benign | 2.55 (215 GB/d) | 36.5% | 2.62 | **-2.5%** | +0.6% | 217d → 211d |
-| `lsm_compaction` | benign | 6.67 (562 GB/d) | 45.6% | 4.14 | **+36.4%** | -36.9% | 83d → 133d |
-| `append_log` | benign | 1.10 (93 GB/d) | 27.9% | 1.13 | **-2.3%** | -0.0% | 501d → 488d |
-| `ota_update` | benign | 1.56 (132 GB/d) | 7.2% | 1.51 | **+0.6%** | -2.8% | 354d → 365d |
-| `small_files` | adversarial | 8.01 (676 GB/d) | 66.7% | 2.23 | **+72.2%** | -72.2% | 69d → 247d |
-| `rename_heavy` | adversarial | 5.32 (449 GB/d) | 99.9% | 0.84 | **+84.0%** | -85.0% | 104d → 655d |
-| `xattr_zero` | adversarial | 4.03 (340 GB/d) | 99.9% | 0.89 | **+77.8%** | -77.8% | 137d → 619d |
+| `sqlite_wal_50hz` | benign | 1.67 | 1.67 | **1.71** | +2.0% | -2.5% | 330d -> 324d |
+| `append_log` | benign | 1.13 | 1.12 | **1.12** | -0.7% | +0.1% | 489d -> 492d |
+| `ota_update` | benign | 1.54 | 1.55 | **1.53** | -0.5% | +0.0% | 359d -> 361d |
+| `lsm_compaction` | high_churn | 6.73 | 4.11 | **1.60** | -76.2% | -75.7% | 82d -> 344d |
+| `atomic_json` | high_churn | 7.81 | 7.73 | **1.65** | -78.8% | -78.8% | 71d -> 334d |
+| `small_files` | high_churn | 7.85 | 5.98 | **1.65** | -79.0% | -78.2% | 70d -> 334d |
+| `rename_heavy` | high_churn | 5.38 | 5.35 | **1.66** | -69.1% | -71.2% | 103d -> 332d |
+| `xattr_zero` | high_churn | 4.23 | 4.32 | **1.66** | -60.6% | -60.9% | 131d -> 332d |
 
-## Experiment C: Multi-Tenant Isolation & Baseline Policy Comparison
+### C2. 30-Second Elastic Slack Borrowing (`R_dev = 3.0 MiB/s`, Phased Add-on Active `t=10..20s`)
 
-- **Innocent SQLite WAL Alone (Reference SLA):** **324.9 TPS**, p50 = `2.43 ms`, p99 = `7.28 ms`, host writes = `6.05 MB/s`.
+- **Static Cap (`1.5 MiB/s` fixed):** SQLite `56.6 TPS` (`1698 ops`, P50 `9.31 ms`, Host `1.35 MiB/s`)
+- **Elastic Slack Borrowing:** SQLite **`117.7 TPS`** (**+108.1%**, `3534 ops`, P50 `1.68 ms`, Host `2.07 MiB/s`)
 
-### Scenario: `s1_xattr_zero`
+## Experiment v2-D: Bypass Hardening, Signal/HoL Safety, Honest Tracee RTT, Sensitivity & 16 KiB Coalescing
 
-| Policy | Victim SQLite TPS (% Alone) | Victim p50 (ms) | Victim p99 (ms) | Attacker Attrib (MB/s) | Total Host Write (MB/s) | `jbd2` Tx |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` | 98.5 (30.3%) | 10.70 | 13.13 | 3.06 | 5.62 | 1764 |
-| `naive_fsync` | 39.9 (12.3%) | 26.09 | 32.14 | 0.35 | 1.31 | 252 |
-| `global_stall` | 97.0 (29.8%) | 10.56 | 16.63 | 1.56 | 3.96 | 1085 |
-| `wearwall` | 266.1 (81.9%) | 3.44 | 7.50 | 0.41 | 5.78 | 972 |
+### D1. 6 Bypass Vectors (`350 KiB/s` Quota)
 
-### Scenario: `s2_rename_1b`
+| Bypass Vector | Unprotected | WearWall | Reduction / Outcome |
+| :--- | ---: | ---: | :--- |
+| `bypass_o_sync` | 3838.2 KiB/s | 185.8 KiB/s | -95.2% |
+| `bypass_pwritev2` | 3821.8 KiB/s | 340.5 KiB/s | -91.1% |
+| `bypass_msync` | 8218.1 KiB/s | 353.9 KiB/s | -95.7% |
+| `multiproc_xattr` | 4209.4 KiB/s | 366.4 KiB/s | -91.3% |
+| `bypass_open_creat` | 199,323 ops | 326 ops | -99.84% ops |
+| `io_uring_setup` | allowed | ret=-1 (`errno=1`) | Blocked (`-EPERM`) in BPF |
 
-| Policy | Victim SQLite TPS (% Alone) | Victim p50 (ms) | Victim p99 (ms) | Attacker Attrib (MB/s) | Total Host Write (MB/s) | `jbd2` Tx |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` | 95.8 (29.5%) | 10.74 | 13.89 | 4.66 | 7.44 | 1339 |
-| `naive_fsync` | 39.9 (12.3%) | 24.96 | 43.61 | 1.63 | 2.84 | 488 |
-| `global_stall` | 95.1 (29.3%) | 10.57 | 17.36 | 3.06 | 5.84 | 975 |
-| `wearwall` | 231.2 (71.1%) | 3.86 | 10.90 | 0.70 | 6.01 | 1022 |
+### D2. Signal Safety (`SIGURG`) & Multi-Thread Async Concurrency
 
-### Scenario: `s3_multiproc_4x_atk`
+- **100 Hz `SIGURG` (`WAIT_KILLABLE_RECV`):** `48` signals delivered, **`0` `EINTR` errors**.
+- **2-Thread HoL Test (`epoll+timerfd` min-heap):** Heavy Thread A paced across `724` ops; Light Thread B completed `94` ops at P50 `21.0 ms`, P99 **`27.0 ms`**, Max `27.0 ms` (zero 200 ms HoL stalls).
 
-| Policy | Victim SQLite TPS (% Alone) | Victim p50 (ms) | Victim p99 (ms) | Attacker Attrib (MB/s) | Total Host Write (MB/s) | `jbd2` Tx |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` | 138.1 (42.5%) | 6.88 | 10.83 | 3.01 | 5.92 | 1677 |
-| `naive_fsync` | 40.0 (12.3%) | 26.10 | 28.87 | 0.34 | 1.30 | 252 |
-| `global_stall` | 111.3 (34.2%) | 8.91 | 13.62 | 0.97 | 3.43 | 688 |
-| `wearwall` | 264.6 (81.4%) | 3.46 | 7.34 | 0.40 | 5.57 | 947 |
+### D3. Honest Tracee-Side RTT (`/dev/shm` tmpfs) & 5-Trial E2E SQLite
 
-### Symmetric Equal-Budget Fair-Share Test (Both Tenants = 1.2 MB/s, SQLite @ 100 Hz)
+- **Fast-Path `openat(O_RDONLY)`:** Bare `1.19 us` (P50 `1.18 us`) vs WearWall `0.99 us` (P50 `0.99 us`) -> **0.00 us overhead**.
+- **Intercepted `ftruncate` (Tracee-Side RTT):** Bare `0.67 us` vs WearWall **`7.28 us` P50** (`10.42 us` avg, `29.99 us` P95, `60.39 us` P99; supervisor internal `1.64 us`).
+- **5-Trial E2E SQLite WAL:** Bare `316.6 +/- 9.4 TPS` (P99 `7.24 ms`) vs WearWall `327.6 +/- 12.2 TPS` (P99 `7.18 ms`, supervisor CPU `1.14%`).
 
-| Policy | Victim TPS | Victim p50 (ms) | Victim p99 (ms) | Victim Paced | Attacker Attrib (MB/s) | Total Host Write (MB/s) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` | 98.1 | 7.45 | 12.16 | 0 | 2.92 | 5.46 |
-| `wearwall` | 98.4 | 4.79 | 11.80 | 0 | 1.03 | 3.51 |
+### D5. 16 KiB Page-Size Coalescing (400 x 16 B Overwrites)
 
-## Experiment D: Overhead, Hardening, 16 KB Coalescing & Multi-Attacker Stability
-
-### D1. Supervision Micro-Overhead (Unconstrained SQLite WAL)
-
-- **Bare Native SQLite:** `257.2 TPS` (p50 `3.77 ms`, p99 `7.25 ms`)
-- **WearWall Supervised (Unthrottled):** `256.7 TPS` (p50 `3.76 ms`, p99 `7.19 ms`, TPS delta `+0.18%`)
-- **`seccomp_unotify` Hook Latency:** avg = **`1.83 µs`**, p50 = `1 µs`, p99 = `2 µs` (vs ~3,500 µs microSD `fsync` → **< 0.1% latency overhead**)
-- **Supervisor Footprint:** CPU = `1.14%` of 1 core, Peak RSS = `13648 KB`
-
-### D2. Bypass Hardening (`io_uring_setup`)
-- `io_uring_setup()` inside supervised tenant returned `-1` (`errno=1`, `blocked_eperm=True`)
-
-### D3. 16 KB Page-Size Amplification vs. Dirty-Page Coalescing (400 × 1-Byte Writes)
-
-| Sync Cadence | `fsync` Calls | Task `write_bytes` | Bytes/`fsync` (Task) | Host `mmcblk0` Bytes | `jbd2` Tx |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| `fsync_every_1_writes` | 400 | 6,406,144 B | 16,015.4 B | 6,627,328 B | 401 |
-| `fsync_every_10_writes` | 40 | 622,592 B | 15,564.8 B | 712,704 B | 41 |
-| `fsync_every_100_writes` | 4 | 0 B | 0.0 B | 118,784 B | 5 |
-| `fsync_every_400_writes` | 1 | 0 B | 0.0 B | 73,728 B | 2 |
-
-### D4. 3 Simultaneous Attackers + 1 Innocent SQLite WAL (Starvation-Freedom)
-
-| Policy | Victim SQLite TPS | Victim p99 (ms) | Attacker Ops `(xattr, rename1b, smallfiles)` | Zero Starvation | Host Write (MB/s) | `jbd2` Tx |
-| :--- | ---: | ---: | :--- | :---: | ---: | ---: |
-| `none` | 72.5 | 22.59 | `(658, 258, 365)` | True | 7.96 | 1197 |
-| `wearwall` | 216.6 | 12.25 | `(104, 43, 66)` | True | 6.18 | 1065 |
-
-## Experiment E: Realistic Non-Adversarial Multi-Container Edge Stack
-
-Zero synthetic `xattr` or adversarial code — 100% textbook crash-consistent persistence patterns used in Home Assistant Add-ons, `k3s`/balenaOS edge stacks, IoT store-and-forward queues, and runaway error loggers (none of which can safely be moved to volatile `log2ram` or read-only rootfs).
-
-### E1. Real-World App Shared-Journal Accounting Leak Audit (5s isolated)
-
-| Real-World App Pattern | Logical (KB/s) | Task/cgroup (MB/s) | Actual Host `mmcblk0` (MB/s) | Projected GB/day | **Leaked `jbd2` (%)** | BL-WAF | Est. Days to 50 TBW |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `atomic_json` | 20.4 | 1.67 | **8.14** | 687 | **79.5%** | 408.0× | 68d |
-| `mqtt_spool` | 55.0 | 1.72 | **7.76** | 655 | **77.9%** | 144.6× | 71d |
-| `crashloop_log` | 20.3 | 3.89 | **3.97** | 335 | **2.0%** | 199.9× | 139d |
-| `sqlite_delete` | 10.5 | 6.64 | **6.41** | 541 | **0.0%** | 625.9× | 86d |
-| `sqlite_wal` | 25.3 | 5.11 | **6.47** | 546 | **21.0%** | 261.5× | 85d |
-
-### E2. Realistic 4-Container Edge Stack (`ha_core_sqlite` + `atomic_state_addon` + `mqtt_spool_addon` + `sensor_logger`)
-
-- **Reference (`ha_core_sqlite` alone):** **323.3 TPS**, p50 = `2.45 ms`, p99 = `7.31 ms`.
-
-| Policy | Core SQLite TPS (% Alone) | Core p50 (ms) | **Core p99 (ms)** | Sensor Logger Ops (Paced) | Chatty Add-ons Attrib (MB/s) | Total Host Write (MB/s) | `jbd2` Tx |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` | 73.4 (22.7%) | 13.51 | **25.13** | 228 (paced 0) | 4.82 | 8.01 | 1170 |
-| `naive_fsync` | 40.0 (12.4%) | 25.10 | **36.01** | 238 (paced 224) | 2.15 | 4.34 | 799 |
-| `global_stall` | 76.7 (23.7%) | 13.28 | **21.74** | 229 (paced 143) | 4.15 | 7.49 | 1149 |
-| `wearwall` | 153.2 (47.4%) | 6.33 | **14.11** | 254 (paced 0) | 1.22 | 6.54 | 1211 |
+| Batch Size | `fsync` Calls | Host Write (KiB) | `jbd2` Tx |
+| :--- | ---: | ---: | ---: |
+| `batch_1` | 400 | 6,468.0 | 401 |
+| `batch_10` | 40 | 708.0 | 41 |
+| `batch_100` | 4 | 116.0 | 5 |
+| `batch_400` | 1 | 76.0 | 2 |
 

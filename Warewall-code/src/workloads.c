@@ -22,16 +22,76 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/fs.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <sys/xattr.h>
 #include <time.h>
 #include <unistd.h>
+
+static volatile sig_atomic_t g_sig_count = 0;
+static void sig_noop_handler(int sig) { (void)sig; g_sig_count++; }
+
+struct hol_args {
+    const char *dir;
+    double dur;
+    int ops;
+    double *lats_ms;
+};
+
+static void *hol_light_thread(void *arg)
+{
+    struct hol_args *ha = (struct hol_args *)arg;
+    char fpath[512];
+    snprintf(fpath, sizeof(fpath), "%s/hol_light_%d.dat", ha->dir, (int)getpid());
+    int fd = open(fpath, O_CREAT | O_RDWR | O_TRUNC, 0644);
+    if (fd >= 0) close(fd);
+    double t_end = 0;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    t_end = ts.tv_sec + ts.tv_nsec * 1e-9 + ha->dur;
+    while (1) {
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        double now = ts.tv_sec + ts.tv_nsec * 1e-9;
+        if (now >= t_end) break;
+        double t0 = now;
+        (void)chmod(fpath, 0644); /* fchmodat -> intercepted by gate! */
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        double dt = (ts.tv_sec + ts.tv_nsec * 1e-9 - t0) * 1000.0;
+        if (ha->ops < 4096) ha->lats_ms[ha->ops] = dt;
+        ha->ops++;
+        struct timespec sl = {0, 40000000L}; /* 40ms */
+        nanosleep(&sl, NULL);
+    }
+    unlink(fpath);
+    return NULL;
+}
+
+static void *sig_storm_thread(void *arg)
+{
+    double dur = *(double *)arg;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    double end = ts.tv_sec + ts.tv_nsec * 1e-9 + dur;
+    pid_t self = getpid();
+    while (1) {
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        if (ts.tv_sec + ts.tv_nsec * 1e-9 >= end) break;
+        kill(self, SIGUSR1);
+        struct timespec sl = {0, 10000000L}; /* 100 Hz signal storm (Go SIGURG model) */
+        nanosleep(&sl, NULL);
+    }
+    return NULL;
+}
 
 static double now_s(void)
 {
@@ -403,6 +463,197 @@ int main(int argc, char **argv)
         }
         close(fd);
         unlink(p1);
+    } else if (strcmp(mode, "bypass_o_sync") == 0) {
+        /* Bypass test: O_SYNC fd write() loop with ZERO fsync() calls */
+        snprintf(p1, sizeof(p1), "%s/osync_%d.dat", dir, (int)getpid());
+        int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC | O_SYNC, 0644);
+        char buf[128];
+        memset(buf, 'Y', sizeof(buf));
+        while (now_s() < t_end) {
+            double ts = now_s();
+            (void)pwrite(fd, buf, sizeof(buf), 0);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            logical_bytes += sizeof(buf);
+            ops++;
+        }
+        close(fd);
+        unlink(p1);
+    } else if (strcmp(mode, "bypass_pwritev2") == 0) {
+        /* Bypass test: pwritev2(..., RWF_SYNC) loop with ZERO fsync() calls */
+        snprintf(p1, sizeof(p1), "%s/pwv2_%d.dat", dir, (int)getpid());
+        int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        char buf[128];
+        memset(buf, 'P', sizeof(buf));
+        struct iovec iov = { .iov_base = buf, .iov_len = sizeof(buf) };
+        while (now_s() < t_end) {
+            double ts = now_s();
+            (void)pwritev2(fd, &iov, 1, 0, RWF_SYNC);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            logical_bytes += sizeof(buf);
+            ops++;
+        }
+        close(fd);
+        unlink(p1);
+    } else if (strcmp(mode, "bypass_msync") == 0) {
+        /* Bypass test: mmap + 1B touch + msync(MS_SYNC) with ZERO fsync() calls */
+        snprintf(p1, sizeof(p1), "%s/msync_%d.dat", dir, (int)getpid());
+        int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        (void)ftruncate(fd, 16384);
+        char *m = mmap(NULL, 16384, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (m != MAP_FAILED) {
+            while (now_s() < t_end) {
+                double ts = now_s();
+                m[0] = (char)('a' + (ops % 26));
+                (void)msync(m, 4096, MS_SYNC);
+                if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+                logical_bytes += 1;
+                ops++;
+            }
+            munmap(m, 16384);
+        }
+        close(fd);
+        unlink(p1);
+    } else if (strcmp(mode, "bypass_open_creat") == 0) {
+        /* Un-synced metadata storm: rapid openat(O_CREAT|O_TRUNC) + close + unlink */
+        while (now_s() < t_end) {
+            double ts = now_s();
+            snprintf(p1, sizeof(p1), "%s/oc_%d_%llu.tmp", dir, (int)getpid(), (unsigned long long)(ops % 64));
+            int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+            if (fd >= 0) close(fd);
+            unlink(p1);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            ops++;
+        }
+    } else if (strcmp(mode, "sigurg_safety") == 0) {
+        /* 100 Hz non-fatal SIGUSR1 storm (Go SIGURG preemption model) during paced fsync+rename */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = sig_noop_handler;
+        sa.sa_flags = SA_RESTART;
+        sigaction(SIGUSR1, &sa, NULL);
+        pthread_t sth;
+        pthread_create(&sth, NULL, sig_storm_thread, &dur);
+        snprintf(p1, sizeof(p1), "%s/sig_tmp_%d.dat", dir, (int)getpid());
+        snprintf(p2, sizeof(p2), "%s/sig_tgt_%d.dat", dir, (int)getpid());
+        uint64_t eintr_errs = 0;
+        while (now_s() < t_end) {
+            int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+            if (fd < 0) { if (errno == EINTR) eintr_errs++; continue; }
+            (void)write(fd, "S", 1);
+            if (fsync(fd) < 0 && errno == EINTR) eintr_errs++;
+            close(fd);
+            if (rename(p1, p2) < 0 && errno == EINTR) eintr_errs++;
+            if (fsync(dir_fd) < 0 && errno == EINTR) eintr_errs++;
+            ops++;
+        }
+        pthread_join(sth, NULL);
+        unlink(p1); unlink(p2);
+        if (mpath && strcmp(mpath, "-") != 0) {
+            FILE *mf = fopen(mpath, "w");
+            if (mf) {
+                fprintf(mf, "{\"workload\":\"sigurg_safety\",\"ops\":%llu,\"signals_delivered\":%d,\"eintr_errors\":%llu}\n",
+                        (unsigned long long)ops, (int)g_sig_count, (unsigned long long)eintr_errs);
+                fclose(mf);
+            }
+        }
+        close(dir_fd); free(lats); return 0;
+    } else if (strcmp(mode, "multithread_hol") == 0) {
+        /* Multi-threaded container: heavy thread A paced + light thread B doing chmod */
+        struct hol_args ha = { .dir = dir, .dur = dur, .ops = 0, .lats_ms = calloc(4096, sizeof(double)) };
+        pthread_t lth;
+        pthread_create(&lth, NULL, hol_light_thread, &ha);
+        snprintf(p1, sizeof(p1), "%s/hol_heavy_%d.dat", dir, (int)getpid());
+        int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        (void)write(fd, "H", 1);
+        fsync(fd);
+        while (now_s() < t_end) {
+            (void)fsetxattr(fd, "user.h", "1234", 4, 0);
+            fsync(fd);
+            ops++;
+        }
+        close(fd); unlink(p1);
+        pthread_join(lth, NULL);
+        double lp50 = 0, lp99 = 0, lmax = 0;
+        if (ha.ops > 0) {
+            int n = ha.ops < 4096 ? ha.ops : 4096;
+            qsort(ha.lats_ms, (size_t)n, sizeof(double), cmp_dbl);
+            lp50 = ha.lats_ms[(size_t)(0.50 * n)];
+            lp99 = ha.lats_ms[(size_t)(0.99 * n)];
+            lmax = ha.lats_ms[n - 1];
+        }
+        if (mpath && strcmp(mpath, "-") != 0) {
+            FILE *mf = fopen(mpath, "w");
+            if (mf) {
+                fprintf(mf, "{\"workload\":\"multithread_hol\",\"heavy_ops\":%llu,\"light_ops\":%d,\"light_p50_ms\":%.3f,\"light_p99_ms\":%.3f,\"light_max_ms\":%.3f}\n",
+                        (unsigned long long)ops, ha.ops, lp50, lp99, lmax);
+                fclose(mf);
+            }
+        }
+        free(ha.lats_ms); close(dir_fd); free(lats); return 0;
+    } else if (strcmp(mode, "syscall_rtt") == 0) {
+        /* Honest tracee-side end-to-end RTT microbenchmark on tmpfs (/dev/shm) -> 0 disk I/O!
+         * Measures BOTH intercepted syscall (ftruncate) AND fast-path syscall (openat O_RDONLY). */
+        int N = (extra > 100) ? extra : 2000;
+        snprintf(p1, sizeof(p1), "/dev/shm/ww_rtt_%d.tmp", (int)getpid());
+        int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        if (fd < 0) {
+            snprintf(p1, sizeof(p1), "%s/ww_rtt_%d.tmp", dir, (int)getpid());
+            fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        }
+        (void)ftruncate(fd, 4096);
+        double *it_us = calloc((size_t)N, sizeof(double));
+        double *fp_us = calloc((size_t)N, sizeof(double));
+        for (int i = 0; i < N; i++) {
+            double s0 = now_s();
+            (void)ftruncate(fd, 4096);
+            it_us[i] = (now_s() - s0) * 1e6;
+        }
+        for (int i = 0; i < N; i++) {
+            double s0 = now_s();
+            int rfd = open(p1, O_RDONLY);
+            fp_us[i] = (now_s() - s0) * 1e6;
+            if (rfd >= 0) close(rfd);
+        }
+        close(fd); unlink(p1);
+        qsort(it_us, (size_t)N, sizeof(double), cmp_dbl);
+        qsort(fp_us, (size_t)N, sizeof(double), cmp_dbl);
+        double it_sum = 0, fp_sum = 0;
+        for (int i = 0; i < N; i++) { it_sum += it_us[i]; fp_sum += fp_us[i]; }
+        if (mpath && strcmp(mpath, "-") != 0) {
+            FILE *mf = fopen(mpath, "w");
+            if (mf) {
+                fprintf(mf, "{\"workload\":\"syscall_rtt\",\"samples\":%d,"
+                            "\"intercepted_ftruncate_us\":{\"avg\":%.2f,\"p50\":%.2f,\"p95\":%.2f,\"p99\":%.2f},"
+                            "\"fastpath_openat_rdonly_us\":{\"avg\":%.2f,\"p50\":%.2f,\"p95\":%.2f,\"p99\":%.2f}}\n",
+                        N, it_sum / N, it_us[(size_t)(0.50 * N)], it_us[(size_t)(0.95 * N)], it_us[(size_t)(0.99 * N)],
+                        fp_sum / N, fp_us[(size_t)(0.50 * N)], fp_us[(size_t)(0.95 * N)], fp_us[(size_t)(0.99 * N)]);
+                fclose(mf);
+            }
+        }
+        free(it_us); free(fp_us); close(dir_fd); free(lats); return 0;
+    } else if (strcmp(mode, "phased_atomic") == 0) {
+        /* Active ONLY during middle third [dur/3, 2*dur/3] for work-conserving idle-borrowing test */
+        double t_sleep1 = dur / 3.0;
+        double t_active = dur / 3.0;
+        struct timespec sl1 = { (time_t)t_sleep1, (long)((t_sleep1 - (time_t)t_sleep1) * 1e9) };
+        nanosleep(&sl1, NULL);
+        double a_end = now_s() + t_active;
+        snprintf(p1, sizeof(p1), "%s/ph_%d.tmp", dir, (int)getpid());
+        snprintf(p2, sizeof(p2), "%s/ph_%d.json", dir, (int)getpid());
+        char jbuf[256];
+        while (now_s() < a_end) {
+            int n = snprintf(jbuf, sizeof(jbuf), "{\"seq\":%llu,\"pad\":\"%0100llu\"}\n",
+                             (unsigned long long)ops, (unsigned long long)ops);
+            int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            (void)write(fd, jbuf, (size_t)n);
+            fsync(fd); close(fd);
+            rename(p1, p2);
+            fsync(dir_fd);
+            logical_bytes += (uint64_t)n;
+            ops++;
+        }
+        unlink(p1); unlink(p2);
+        nanosleep(&sl1, NULL);
     } else {
         fprintf(stderr, "Unknown workload mode: %s\n", mode);
         close(dir_fd);

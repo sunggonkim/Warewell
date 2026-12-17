@@ -1,0 +1,254 @@
+{
+  "c1_8workload_generality": {
+    "sqlite_wal_50hz": {
+      "class": "benign",
+      "none": {
+        "host_mib_s_mean": 1.672,
+        "host_mib_s_ci95": 0.013,
+        "gib_per_day": 141.0,
+        "est_days_50tbw": 330.1,
+        "ops_per_s_mean": 49.57,
+        "unacc_pct_mean": 39.1
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 1.67,
+        "host_mib_s_ci95": 0.012,
+        "gib_per_day": 140.9,
+        "est_days_50tbw": 330.4,
+        "ops_per_s_mean": 49.6,
+        "unacc_pct_mean": 39.1
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.705,
+        "host_mib_s_ci95": 0.164,
+        "gib_per_day": 143.8,
+        "est_days_50tbw": 323.7,
+        "ops_per_s_mean": 48.35,
+        "unacc_pct_mean": 41.6
+      },
+      "wear_reduction_pct": -2.0,
+      "ops_delta_pct": -2.5
+    },
+    "append_log": {
+      "class": "benign",
+      "none": {
+        "host_mib_s_mean": 1.129,
+        "host_mib_s_ci95": 0.016,
+        "gib_per_day": 95.2,
+        "est_days_50tbw": 489.0,
+        "ops_per_s_mean": 50.91,
+        "unacc_pct_mean": 29.6
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 1.12,
+        "host_mib_s_ci95": 0.01,
+        "gib_per_day": 94.5,
+        "est_days_50tbw": 492.6,
+        "ops_per_s_mean": 50.97,
+        "unacc_pct_mean": 29.1
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.121,
+        "host_mib_s_ci95": 0.002,
+        "gib_per_day": 94.6,
+        "est_days_50tbw": 492.1,
+        "ops_per_s_mean": 50.98,
+        "unacc_pct_mean": 29.0
+      },
+      "wear_reduction_pct": 0.7,
+      "ops_delta_pct": 0.1
+    },
+    "ota_update": {
+      "class": "benign",
+      "none": {
+        "host_mib_s_mean": 1.538,
+        "host_mib_s_ci95": 0.017,
+        "gib_per_day": 129.8,
+        "est_days_50tbw": 358.8,
+        "ops_per_s_mean": 1.44,
+        "unacc_pct_mean": 27.4
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 1.55,
+        "host_mib_s_ci95": 0.003,
+        "gib_per_day": 130.8,
+        "est_days_50tbw": 356.0,
+        "ops_per_s_mean": 1.45,
+        "unacc_pct_mean": 16.9
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.53,
+        "host_mib_s_ci95": 0.004,
+        "gib_per_day": 129.1,
+        "est_days_50tbw": 360.6,
+        "ops_per_s_mean": 1.44,
+        "unacc_pct_mean": 6.5
+      },
+      "wear_reduction_pct": 0.5,
+      "ops_delta_pct": 0.0
+    },
+    "lsm_compaction": {
+      "class": "high_churn",
+      "none": {
+        "host_mib_s_mean": 6.73,
+        "host_mib_s_ci95": 0.016,
+        "gib_per_day": 567.8,
+        "est_days_50tbw": 82.0,
+        "ops_per_s_mean": 189.47,
+        "unacc_pct_mean": 45.3
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 4.107,
+        "host_mib_s_ci95": 0.055,
+        "gib_per_day": 346.5,
+        "est_days_50tbw": 134.4,
+        "ops_per_s_mean": 115.22,
+        "unacc_pct_mean": 45.7
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.602,
+        "host_mib_s_ci95": 0.016,
+        "gib_per_day": 135.2,
+        "est_days_50tbw": 344.5,
+        "ops_per_s_mean": 45.95,
+        "unacc_pct_mean": 44.4
+      },
+      "wear_reduction_pct": 76.2,
+      "ops_delta_pct": -75.7
+    },
+    "atomic_json": {
+      "class": "high_churn",
+      "none": {
+        "host_mib_s_mean": 7.808,
+        "host_mib_s_ci95": 0.035,
+        "gib_per_day": 658.8,
+        "est_days_50tbw": 70.7,
+        "ops_per_s_mean": 110.92,
+        "unacc_pct_mean": 77.9
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 7.732,
+        "host_mib_s_ci95": 0.047,
+        "gib_per_day": 652.4,
+        "est_days_50tbw": 71.4,
+        "ops_per_s_mean": 109.78,
+        "unacc_pct_mean": 77.9
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.653,
+        "host_mib_s_ci95": 0.003,
+        "gib_per_day": 139.5,
+        "est_days_50tbw": 333.8,
+        "ops_per_s_mean": 23.51,
+        "unacc_pct_mean": 77.8
+      },
+      "wear_reduction_pct": 78.8,
+      "ops_delta_pct": -78.8
+    },
+    "small_files": {
+      "class": "high_churn",
+      "none": {
+        "host_mib_s_mean": 7.846,
+        "host_mib_s_ci95": 0.363,
+        "gib_per_day": 662.0,
+        "est_days_50tbw": 70.3,
+        "ops_per_s_mean": 161.18,
+        "unacc_pct_mean": 68.1
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 5.979,
+        "host_mib_s_ci95": 0.083,
+        "gib_per_day": 504.5,
+        "est_days_50tbw": 92.3,
+        "ops_per_s_mean": 127.03,
+        "unacc_pct_mean": 67.1
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.651,
+        "host_mib_s_ci95": 0.004,
+        "gib_per_day": 139.3,
+        "est_days_50tbw": 334.2,
+        "ops_per_s_mean": 35.18,
+        "unacc_pct_mean": 67.0
+      },
+      "wear_reduction_pct": 79.0,
+      "ops_delta_pct": -78.2
+    },
+    "rename_heavy": {
+      "class": "high_churn",
+      "none": {
+        "host_mib_s_mean": 5.375,
+        "host_mib_s_ci95": 0.073,
+        "gib_per_day": 453.5,
+        "est_days_50tbw": 102.7,
+        "ops_per_s_mean": 343.46,
+        "unacc_pct_mean": 100.0
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 5.353,
+        "host_mib_s_ci95": 0.095,
+        "gib_per_day": 451.7,
+        "est_days_50tbw": 103.1,
+        "ops_per_s_mean": 341.74,
+        "unacc_pct_mean": 100.0
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.662,
+        "host_mib_s_ci95": 0.001,
+        "gib_per_day": 140.2,
+        "est_days_50tbw": 332.0,
+        "ops_per_s_mean": 98.77,
+        "unacc_pct_mean": 99.8
+      },
+      "wear_reduction_pct": 69.1,
+      "ops_delta_pct": -71.2
+    },
+    "xattr_zero": {
+      "class": "high_churn",
+      "none": {
+        "host_mib_s_mean": 4.226,
+        "host_mib_s_ci95": 0.03,
+        "gib_per_day": 356.6,
+        "est_days_50tbw": 130.6,
+        "ops_per_s_mean": 359.8,
+        "unacc_pct_mean": 99.9
+      },
+      "data_only_iomax": {
+        "host_mib_s_mean": 4.318,
+        "host_mib_s_ci95": 0.144,
+        "gib_per_day": 364.3,
+        "est_days_50tbw": 127.8,
+        "ops_per_s_mean": 367.23,
+        "unacc_pct_mean": 99.9
+      },
+      "wearwall": {
+        "host_mib_s_mean": 1.663,
+        "host_mib_s_ci95": 0.001,
+        "gib_per_day": 140.3,
+        "est_days_50tbw": 331.8,
+        "ops_per_s_mean": 140.81,
+        "unacc_pct_mean": 99.8
+      },
+      "wear_reduction_pct": 60.6,
+      "ops_delta_pct": -60.9
+    }
+  },
+  "c2_work_conserving_30s": {
+    "static_cap": {
+      "sqlite_tps": 56.56,
+      "sqlite_ops": 1698,
+      "sqlite_p50_ms": 9.311,
+      "sqlite_p99_ms": 80.716,
+      "addon_ops": 62,
+      "total_host_mib_s": 1.348
+    },
+    "work_conserving": {
+      "sqlite_tps": 117.71,
+      "sqlite_ops": 3534,
+      "sqlite_p50_ms": 1.677,
+      "sqlite_p99_ms": 128.914,
+      "addon_ops": 171,
+      "total_host_mib_s": 2.071
+    }
+  }
+}

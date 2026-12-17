@@ -3,48 +3,40 @@
 \begin{document}
 \begin{tikzpicture}[node distance=4mm and 5mm]
 
-% Left: Logically Separated Containers
-\node[box, fill=cGreenL, draw=cGreen, minimum width=2.55cm, minimum height=0.85cm] (c1) at (0, 1.55)
+\node[box, fill=cGreenL, draw=cGreen, minimum width=2.65cm, minimum height=0.85cm] (c1) at (0, 1.55)
   {\textbf{Core SQLite DB}\\{\tiny \texttt{/var/lib/ha/core.db}}\\{\tiny WAL + \texttt{fdatasync}}};
-\node[box, fill=cAmberL, draw=cAmber, minimum width=2.55cm, minimum height=0.85cm] (c2) at (0, 0.35)
-  {\textbf{Atomic State Add-on}\\{\tiny \texttt{/var/lib/addon/.storage}}\\{\tiny 20.4 KB/s JSON + \texttt{rename}}};
-\node[box, fill=cAmberL, draw=cAmber, minimum width=2.55cm, minimum height=0.85cm] (c3) at (0, -0.85)
-  {\textbf{MQTT Spool Add-on}\\{\tiny \texttt{/var/spool/mqtt/*.msg}}\\{\tiny 55 KB/s create/unlink}};
+\node[box, fill=cAmberL, draw=cAmber, minimum width=2.65cm, minimum height=0.85cm] (c2) at (0, 0.35)
+  {\textbf{Atomic State Add-on}\\{\tiny \texttt{/var/lib/addon/.storage}}\\{\tiny 20.4~KiB/s JSON + \texttt{rename}}};
+\node[box, fill=cAmberL, draw=cAmber, minimum width=2.65cm, minimum height=0.85cm] (c3) at (0, -0.85)
+  {\textbf{MQTT Spool Add-on}\\{\tiny \texttt{/var/spool/mqtt/*.msg}}\\{\tiny 55.0~KiB/s create/unlink}};
 
 \begin{scope}[on background layer]
   \node[panel, draw=cGreen, fill=cGreenL!25, fit=(c1)(c2)(c3), inner sep=5pt,
         label={[font=\scriptsize\bfseries, text=cGreen]above:Logically Separated (Namespaces \& Dirs)}] (vfsbox) {};
 \end{scope}
 
-% Middle Top: Data path (cgroup v2 controlled)
-\node[box, fill=cTealL, draw=cTeal, minimum width=2.5cm, minimum height=0.72cm] (cg) at (4.15, 1.45)
-  {\textbf{cgroup v2 \texttt{io.max}}\\{\tiny Tracks data pages only}\\{\tiny (20.5\% of AtomicJSON)}};
+\node[box, fill=cTealL, draw=cTeal, minimum width=2.7cm, minimum height=0.78cm] (cg) at (4.35, 1.48)
+  {\textbf{cgroup v2 \texttt{io.max}}\\{\tiny Throttles data pages only}\\{\tiny (20.5\% of AtomicJSON $\rightarrow$ 5.5$\times$ leak)}};
 
-% Middle Bottom: Shared jbd2 journal (unseparated!)
-\node[box, fill=cNaiveL, draw=cNaive, line width=0.85pt, minimum width=2.5cm, minimum height=1.25cm] (jbd) at (4.15, -0.35)
-  {\textbf{Shared \texttt{ext4/jbd2}}\\{\tiny Root cgroup (unthrottled!)}\\{\tiny Compound Tx + Global Lock}\\{\tiny \textbf{79.5\% Leaked (687 GB/d)}}};
+\node[box, fill=cNaiveL, draw=cNaive, line width=0.85pt, minimum width=2.7cm, minimum height=1.28cm] (jbd) at (4.35, -0.35)
+  {\textbf{Shared \texttt{ext4/jbd2}}\\{\tiny Root cgroup (unthrottled)}\\{\tiny Compound Tx + Global Lock}\\{\tiny \textbf{79.5\% Leaked (687~GiB/day)}}};
 
-% Right: Physical Flash
-\node[box, fill=cBlueL, draw=cBlue, minimum width=2.05cm, minimum height=2.2cm] (sd) at (7.65, 0.45)
-  {\textbf{microSD / eMMC}\\{\tiny Single \texttt{mmcblk0}}\\[3pt]{\tiny $\sim$700 IOPS cap}\\{\tiny Finite P/E cycles}\\[3pt]{\tiny \textcolor{cNaive}{\textbf{Wear + P99 3.4$\times$}}}};
+\node[box, fill=cBlueL, draw=cBlue, minimum width=2.15cm, minimum height=2.25cm] (sd) at (8.95, 0.45)
+  {\textbf{microSD / eMMC}\\{\tiny Samsung \texttt{EE4S5}}\\[3pt]{\tiny $\sim$700 IOPS cap}\\{\tiny Finite P/E cycles}\\[3pt]{\tiny \textcolor{cNaive}{\textbf{Wear + P99 3.4$\times$}}}};
 
-% Arrows: data path (thin teal)
 \draw[arr, draw=cTeal] (c1.east) -- ++(0.35,0) |- (cg.west);
 \draw[arr, draw=cTeal] (c2.east) -- ++(0.25,0) |- ([yshift=-2mm]cg.west);
-\draw[arr, draw=cTeal] (cg.east) -- ++(0.3,0) |- ([yshift=5mm]sd.west)
-  node[pos=0.75, above, font=\tiny, text=cTeal] {accounted};
+\draw[arr, draw=cTeal] (cg.east) -- ++(0.45,0) |- ([yshift=5mm]sd.west)
+  node[pos=0.73, above, yshift=1.5pt, font=\tiny, text=cTeal] {accounted};
 
-% Arrows: metadata / fsync path converging into single jbd2
 \draw[redarr] ([yshift=-2.5mm]c1.east) -- ++(0.42,0) |- ([yshift=3.5mm]jbd.west);
 \draw[redarr] ([yshift=-1mm]c2.east)   -- ++(0.55,0) |- (jbd.west);
 \draw[redarr] (c3.east)                -- ++(0.55,0) |- ([yshift=-3.5mm]jbd.west);
 
-\draw[redarr, line width=1.1pt] (jbd.east) -- ++(0.35,0) |- ([yshift=-4mm]sd.west)
-  node[pos=0.78, below, yshift=-2pt, font=\tiny\bfseries, text=cNaive] {unaccounted};
+\draw[redarr, line width=1.1pt] (jbd.east) -- ++(0.45,0) |- ([yshift=-4mm]sd.west)
+  node[pos=0.74, below, yshift=-2pt, font=\tiny\bfseries, text=cNaive] {unaccounted};
 
-% Priority inversion callout
-\node[font=\tiny\bfseries, text=cNaive, align=center] at (4.15, -1.38)
+\node[font=\tiny\bfseries, text=cNaive, align=center] at (4.35, -1.42)
   {Direct \texttt{jbd2} throttling stalls Core SQLite (priority inversion)};
-
 \end{tikzpicture}
 \end{document}

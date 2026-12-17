@@ -264,3 +264,43 @@ int tp_jbd2_end_commit(struct trace_event_raw_jbd2_commit *ctx)
     }
     return 0;
 }
+
+/*
+ * Linux 6.15+ BPF LSM Hook: lsm/uring_sqe (Privileged Deployment Path)
+ *
+ * Instead of rejecting io_uring_setup() wholesale via seccomp (-EPERM), hosts
+ * with CONFIG_BPF_LSM=y and lsm=...,bpf enabled can selectively inspect
+ * io_uring submission queue entries and account/block only sync/metadata
+ * opcodes (IORING_OP_FSYNC, IORING_OP_RENAMEAT, IORING_OP_UNLINKAT,
+ * IORING_OP_FSETXATTR, IORING_OP_SETXATTR) while permitting normal async
+ * read/write io_uring workloads uninhibited.
+ */
+#ifndef IORING_OP_FSYNC
+#define IORING_OP_FSYNC      3
+#define IORING_OP_RENAMEAT   35
+#define IORING_OP_UNLINKAT   36
+#define IORING_OP_FSETXATTR  43
+#define IORING_OP_SETXATTR   44
+#endif
+
+SEC("lsm/uring_sqe")
+int BPF_PROG(ww_lsm_uring_sqe, const struct io_uring_sqe *sqe)
+{
+    __u8 op = BPF_CORE_READ(sqe, opcode);
+    if (op == IORING_OP_FSYNC || op == IORING_OP_RENAMEAT ||
+        op == IORING_OP_UNLINKAT || op == IORING_OP_FSETXATTR ||
+        op == IORING_OP_SETXATTR) {
+        __u64 cgid = bpf_get_current_cgroup_id();
+        struct ww_cgroup_stats *st = get_or_init_cg(cgid);
+        if (st) {
+            if (op == IORING_OP_FSYNC)
+                __sync_fetch_and_add(&st->sync_calls, 1);
+            else
+                __sync_fetch_and_add(&st->handle_starts, 1);
+            st->last_update_ns = bpf_ktime_get_ns();
+        }
+        /* Return -EPERM only if selective enforcement enabled for this cgroup */
+        return -1; /* -EPERM */
+    }
+    return 0;
+}

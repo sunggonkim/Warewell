@@ -4,32 +4,44 @@
 \begin{tikzpicture}
 \begin{axis}[
     ybar,
-    bar width=13pt,
+    bar width=10pt,
     bar shift=0pt,
-    width=5.4cm,
+    width=5.6cm,
     height=4.0cm,
-    ymin=0, ymax=380,
-    ylabel={Core SQLite TPS},
+    ymin=0, ymax=535,
+    ylabel={Core SQLite TPS (5-Trial)},
     ylabel style={font=\scriptsize, yshift=-3pt},
-    symbolic x coords={Alone, None, Naive, Global, WearWall},
-    xtick={Alone, None, Naive, Global, WearWall},
-    xticklabels={Alone\\(Ref.), Default\\Linux, Naive\\fsync, Global\\jbd2, \textbf{WearWall}},
+    symbolic x coords={Alone, None, IOMax, Naive, Global, WW},
+    xtick={Alone, None, IOMax, Naive, Global, WW},
+    xticklabels={Alone, Default, Data\\io.max, Naive\\fsync, Global\\jbd2, \textbf{WW}},
     xticklabel style={font=\tiny, align=center, yshift=1pt},
-    ytick={0,100,200,300},
+    ytick={0,150,300,450},
     yticklabel style={font=\tiny},
     ymajorgrids=true,
     grid style={gridc},
     axis line style={ink, line width=0.5pt},
     tick style={ink, line width=0.4pt},
-    enlarge x limits=0.16,
-    nodes near coords,
-    every node near coord/.append style={font=\tiny\bfseries, text=ink, yshift=1pt},
+    enlarge x limits=0.14,
 ]
-\addplot+[fill=cGreen, draw=ink, line width=0.35pt] coordinates {(Alone, 323.3)};
-\addplot+[fill=cNone,  draw=ink, line width=0.35pt] coordinates {(None, 73.4)};
-\addplot+[fill=cNaive, draw=ink, line width=0.35pt] coordinates {(Naive, 40.0)};
-\addplot+[fill=cGlob,  draw=ink, line width=0.35pt] coordinates {(Global, 76.7)};
-\addplot+[fill=cWW,    draw=ink, line width=0.35pt] coordinates {(WearWall, 153.2)};
+\addplot+[fill=cGreen, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+    coordinates {(Alone, 451.0) +- (0, 4.2)};
+\addplot+[fill=cNone, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+    coordinates {(None, 75.5) +- (0, 4.1)};
+\addplot+[fill=cTeal, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+    coordinates {(IOMax, 108.2) +- (0, 7.8)};
+\addplot+[fill=cNaive, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+    coordinates {(Naive, 39.9) +- (0, 0.0)};
+\addplot+[fill=cGlob, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+    coordinates {(Global, 81.7) +- (0, 1.9)};
+\addplot+[fill=cWW, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+    coordinates {(WW, 235.1) +- (0, 8.7)};
+
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 488) {451};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 112) {76};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 148) {108};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Naive, 74) {40};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Global, 118) {82};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 276) {235};
 \end{axis}
 \end{tikzpicture}
 \end{document}
