@@ -37,14 +37,14 @@
 
 \makeatletter
 \def\@maketitle{\newpage
- \vbox to 1.62in{
+ \vbox to 1.15in{
  \vspace*{\fill}
- \vskip 1.0em
+ \vskip 0.4em
  \begin{center}%
   {\Large\bf \@title \par}%
-  \vskip 0.22in minus 0.18in
+  \vskip 0.14in minus 0.10in
   {\large\it
-   \lineskip .5em
+   \lineskip .4em
    \begin{tabular}[t]{c}\@author
    \end{tabular}\par}%
  \end{center}%
@@ -81,14 +81,14 @@
 Managed edge gateways run multiple stateful services, including embedded databases, configuration checkpointers, persistent message spools, and sensor loggers, inside separate containers on a single microSD or eMMC flash device.
 Although containers receive isolated directories, mount namespaces, and \texttt{cgroup v2} I/O limits, their crash-consistent file updates converge inside the shared filesystem journal (\texttt{ext4/jbd2}).
 Because Linux executes \texttt{jbd2} commits in the root control group to prevent priority inversion, standard container accounting misses up to 79.5\% of host-visible block writes issued by textbook POSIX atomic saves and persistent spools.
-A chatty add-on writing 20.4~KiB/s of logical JSON injects 8.14~MiB/s (687~GiB/day) onto flash, drops co-located \textit{SQLite} WAL throughput to 16.7\% (451.0 to 75.5~TPS), and raises P99 commit latency by 3.4$\times$ (7.11 to 24.06~ms).
-Even a data-only \texttt{io.max} limit throttles only the 20.5\% accounted data pages while leaking 3.03$\times$ to 5.45$\times$ past the configured cap through \texttt{jbd2}.
+A chatty add-on writing 20.4~KiB/s of logical JSON injects 8.14~MiB/s (687~GiB/day) onto flash, drops co-located warm \textit{SQLite} WAL throughput from 645.4 to 194.4~TPS, and doubles P99 latency (up to 3.3$\times$ in Docker \texttt{overlay2}).
+Even a data-only \texttt{io.max} cap leaks 4.8$\times$ past quota through \texttt{jbd2}, and stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory}.
 
-We present \WEARWALL, a three-layer storage isolation framework that bounds shared metadata wear and cross-container interference without kernel modifications.
-First, \WEARWALL combines a primitive-calibrated causality prior with decoupled metadata-only online EWMA reconciliation and residual debt debiting, eliminating 2.0$\times$ to 2.9$\times$ open-loop error on unseen edge apps.
-Second, \WEARWALL derives per-container wear quotas from device endurance targets and redistributes idle slack dynamically so benign services accelerate when add-ons are quiet.
-Third, \WEARWALL enforces quotas before kernel lock acquisition via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with BPF flag filtering (\texttt{openat}, \texttt{pwritev2}, \texttt{msync}) and killable waits, eliminating head-of-line blocking, synchronous bypasses, and signal-induced \texttt{EINTR}.
-On a Raspberry Pi 5 running Linux 6.18 over a Samsung \texttt{EE4S5} microSD card, \WEARWALL lowers out-of-sample attribution error by 11.4$\times$ (4.53 vs.\ 51.70~pp MAE), locks 60-second steady-state add-on wear to 699.1~KiB/s against a 700~KiB/s cap (99.9\% accuracy), boosts co-located \textit{SQLite} throughput by 3.11$\times$ across five trials ($-$47.0\% P99), blocks six bypass vectors by 91.1\% to 99.8\%, and adds 0.00~$\mu$s on fast-path \texttt{openat(O\_RDONLY)} and 7.28~$\mu$s median tracee RTT on trapped syscalls.
+We present \WEARWALL, a zero-kernel-modification isolation framework that bounds shared metadata wear and cross-container interference.
+First, \WEARWALL pairs a primitive-calibrated causality prior with ARM64 16~KiB folio de-inflation, prior-anchored MAP-RLS online scaling, and 50~ms exact residual debt debiting, preventing open-loop quota leakage and cross-tenant EWMA pollution.
+Second, \WEARWALL derives endurance-based wear quotas with elastic slack borrowing so benign services accelerate during idle windows.
+Third, \WEARWALL enforces quotas before kernel lock acquisition via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate supporting real Docker \texttt{overlay2} containers, BPF flag filtering (\texttt{openat}, \texttt{pwritev2}, \texttt{msync}, \texttt{sync\_file\_range}), and killable waits.
+Evaluated on Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5}), \WEARWALL cuts attribution error by 11.4$\times$ (4.53 vs.\ 51.70~pp MAE, 1.83~pp vs.\ bidirectional Shapley), locks 60-second and 300-second (2.2~GiB) add-on wear to 699.4 and 702.4~KiB/s against a 700~KiB/s cap (99.7\% to 99.9\% accuracy) while boosting \textit{SQLite} by 2.42$\times$, doubles Home Assistant \textit{SQLite} throughput across four real Docker \texttt{overlay2} containers ($-$44.1\% P99), blocks eight bypasses by 88.4\% to 99.8\%, and adds 0.00~$\mu$s on fast-path \texttt{openat(O\_RDONLY)} and 7.28~$\mu$s P50 (10.42~$\mu$s mean) tracee RTT on trapped syscalls.
 \end{abstract}
 
 \input{1.Introduction}

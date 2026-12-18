@@ -49,10 +49,12 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/timerfd.h>
 #include <sys/types.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -170,6 +172,7 @@ struct tenant_state {
     /* Attributed bytes */
     uint64_t exact_task_wbytes;
     uint64_t exact_task_wchar;
+    double   eff_task_wbytes;
     double   exact_jbd2_bytes;
     double   prop_jbd2_bytes;
     double   model_est_bytes;
@@ -214,7 +217,10 @@ static int    g_include_data_budget = 1; /* Unified host-visible wear quota by d
 static int    g_work_conserving = 0;
 static double g_device_wear_bps = 3000000.0; /* Total device endurance-derived wear rate */
 static int    g_window_ms = 50;
+static int    g_use_rls = 1; /* 1 = Online Bounded RLS (v3), 0 = legacy scalar EWMA (v2 ablation) */
 static const char *g_timeseries_path = NULL;
+static const char *g_daemon_sock_path = NULL;
+static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
 
 static pthread_mutex_t g_global_mu = PTHREAD_MUTEX_INITIALIZER;
 static double g_global_tokens = 131072.0;
@@ -414,6 +420,7 @@ static int install_seccomp_filter(int block_io_uring)
         __NR_fdatasync,
         __NR_sync,
         __NR_syncfs,
+        __NR_sync_file_range,
         __NR_openat2,
         __NR_setxattr,
         __NR_lsetxattr,
@@ -632,9 +639,9 @@ static void *tenant_supervisor_thread(void *arg)
                     arm_timerfd(ts->timer_fd, ts->heap.items[0].wake_ns);
                 }
             } else if (fd == ts->listener_fd) {
-                if ((events[e].events & EPOLLHUP) && !(events[e].events & EPOLLIN)) {
+                if (events[e].events & EPOLLHUP) {
                     got_hup = 1;
-                    continue;
+                    if (!(events[e].events & EPOLLIN)) continue;
                 }
                 memset(&req, 0, sizeof(req));
                 if (ioctl(ts->listener_fd, SECCOMP_IOCTL_NOTIF_RECV, &req) < 0) {
@@ -652,6 +659,7 @@ static void *tenant_supervisor_thread(void *arg)
                 switch (nr) {
                 case __NR_fsync:
                 case __NR_fdatasync:
+                case __NR_sync_file_range:
                     is_sync = 1;
                     dS = 1;
                     raw_cost = g_gamma;
@@ -763,6 +771,8 @@ static void *tenant_supervisor_thread(void *arg)
         }
         if (got_hup && ts->heap.len == 0) break;
     }
+    ts->exited = 1;
+    if (ts->end_ns == 0) ts->end_ns = mono_ns();
 
     /* Flush any leftover heap items cleanly on shutdown */
     while (ts->heap.len > 0) {
@@ -882,8 +892,23 @@ static void *telemetry_thread(void *arg)
                     }
                 }
                 if (wc >= ts->prev_task_wchar) {
-                    ts->exact_task_wchar += (wc - ts->prev_task_wchar);
+                    uint64_t dwc = wc - ts->prev_task_wchar;
+                    ts->exact_task_wchar += dwc;
                     ts->prev_task_wchar = wc;
+                    /* ARM64 16 KiB folio de-inflation on 4 KiB ext4 blocks:
+                     * Linux /proc/<pid>/io write_bytes increments by PAGESIZE (16 KiB)
+                     * even when ext4 flushes a single 4 KiB block (2.5x-4x overcount on
+                     * warm SQLite WAL / AtomicJSON). Bound physical data writes by
+                     * 4 KiB-aligned logical wchar (with dwb/4 floor for mmap writers). */
+                    if (dwb_arr[i] > 0.0) {
+                        double aligned_wc = ceil((double)dwc / 4096.0) * 4096.0;
+                        double mmap_floor = dwb_arr[i] * 0.25;
+                        double phys_cap = (aligned_wc > mmap_floor) ? aligned_wc : mmap_floor;
+                        if (dwb_arr[i] > phys_cap) {
+                            d_task_sum -= (uint64_t)(dwb_arr[i] - phys_cap);
+                            dwb_arr[i] = phys_cap;
+                        }
+                    }
                 }
             }
 
@@ -901,19 +926,38 @@ static void *telemetry_thread(void *arg)
 
             double rsc = g_alpha * (double)dH + g_beta * (double)dM + g_gamma * (double)dS;
             raw_scores[i] = rsc;
-            /* Attribution split uses pure unbiased causality score (never distorted by data writes!) */
-            scaled_scores[i] = rsc;
-            if (rsc > 0.0 || (ts->o_sync_opens > 0 && dwb_arr[i] > 0.0)) {
-                double sc = (rsc > 0.0) ? rsc : dwb_arr[i];
-                scaled_scores[i] = sc;
+            double sc = (rsc > 0.0) ? (rsc * lam) : ((ts->o_sync_opens > 0 && dwb_arr[i] > 0.0) ? dwb_arr[i] : 0.0);
+            scaled_scores[i] = sc;
+            if (sc > 0.0) {
                 scaled_sum += sc;
                 active_cnt++;
                 single_idx = i;
             }
-            (void)lam;
         }
 
-        double d_unacc = (d_host > d_task_sum) ? (double)(d_host - d_task_sum) : 0.0;
+        /* Guard against ARM64 16 KiB folio /proc/<pid>/io overcounting on 4 KiB ext4 blocks:
+         * When warm 4 KiB sub-page writes (e.g., pre-allocated SQLite WAL) cause task_write_bytes
+         * to exceed physical mmcblk0 writes minus active jbd2 transactions, proportionally cap
+         * task data bytes so d_unacc never falsely collapses while jbd2 is committing! */
+        double jbd2_floor = (d_tx > 0 && active_cnt > 0)
+                            ? fmin(0.80 * (double)d_host, (double)d_tx * 16384.0)
+                            : 0.0;
+        double eff_dwb[MAX_TENANTS] = {0};
+        double eff_task_sum = (double)d_task_sum;
+        if (eff_task_sum > 0.0 && eff_task_sum > ((double)d_host - jbd2_floor)) {
+            double allowed_task = fmax(0.0, (double)d_host - jbd2_floor);
+            double ratio_cap = allowed_task / eff_task_sum;
+            eff_task_sum = 0.0;
+            for (int i = 0; i < g_num_tenants; i++) {
+                eff_dwb[i] = dwb_arr[i] * ratio_cap;
+                eff_task_sum += eff_dwb[i];
+            }
+        } else {
+            for (int i = 0; i < g_num_tenants; i++) eff_dwb[i] = dwb_arr[i];
+        }
+        for (int i = 0; i < g_num_tenants; i++) g_tenants[i].eff_task_wbytes += eff_dwb[i];
+
+        double d_unacc = ((double)d_host > eff_task_sum) ? ((double)d_host - eff_task_sum) : 0.0;
         double attrib_jbd2[MAX_TENANTS] = {0};
 
         if (d_unacc > 0.0) {
@@ -933,15 +977,72 @@ static void *telemetry_thread(void *arg)
             }
         }
 
-        /* Closed-loop EWMA reconciliation & O_SYNC safety net */
+        /* Prior-Anchored Bounded MAP-RLS update for per-tenant multiplier lambda_i:
+         * Solves y(t) = sum_i k_i * C_i(t) + mu * ||k - 1||^2 across fluctuating 50 ms epochs.
+         * - Separates distinct non-collinear workloads (e.g., AtomicJSON vs SQLite WAL) without
+         *   cross-tenant scalar EWMA pollution.
+         * - Prior anchoring toward 1.0 eliminates the nullspace instability when two collinear
+         *   add-ons (AtomicJSON + MQTTSpool) run simultaneously. */
+        if (g_mode == MODE_WEARWALL && g_use_rls && d_unacc > 0.0) {
+            double raw_sum = 0.0;
+            for (int i = 0; i < g_num_tenants; i++) raw_sum += raw_scores[i];
+            if (raw_sum >= 8192.0) {
+                double x[MAX_TENANTS] = {0};
+                double Px[MAX_TENANTS] = {0};
+                double gvec[MAX_TENANTS] = {0};
+                double beta_rls = 0.96;
+                double y = d_unacc / 65536.0;
+                double pred = 0.0;
+                for (int i = 0; i < g_num_tenants; i++) {
+                    x[i] = raw_scores[i] / 65536.0;
+                    pred += g_tenants[i].lambda * x[i];
+                }
+                double xPx = 0.0;
+                for (int i = 0; i < g_num_tenants; i++) {
+                    double s = 0.0;
+                    for (int j = 0; j < g_num_tenants; j++) s += g_rls_P[i][j] * x[j];
+                    Px[i] = s;
+                    xPx += x[i] * s;
+                }
+                double denom = beta_rls + xPx + 0.10; /* Levenberg-Marquardt damping */
+                double innov = y - pred;
+                for (int i = 0; i < g_num_tenants; i++) gvec[i] = Px[i] / denom;
+
+                /* Update covariance P with bounded diagonal & off-diagonal decay (MAP prior) */
+                for (int i = 0; i < g_num_tenants; i++) {
+                    for (int j = 0; j < g_num_tenants; j++) {
+                        g_rls_P[i][j] = (g_rls_P[i][j] - gvec[i] * Px[j]) / beta_rls;
+                        if (i != j) g_rls_P[i][j] *= 0.95; /* dampen collinear cross-coupling */
+                    }
+                    g_rls_P[i][i] += 0.005;
+                    if (g_rls_P[i][i] < 0.02) g_rls_P[i][i] = 0.02;
+                    if (g_rls_P[i][i] > 0.50) g_rls_P[i][i] = 0.50;
+                }
+
+                for (int i = 0; i < g_num_tenants; i++) {
+                    if (raw_scores[i] >= 4096.0 && !g_tenants[i].exited) {
+                        pthread_mutex_lock(&g_tenants[i].mu);
+                        double nl = g_tenants[i].lambda + 0.5 * gvec[i] * innov;
+                        /* Gentle Gaussian prior pull toward 1.0 eliminates collinear drift */
+                        nl = 0.97 * nl + 0.03 * 1.0;
+                        if (nl < 0.25) nl = 0.25;
+                        if (nl > 3.5)  nl = 3.5;
+                        g_tenants[i].lambda = nl;
+                        pthread_mutex_unlock(&g_tenants[i].mu);
+                    }
+                }
+            }
+        }
+
+        /* Closed-loop residual reconciliation & O_SYNC safety net */
         for (int i = 0; i < g_num_tenants; i++) {
             struct tenant_state *ts = &g_tenants[i];
-            double tot_i = dwb_arr[i] + attrib_jbd2[i];
+            double tot_i = eff_dwb[i] + attrib_jbd2[i];
             ts->ts_sec_attrib_bytes += tot_i;
 
             if (g_mode == MODE_WEARWALL && !ts->exited) {
-                /* Residual debt = actual host-visible wear (jbd2 + optional data) - pre-charged */
-                double target_actual = attrib_jbd2[i] + (g_include_data_budget ? dwb_arr[i] : 0.0);
+                /* Residual debt = actual host-visible wear (jbd2 + optional eff data) - pre-charged */
+                double target_actual = attrib_jbd2[i] + (g_include_data_budget ? eff_dwb[i] : 0.0);
                 double residual = target_actual - charged_win[i];
 
                 pthread_mutex_lock(&ts->mu);
@@ -952,10 +1053,8 @@ static void *telemetry_thread(void *arg)
                     ts->tokens = ts->cfg.burst_bytes;
                 ts->closed_loop_residual_sum += fabs(residual);
 
-                /* Online EWMA update of lambda_i strictly on METADATA ratio (attrib_jbd2 / raw_scores)
-                 * so data-heavy tenants never inflate metadata scaling, while exact residual debits
-                 * both metadata error AND exact task data writeback into the unified wear bucket! */
-                if (raw_scores[i] >= 8192.0 && attrib_jbd2[i] > 0.0) {
+                /* Legacy scalar EWMA (ONLY if --no-rls ablation flag is passed!) */
+                if (!g_use_rls && raw_scores[i] >= 8192.0 && attrib_jbd2[i] > 0.0) {
                     double ratio = attrib_jbd2[i] / raw_scores[i];
                     if (ratio < 0.35) ratio = 0.35;
                     if (ratio > 6.0)  ratio = 6.0;
@@ -1087,6 +1186,10 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--window-ms") == 0 && i + 1 < argc) {
             g_window_ms = atoi(argv[++i]);
             if (g_window_ms < 10) g_window_ms = 10;
+        } else if (strcmp(argv[i], "--no-rls") == 0) {
+            g_use_rls = 0;
+        } else if (strcmp(argv[i], "--daemon-sock") == 0 && i + 1 < argc) {
+            g_daemon_sock_path = argv[++i];
         } else if (strcmp(argv[i], "--timeseries") == 0 && i + 1 < argc) {
             g_timeseries_path = argv[++i];
         } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
@@ -1105,91 +1208,196 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    int start_pipe[2];
-    if (pipe(start_pipe) < 0) { perror("pipe"); return 1; }
+    memset(g_rls_P, 0, sizeof(g_rls_P));
+    for (int i = 0; i < g_num_tenants; i++) g_rls_P[i][i] = 0.25;
 
     uint64_t mmc_wios_b = 0, mmc_wbytes_b = 0, jbd_tx_b = 0;
-    sync();
-    sleep_ns(200000000ULL);
-    read_mmc_stat(&mmc_wios_b, &mmc_wbytes_b);
-    read_jbd2_tx(&jbd_tx_b);
-
-    for (int i = 0; i < g_num_tenants; i++) {
-        struct tenant_state *ts = &g_tenants[i];
-        ts->idx = i;
-        pthread_mutex_init(&ts->mu, NULL);
-        ts->tokens = ts->cfg.burst_bytes;
-        ts->data_tokens = ts->cfg.burst_bytes;
-        ts->lambda = 1.0;
-        ts->eff_budget_bps = ts->cfg.wear_budget_bps;
-        ts->lat_samples_us = calloc(MAX_LAT_SAMPLES, sizeof(uint32_t));
-
-        int sv[2];
-        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0) { perror("socketpair"); return 1; }
-
-        pid_t pid = fork();
-        if (pid < 0) { perror("fork"); return 1; }
-        if (pid == 0) {
-            close(sv[0]);
-            close(start_pipe[1]);
-            setpgid(0, 0);
-            int nfd = install_seccomp_filter(ts->cfg.block_io_uring);
-            if (nfd < 0) { perror("install_seccomp_filter"); _exit(126); }
-            if (send_fd(sv[1], nfd) < 0) { perror("send_fd"); _exit(125); }
-            close(nfd);
-            close(sv[1]);
-            char b = 0;
-            (void)read(start_pipe[0], &b, 1);
-            close(start_pipe[0]);
-            execvp(ts->cfg.argv[0], ts->cfg.argv);
-            perror("execvp");
-            _exit(127);
-        }
-
-        close(sv[1]);
-        ts->pid = pid;
-        ts->listener_fd = recv_fd(sv[0]);
-        close(sv[0]);
-        if (ts->listener_fd < 0) {
-            fprintf(stderr, "Failed to receive seccomp listener fd for %s\n", ts->cfg.name);
-            return 1;
-        }
-        pthread_create(&ts->thread, NULL, tenant_supervisor_thread, ts);
-    }
-
+    uint64_t launch_ns = 0;
     pthread_t tel_th;
-    pthread_create(&tel_th, NULL, telemetry_thread, NULL);
 
-    uint64_t launch_ns = mono_ns();
-    for (int i = 0; i < g_num_tenants; i++) g_tenants[i].start_ns = launch_ns;
-    close(start_pipe[0]);
-    close(start_pipe[1]);
+    if (g_daemon_sock_path) {
+        /* OCI listenerPath-compatible host daemon mode: accepts real external Docker/runc
+         * containers connecting via wearwall_shim over a bind-mounted Unix socket! */
+        unlink(g_daemon_sock_path);
+        int lsock = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (lsock < 0) { perror("socket daemon"); return 1; }
+        struct sockaddr_un addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sun_family = AF_UNIX;
+        snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", g_daemon_sock_path);
+        if (bind(lsock, (struct sockaddr *)&addr, sizeof(addr)) < 0) { perror("bind daemon"); return 1; }
+        chmod(g_daemon_sock_path, 0666);
+        if (listen(lsock, 32) < 0) { perror("listen daemon"); return 1; }
 
-    int remaining = g_num_tenants;
-    while (remaining > 0) {
-        int st = 0;
-        pid_t w = waitpid(-1, &st, 0);
-        if (w < 0) {
-            if (errno == EINTR) continue;
-            break;
-        }
         for (int i = 0; i < g_num_tenants; i++) {
-            if (g_tenants[i].pid == w) {
-                g_tenants[i].end_ns = mono_ns();
-                g_tenants[i].exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
-                g_tenants[i].exited = 1;
-                remaining--;
+            struct tenant_state *ts = &g_tenants[i];
+            ts->idx = i;
+            pthread_mutex_init(&ts->mu, NULL);
+            ts->tokens = ts->cfg.burst_bytes;
+            ts->data_tokens = ts->cfg.burst_bytes;
+            ts->lambda = 1.0;
+            ts->eff_budget_bps = ts->cfg.wear_budget_bps;
+            ts->lat_samples_us = calloc(MAX_LAT_SAMPLES, sizeof(uint32_t));
+            ts->listener_fd = -1;
+        }
+
+        int client_fds[MAX_TENANTS];
+        int attached = 0;
+        while (attached < g_num_tenants) {
+            int cfd = accept(lsock, NULL, NULL);
+            if (cfd < 0) { if (errno == EINTR) continue; perror("accept"); return 1; }
+
+            struct ucred cred;
+            socklen_t clen = sizeof(cred);
+            memset(&cred, 0, sizeof(cred));
+            getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &clen);
+
+            char namebuf[64];
+            memset(namebuf, 0, sizeof(namebuf));
+            struct msghdr msg;
+            memset(&msg, 0, sizeof(msg));
+            struct iovec io = { .iov_base = namebuf, .iov_len = sizeof(namebuf) };
+            char cbuf[CMSG_SPACE(sizeof(int))];
+            memset(cbuf, 0, sizeof(cbuf));
+            msg.msg_iov = &io;
+            msg.msg_iovlen = 1;
+            msg.msg_control = cbuf;
+            msg.msg_controllen = sizeof(cbuf);
+            if (recvmsg(cfd, &msg, 0) <= 0) { close(cfd); continue; }
+            struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+            if (!cmsg || cmsg->cmsg_type != SCM_RIGHTS) { close(cfd); continue; }
+            int nfd = -1;
+            memcpy(&nfd, CMSG_DATA(cmsg), sizeof(int));
+
+            int matched = -1;
+            for (int i = 0; i < g_num_tenants; i++) {
+                if (g_tenants[i].listener_fd < 0 && strcmp(g_tenants[i].cfg.name, namebuf) == 0) {
+                    matched = i;
+                    break;
+                }
+            }
+            if (matched < 0) {
+                for (int i = 0; i < g_num_tenants; i++) {
+                    if (g_tenants[i].listener_fd < 0) { matched = i; break; }
+                }
+            }
+            g_tenants[matched].pid = cred.pid;
+            g_tenants[matched].listener_fd = nfd;
+            pthread_create(&g_tenants[matched].thread, NULL, tenant_supervisor_thread, &g_tenants[matched]);
+            client_fds[attached++] = cfd;
+        }
+        close(lsock);
+
+        sync();
+        sleep_ns(200000000ULL);
+        read_mmc_stat(&mmc_wios_b, &mmc_wbytes_b);
+        read_jbd2_tx(&jbd_tx_b);
+
+        pthread_create(&tel_th, NULL, telemetry_thread, NULL);
+        launch_ns = mono_ns();
+        for (int i = 0; i < g_num_tenants; i++) g_tenants[i].start_ns = launch_ns;
+
+        /* Release all attached Docker containers simultaneously */
+        for (int i = 0; i < attached; i++) {
+            char go = 'G';
+            (void)write(client_fds[i], &go, 1);
+            close(client_fds[i]);
+        }
+
+        /* Wait for all external container listener threads to hit EPOLLHUP */
+        for (int i = 0; i < g_num_tenants; i++) {
+            pthread_join(g_tenants[i].thread, NULL);
+            close(g_tenants[i].listener_fd);
+        }
+        sleep_ns(150000000ULL);
+        g_all_done = 1;
+        pthread_join(tel_th, NULL);
+        unlink(g_daemon_sock_path);
+    } else {
+        int start_pipe[2];
+        if (pipe(start_pipe) < 0) { perror("pipe"); return 1; }
+
+        sync();
+        sleep_ns(200000000ULL);
+        read_mmc_stat(&mmc_wios_b, &mmc_wbytes_b);
+        read_jbd2_tx(&jbd_tx_b);
+
+        for (int i = 0; i < g_num_tenants; i++) {
+            struct tenant_state *ts = &g_tenants[i];
+            ts->idx = i;
+            pthread_mutex_init(&ts->mu, NULL);
+            ts->tokens = ts->cfg.burst_bytes;
+            ts->data_tokens = ts->cfg.burst_bytes;
+            ts->lambda = 1.0;
+            ts->eff_budget_bps = ts->cfg.wear_budget_bps;
+            ts->lat_samples_us = calloc(MAX_LAT_SAMPLES, sizeof(uint32_t));
+
+            int sv[2];
+            if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0) { perror("socketpair"); return 1; }
+
+            pid_t pid = fork();
+            if (pid < 0) { perror("fork"); return 1; }
+            if (pid == 0) {
+                close(sv[0]);
+                close(start_pipe[1]);
+                setpgid(0, 0);
+                int nfd = install_seccomp_filter(ts->cfg.block_io_uring);
+                if (nfd < 0) { perror("install_seccomp_filter"); _exit(126); }
+                if (send_fd(sv[1], nfd) < 0) { perror("send_fd"); _exit(125); }
+                close(nfd);
+                close(sv[1]);
+                char b = 0;
+                (void)read(start_pipe[0], &b, 1);
+                close(start_pipe[0]);
+                execvp(ts->cfg.argv[0], ts->cfg.argv);
+                perror("execvp");
+                _exit(127);
+            }
+
+            close(sv[1]);
+            ts->pid = pid;
+            ts->listener_fd = recv_fd(sv[0]);
+            close(sv[0]);
+            if (ts->listener_fd < 0) {
+                fprintf(stderr, "Failed to receive seccomp listener fd for %s\n", ts->cfg.name);
+                return 1;
+            }
+            pthread_create(&ts->thread, NULL, tenant_supervisor_thread, ts);
+        }
+
+        pthread_create(&tel_th, NULL, telemetry_thread, NULL);
+
+        launch_ns = mono_ns();
+        for (int i = 0; i < g_num_tenants; i++) g_tenants[i].start_ns = launch_ns;
+        close(start_pipe[0]);
+        close(start_pipe[1]);
+
+        int remaining = g_num_tenants;
+        while (remaining > 0) {
+            int st = 0;
+            pid_t w = waitpid(-1, &st, 0);
+            if (w < 0) {
+                if (errno == EINTR) continue;
                 break;
             }
+            for (int i = 0; i < g_num_tenants; i++) {
+                if (g_tenants[i].pid == w) {
+                    g_tenants[i].end_ns = mono_ns();
+                    g_tenants[i].exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+                    g_tenants[i].exited = 1;
+                    remaining--;
+                    break;
+                }
+            }
         }
-    }
 
-    sleep_ns(150000000ULL);
-    g_all_done = 1;
-    pthread_join(tel_th, NULL);
-    for (int i = 0; i < g_num_tenants; i++) {
-        pthread_join(g_tenants[i].thread, NULL);
-        close(g_tenants[i].listener_fd);
+        sleep_ns(150000000ULL);
+        g_all_done = 1;
+        pthread_join(tel_th, NULL);
+        for (int i = 0; i < g_num_tenants; i++) {
+            pthread_join(g_tenants[i].thread, NULL);
+            close(g_tenants[i].listener_fd);
+        }
     }
 
     uint64_t mmc_wios_a = 0, mmc_wbytes_a = 0, jbd_tx_a = 0;
@@ -1202,7 +1410,7 @@ int main(int argc, char **argv)
     double sup_cpu_ms = (ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) * 1000.0 +
                         (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000.0;
 
-    FILE *out = out_path ? fopen(out_path, "w") : stdout;
+    FILE *out = (out_path && strcmp(out_path, "-") != 0) ? fopen(out_path, "w") : stdout;
     if (!out) { perror("fopen out"); return 1; }
 
     const char *mode_str = (g_mode == MODE_NONE) ? "none" :
@@ -1236,7 +1444,7 @@ int main(int argc, char **argv)
             p50_us = ts->lat_samples_us[(size_t)(0.50 * (double)ts->lat_count)];
             p99_us = ts->lat_samples_us[(size_t)(0.99 * (double)ts->lat_count)];
         }
-        double total_attrib = (double)ts->exact_task_wbytes + ts->exact_jbd2_bytes + ts->prop_jbd2_bytes;
+        double total_attrib = ts->eff_task_wbytes + ts->exact_jbd2_bytes + ts->prop_jbd2_bytes;
 
         fprintf(out, "    {\n");
         fprintf(out, "      \"name\": \"%s\",\n", ts->cfg.name);
@@ -1272,6 +1480,6 @@ int main(int argc, char **argv)
 
     fprintf(out, "  ]\n");
     fprintf(out, "}\n");
-    if (out_path) fclose(out);
+    if (out_path && strcmp(out_path, "-") != 0) fclose(out);
     return 0;
 }

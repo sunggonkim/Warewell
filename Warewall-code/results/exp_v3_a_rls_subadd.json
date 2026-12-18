@@ -1,0 +1,159 @@
+{
+  "a1_symmetric_tight_quota": {
+    "none": {
+      "atomic_mib_s_mean": 7.029,
+      "atomic_mib_s_ci95": 0.249,
+      "atomic_lambda_mean": 1.0,
+      "sqlite_tps_mean": 49.37,
+      "sqlite_tps_ci95": 0.14,
+      "sqlite_p99_mean": 12.08,
+      "sqlite_paced_mean": 0,
+      "sqlite_lambda_mean": 1.0,
+      "host_mib_s_mean": 7.967,
+      "trials": [
+        {
+          "atomic_mib_s": 6.837,
+          "atomic_ops": 1548,
+          "atomic_lambda": 1.0,
+          "sqlite_mib_s": 0.828,
+          "sqlite_tps": 49.33,
+          "sqlite_p99_ms": 9.999,
+          "sqlite_paced": 0,
+          "sqlite_lambda": 1.0,
+          "host_mib_s": 7.787
+        },
+        {
+          "atomic_mib_s": 6.982,
+          "atomic_ops": 1560,
+          "atomic_lambda": 1.0,
+          "sqlite_mib_s": 0.852,
+          "sqlite_tps": 49.51,
+          "sqlite_p99_ms": 8.387,
+          "sqlite_paced": 0,
+          "sqlite_lambda": 1.0,
+          "host_mib_s": 7.834
+        },
+        {
+          "atomic_mib_s": 7.269,
+          "atomic_ops": 1491,
+          "atomic_lambda": 1.0,
+          "sqlite_mib_s": 0.944,
+          "sqlite_tps": 49.28,
+          "sqlite_p99_ms": 17.868,
+          "sqlite_paced": 0,
+          "sqlite_lambda": 1.0,
+          "host_mib_s": 8.28
+        }
+      ]
+    },
+    "v2_scalar_ewma": {
+      "atomic_mib_s_mean": 1.326,
+      "atomic_mib_s_ci95": 0.063,
+      "atomic_lambda_mean": 1.588,
+      "sqlite_tps_mean": 48.83,
+      "sqlite_tps_ci95": 0.54,
+      "sqlite_p99_mean": 12.99,
+      "sqlite_paced_mean": 18.7,
+      "sqlite_lambda_mean": 0.558,
+      "host_mib_s_mean": 2.089,
+      "trials": [
+        {
+          "atomic_mib_s": 1.352,
+          "atomic_ops": 300,
+          "atomic_lambda": 1.5668,
+          "sqlite_mib_s": 0.674,
+          "sqlite_tps": 49.14,
+          "sqlite_p99_ms": 6.88,
+          "sqlite_paced": 18,
+          "sqlite_lambda": 0.4953,
+          "host_mib_s": 2.026
+        },
+        {
+          "atomic_mib_s": 1.365,
+          "atomic_ops": 295,
+          "atomic_lambda": 1.5678,
+          "sqlite_mib_s": 0.8,
+          "sqlite_tps": 48.28,
+          "sqlite_p99_ms": 25.392,
+          "sqlite_paced": 20,
+          "sqlite_lambda": 0.4624,
+          "host_mib_s": 2.164
+        },
+        {
+          "atomic_mib_s": 1.262,
+          "atomic_ops": 280,
+          "atomic_lambda": 1.6282,
+          "sqlite_mib_s": 0.687,
+          "sqlite_tps": 49.07,
+          "sqlite_p99_ms": 6.693,
+          "sqlite_paced": 18,
+          "sqlite_lambda": 0.7153,
+          "host_mib_s": 2.078
+        }
+      ]
+    },
+    "v3_bounded_rls": {
+      "atomic_mib_s_mean": 1.307,
+      "atomic_mib_s_ci95": 0.138,
+      "atomic_lambda_mean": 1.417,
+      "sqlite_tps_mean": 49.19,
+      "sqlite_tps_ci95": 0.18,
+      "sqlite_p99_mean": 7.16,
+      "sqlite_paced_mean": 19,
+      "sqlite_lambda_mean": 1.137,
+      "host_mib_s_mean": 2.03,
+      "trials": [
+        {
+          "atomic_mib_s": 1.337,
+          "atomic_ops": 302,
+          "atomic_lambda": 1.4237,
+          "sqlite_mib_s": 0.686,
+          "sqlite_tps": 49.03,
+          "sqlite_p99_ms": 7.113,
+          "sqlite_paced": 24,
+          "sqlite_lambda": 1.1227,
+          "host_mib_s": 2.023
+        },
+        {
+          "atomic_mib_s": 1.411,
+          "atomic_ops": 293,
+          "atomic_lambda": 1.3704,
+          "sqlite_mib_s": 0.6,
+          "sqlite_tps": 49.35,
+          "sqlite_p99_ms": 6.547,
+          "sqlite_paced": 16,
+          "sqlite_lambda": 1.1081,
+          "host_mib_s": 2.011
+        },
+        {
+          "atomic_mib_s": 1.172,
+          "atomic_ops": 275,
+          "atomic_lambda": 1.4584,
+          "sqlite_mib_s": 0.883,
+          "sqlite_tps": 49.2,
+          "sqlite_p99_ms": 7.832,
+          "sqlite_paced": 17,
+          "sqlite_lambda": 1.1812,
+          "host_mib_s": 2.055
+        }
+      ]
+    }
+  },
+  "a2_bidirectional_subadditivity": {
+    "solo_atomic25_bytes_mean": 15358634.7,
+    "solo_atomic25_bytes_per_op": 76793.2,
+    "solo_sqlite60_bytes_mean": 8611157.3,
+    "solo_sqlite60_bytes_per_op": 18141.5,
+    "concurrent_host_bytes_mean": 23336277.3,
+    "subadditivity_ratio_mean": 0.975,
+    "gt_forward_anchor_B_pct": 63.15,
+    "gt_reverse_anchor_A_pct": 65.7,
+    "gt_shapley_pct": 64.43,
+    "gt_shapley_ci95_pp": 0.04,
+    "gt_interval_halfwidth_pp": 1.28,
+    "wearwall_share_a_pct": 62.59,
+    "wearwall_err_vs_shapley_pp": 1.83,
+    "linux_share_a_pct": 18.58,
+    "linux_err_vs_shapley_pp": 45.85
+  }
+}

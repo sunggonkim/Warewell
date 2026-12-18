@@ -2,12 +2,14 @@ CC      = gcc
 CFLAGS  = -O2 -Wall -Wextra -pthread
 LDFLAGS = -pthread -lm
 
-BIN_GATE = bin/wearwall_gate
-BIN_WORK = bin/workloads
+BIN_GATE        = bin/wearwall_gate
+BIN_WORK        = bin/workloads
+BIN_SHIM        = bin/wearwall_shim
+BIN_WORK_STATIC = bin/workloads_static
 
 .PHONY: all clean bpf
 
-all: $(BIN_GATE) $(BIN_WORK)
+all: $(BIN_GATE) $(BIN_WORK) $(BIN_SHIM) $(BIN_WORK_STATIC)
 
 bin:
 	mkdir -p bin
@@ -18,7 +20,13 @@ $(BIN_GATE): src/wearwall_gate.c | bin
 $(BIN_WORK): src/workloads.c | bin
 	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
 
-# Optional privileged eBPF CO-RE build (requires clang + bpftool + libbpf-dev on root host)
+$(BIN_SHIM): src/wearwall_shim.c | bin
+	$(CC) $(CFLAGS) -static $< -o $@
+
+$(BIN_WORK_STATIC): src/workloads.c | bin
+	$(CC) $(CFLAGS) -static $< -o $@ $(LDFLAGS)
+
+# Optional privileged eBPF CO-RE build (requires clang + bpftool + libbpf-dev on BTF-enabled root host)
 bpf:
 	@which clang >/dev/null 2>&1 || (echo "clang not installed; run: sudo apt install clang llvm bpftool libbpf-dev" && exit 1)
 	bpftool btf dump file /sys/kernel/btf/vmlinux format c > bpf/vmlinux.h

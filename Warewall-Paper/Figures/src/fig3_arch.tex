@@ -24,14 +24,14 @@
 \node[box, fill=cBlueL, draw=cBlue, minimum width=3.55cm, minimum height=0.84cm] (kern) at (1.35, -0.46)
   {\textbf{VFS / \texttt{ext4} / Shared \texttt{jbd2}}\\{\tiny Zero journal lock held while paced}\\{\tiny \texttt{openat(O\_RDONLY)}: 0.0~$\mu$s BPF ALLOW}};
 \node[box, fill=cTealL, draw=cTeal, minimum width=3.55cm, minimum height=0.84cm] (ebpf) at (6.05, -0.46)
-  {\textbf{Layer 1: Telemetry / eBPF CO-RE}\\{\tiny Eval: 50~ms \texttt{mmcblk0}+\texttt{jbd2}+\texttt{/proc/io}}\\{\tiny Priv: \texttt{jbd2\_*} + \texttt{lsm/uring\_sqe}}};
+  {\textbf{Layer 1: Telemetry / eBPF CO-RE}\\{\tiny Eval: 50~ms \texttt{mmcblk0}+\texttt{jbd2}+16K de-infl.}\\{\tiny Priv: \texttt{jbd2\_*} + \texttt{lsm/uring\_allowed}}};
 
 \node[box, fill=cGlobL, draw=cGlob, line width=0.8pt, minimum width=2.95cm, minimum height=2.68cm] (ctrl) at (9.55, 1.82)
   {\textbf{Layer 3: Closed-Loop}\\[2pt]
    {\tiny \ding{184} Causality Split}\\
    {\tiny $C_i = \alpha H_i + \beta M_i + \gamma S_i$}\\[2pt]
-   {\tiny Online EWMA $\lambda_i$ +}\\
-   {\tiny Residual Debt Debit}\\[2pt]
+   {\tiny Prior-Anchored MAP-RLS}\\
+   {\tiny $\lambda_i$ + Residual Debit}\\[2pt]
    {\tiny \ding{185} Wear Token Bucket}\\
    {\tiny Elastic Slack $R_{\text{dev}}$}\\
    {\tiny + \texttt{O\_SYNC} Safety Net}};

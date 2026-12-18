@@ -654,6 +654,109 @@ int main(int argc, char **argv)
         }
         unlink(p1); unlink(p2);
         nanosleep(&sl1, NULL);
+    } else if (strcmp(mode, "bypass_sync_file_range") == 0) {
+        /* Bypass test: sync_file_range(WAIT_BEFORE|WRITE|WAIT_AFTER) with ZERO fsync() calls */
+        snprintf(p1, sizeof(p1), "%s/sfr_%d.dat", dir, (int)getpid());
+        int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        char buf[4096];
+        memset(buf, 'R', sizeof(buf));
+        while (now_s() < t_end) {
+            double ts = now_s();
+            (void)pwrite(fd, buf, sizeof(buf), 0);
+            (void)sync_file_range(fd, 0, sizeof(buf),
+                                  SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            logical_bytes += sizeof(buf);
+            ops++;
+        }
+        close(fd);
+        unlink(p1);
+    } else if (strcmp(mode, "bypass_short_lived_fork") == 0) {
+        /* Short-lived child storm (< 15 ms lifetime): fork -> write 4 KiB + fsync + rename -> exit */
+        char buf[4096];
+        memset(buf, 'F', sizeof(buf));
+        while (now_s() < t_end) {
+            double ts = now_s();
+            pid_t p = fork();
+            if (p == 0) {
+                snprintf(p1, sizeof(p1), "%s/sl_%d.tmp", dir, (int)getpid());
+                snprintf(p2, sizeof(p2), "%s/sl_%d.dat", dir, (int)getpid());
+                int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+                if (fd >= 0) {
+                    (void)write(fd, buf, sizeof(buf));
+                    fsync(fd);
+                    close(fd);
+                }
+                rename(p1, p2);
+                fsync(dir_fd);
+                unlink(p2);
+                _exit(0);
+            } else if (p > 0) {
+                waitpid(p, NULL, 0);
+                if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+                logical_bytes += sizeof(buf);
+                ops++;
+            }
+        }
+    } else if (strcmp(mode, "atomic_json_rated") == 0) {
+        /* Rate-locked AtomicJSON (extra = ops/s, default 25 Hz) for bidirectional anchor swap */
+        double gap = (extra > 0) ? (1.0 / (double)extra) : (1.0 / 25.0);
+        snprintf(p1, sizeof(p1), "%s/rstate_%d.json.tmp", dir, (int)getpid());
+        snprintf(p2, sizeof(p2), "%s/rstate_%d.json", dir, (int)getpid());
+        char jbuf[256];
+        while (now_s() < t_end) {
+            double ts = now_s();
+            int n = snprintf(jbuf, sizeof(jbuf),
+                "{\"entity\":\"sensor.rated\",\"seq\":%llu,\"val\":24.7,\"pad\":\"%080llu\"}\n",
+                (unsigned long long)ops, (unsigned long long)ops);
+            int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            (void)write(fd, jbuf, (size_t)n);
+            fsync(fd); close(fd);
+            rename(p1, p2);
+            fsync(dir_fd);
+            double dt = now_s() - ts;
+            if (nlat < max_lats) lats[nlat++] = dt * 1000.0;
+            logical_bytes += (uint64_t)n;
+            ops++;
+            double rem = gap - dt;
+            if (rem > 0.0) {
+                struct timespec sl = { (time_t)rem, (long)((rem - (time_t)rem) * 1e9) };
+                nanosleep(&sl, NULL);
+            }
+        }
+        unlink(p1); unlink(p2);
+    } else if (strcmp(mode, "overlay_copyup") == 0) {
+        /* Inside real Docker overlay2: touch/append lower-layer files copied up to upperdir */
+        const char *targets[] = {
+            "/etc/services", "/etc/protocols", "/etc/shells", "/etc/profile",
+            "/etc/hosts", "/etc/nsswitch.conf", "/etc/passwd", "/etc/group"
+        };
+        int nt = (int)(sizeof(targets) / sizeof(targets[0]));
+        char line[64];
+        while (now_s() < t_end) {
+            double ts = now_s();
+            const char *tgt = targets[ops % (uint64_t)nt];
+            int fd = open(tgt, O_WRONLY | O_APPEND);
+            if (fd >= 0) {
+                int n = snprintf(line, sizeof(line), "# cu_%llu\n", (unsigned long long)ops);
+                (void)write(fd, line, (size_t)n);
+                fsync(fd);
+                close(fd);
+                logical_bytes += (uint64_t)n;
+            }
+            /* Also create + sync + unlink whiteout-triggering file inside overlay upperdir */
+            snprintf(p1, sizeof(p1), "%s/ov_%d_%llu.msg", dir, (int)getpid(), (unsigned long long)(ops % 16));
+            int sfd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            if (sfd >= 0) {
+                (void)write(sfd, line, 32);
+                fsync(sfd);
+                close(sfd);
+                unlink(p1);
+                fsync(dir_fd);
+            }
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            ops++;
+        }
     } else {
         fprintf(stderr, "Unknown workload mode: %s\n", mode);
         close(dir_fd);

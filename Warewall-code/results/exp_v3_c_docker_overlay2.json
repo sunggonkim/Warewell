@@ -1,0 +1,78 @@
+{
+  "docker_env": "Docker 26.1.5+dfsg1, overlay2, runc 1.1.15, Home Assistant (SQLite 3.53.2) + Mosquitto Alpine",
+  "c1_4container_docker_overlay2": {
+    "docker_alone": {
+      "wall_s": 15.8,
+      "core_tps": 258.89,
+      "core_p50_ms": 3.714,
+      "core_p95_ms": 6.758,
+      "core_p99_ms": 7.108,
+      "host_mmc_mib_s": 4.933,
+      "jbd2_tx": 3380
+    },
+    "docker_default": {
+      "wall_s": 16.64,
+      "core_tps": 97.68,
+      "core_p50_ms": 10.083,
+      "core_p95_ms": 12.954,
+      "core_p99_ms": 20.066,
+      "host_mmc_mib_s": 8.375,
+      "jbd2_tx": 2829,
+      "atomic_ops": 613,
+      "mqtt_ops": 613,
+      "sensor_logger_ops": 570
+    },
+    "docker_real_iomax": {
+      "wall_s": 16.65,
+      "core_tps": 99.52,
+      "core_p50_ms": 9.933,
+      "core_p95_ms": 13.132,
+      "core_p99_ms": 23.438,
+      "host_mmc_mib_s": 7.949,
+      "jbd2_tx": 2871,
+      "atomic_ops": 633,
+      "mqtt_ops": 635,
+      "sensor_logger_ops": 570,
+      "atom_cgroup_iostat": "179:0 rbytes=0 wbytes=172032 rios=0 wios=42 dbytes=0 dios=0",
+      "mqtt_cgroup_iostat": "179:0 rbytes=0 wbytes=155648 rios=0 wios=38 dbytes=0 dios=0"
+    },
+    "docker_wearwall": {
+      "wall_s": 17.0,
+      "core_tps": 196.79,
+      "core_p50_ms": 4.706,
+      "core_p95_ms": 8.448,
+      "core_p99_ms": 11.213,
+      "host_mmc_mib_s": 5.622,
+      "jbd2_tx": 3267,
+      "atomic_ops": 89,
+      "mqtt_ops": 89,
+      "sensor_logger_ops": 664,
+      "gate_wall_s": 15.48,
+      "addons_combined_kib_s": 813.1,
+      "addons_quota_ratio": 1.16,
+      "core_paced": 3,
+      "sensor_paced": 0,
+      "atomic_lambda": 1.6023,
+      "mqtt_lambda": 1.2846,
+      "supervisor_cpu_pct": 2.91,
+      "supervisor_maxrss_kb": 13136
+    }
+  },
+  "c2_overlay2_copyup_whiteout": {
+    "none": {
+      "wall_s": 8.64,
+      "host_mmc_kib_s": 6948.5,
+      "jbd2_tx": 1787,
+      "ops": 585
+    },
+    "wearwall": {
+      "wall_s": 9.0,
+      "host_mmc_kib_s": 726.0,
+      "jbd2_tx": 113,
+      "ops": 27,
+      "attrib_kib_s": 361.7,
+      "final_lambda": 1.437
+    },
+    "host_reduction_pct": 89.6
+  }
+}

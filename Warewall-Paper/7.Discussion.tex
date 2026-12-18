@@ -1,27 +1,25 @@
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-We discuss key deployment boundaries, alternative storage layouts, and privileged kernel extensions that define \WEARWALL's scope and future evolution.
+\noindent\textbf{Privileged eBPF, \texttt{io\_uring} evolution, and \texttt{O\_SYNC} alternatives.}
+Stock Raspberry Pi OS Linux 6.18 compiles without \texttt{CONFIG\_BPF\_LSM} or BTF (\texttt{/sys/kernel/btf/vmlinux}), so \S\ref{sec:eval} runs fully unprivileged via 50~ms closed-loop telemetry and seccomp \texttt{io\_uring\_setup -EPERM} denial (matching Android, ChromeOS, and Docker Desktop).
+Mainline Linux 6.18 provides only four \texttt{io\_uring} LSM hooks (\texttt{uring\_override\_creds}, \texttt{uring\_sqpoll}, \texttt{uring\_cmd}, \texttt{uring\_allowed}), none filtering individual file-I/O SQEs.
+On privileged hosts with \texttt{CONFIG\_BPF\_LSM=y} and BTF, \WEARWALL's eBPF CO-RE backend (\texttt{bpf/wearwall\_attrib.bpf.c}) supplies exact per-cgroup \texttt{jbd2\_handle\_stats} dirty block counts alongside \texttt{SEC("lsm/uring\_allowed")}.
+Looking forward, task-level classic BPF \texttt{io\_uring} SQE filtering merged in Linux 7.0 (\texttt{io\_uring\_register\_bpf\_filter\_task}) and \texttt{IORING\_REGISTER\_RESTRICTIONS} enable selective control of \texttt{IORING\_OP\_FSYNC} and metadata opcodes while preserving async read rings.
+In addition, \texttt{SECCOMP\_IOCTL\_NOTIF\_ADDFD} can inject a non-\texttt{O\_SYNC} descriptor with paced \texttt{fdatasync} commits when finer write-level granularity is desired over safety-net pulses.
 
-\noindent\textbf{Unprivileged evaluation vs.\ privileged eBPF and OCI integration.}
-To evaluate \WEARWALL under zero-privilege constraints without root cgroupfs mounts or \texttt{CAP\_BPF}, \S\ref{sec:eval} executes Layer~1 using 50~ms closed-loop \texttt{/sys/block} and \texttt{/proc} telemetry and emulates \texttt{cgroup v2 io.max} behaviorally on per-task write bytes.
-In production root-managed hosts (Docker, \texttt{containerd}, \texttt{k3s}), operators gain two direct advantages.
-First, attaching \WEARWALL's eBPF CO-RE backend (\texttt{bpf/wearwall\_attrib.bpf.c}) replaces 50~ms polling with per-transaction \texttt{jbd2\_handle\_stats} block counts and Linux 6.15+ \texttt{SEC("lsm/uring\_sqe")} selective interception, enabling asynchronous \texttt{io\_uring} reads alongside paced \texttt{IORING\_OP\_FSYNC} submissions.
-Second, configuring OCI \texttt{runc}/\texttt{crun} with \texttt{linux.seccomp.listenerPath} stacks \WEARWALL beneath default security seccomp profiles automatically across container restarts and OverlayFS mounts.
-OverlayFS amplifies metadata churn further during first-write \texttt{copy\_up} and whiteout deletions~\cite{satou2021overlayfs}, which \WEARWALL's 50~ms closed-loop reconciliation debits automatically to the issuing container without extra kernel hooks.
+\noindent\textbf{High-speed NVMe scoping vs.\ edge flash.}
+Honest tracee-side RTT (\S\ref{sec:eval_overhead}) averages 10.42~$\mu$s (7.28~$\mu$s P50) on trapped metadata syscalls.
+On consumer microSD and eMMC storage where sync commits take 1,500 to 7,200~$\mu$s (mean 3.05~ms), 10.42~$\mu$s adds only 0.34\% of service time with statistically indistinguishable throughput ($316.6 \pm 9.4$ vs.\ $327.6 \pm 12.2$~TPS).
+In contrast, on datacenter NVMe SSDs completing flushes in 50~$\mu$s, a 10.42~$\mu$s userspace round-trip would add 20.8\% latency to trapped operations.
+Therefore, \WEARWALL is scoped specifically to edge microSD and eMMC storage, whereas datacenter NVMe hosts benefit from migrating Layer~2 into future sleepable in-kernel BPF hooks.
 
-\noindent\textbf{Alternative filesystem configurations (\texttt{fast\_commit}, per-container loopback, and \texttt{F2FS}).}
-Enabling \texttt{ext4} \texttt{fast\_commit} (\texttt{tune2fs -O fast\_commit}) compresses simple \texttt{fsync} metadata logs~\cite{shirwadkar2024fastcommit}.
-However, Linux's \texttt{fs/ext4/fast\_commit.c} reverts to a full \texttt{jbd2} commit on extended-attribute updates (\texttt{EXT4\_FC\_REASON\_XATTR}) and complex directory renames, and \texttt{fast\_commit} provides no per-container quota boundary.
-Mounting a separate loopback or LVM \texttt{dm-thin} \texttt{ext4} image per container eliminates shared \texttt{jbd2} locks, yet introduces double journaling (guest journal over host journal), duplicate page-cache memory pressure on 4 to 8~GiB edge boards, static capacity fragmentation, and thin-pool metadata saturation.
-Flash-friendly filesystems including \texttt{F2FS}~\cite{lee2015f2fs} reduce small synchronous write amplification on 4~KiB kernels, yet face adoption friction on ARM64 16~KiB-page kernels (including Raspberry Pi 5 default \texttt{kernel\_2712.img}, where standard 4~KiB-block \texttt{F2FS} images fail to mount) and still share global checkpoint locks across containers.
-\WEARWALL complements all three choices by enforcing per-container host-visible wear quotas across any shared journaling filesystem on stock kernels.
-
-\noindent\textbf{Host-visible writes vs.\ internal NAND FTL wear.}
-Our measurements read host-visible block writes at \texttt{/sys/block/mmcblk0/stat}, which do not expose proprietary NAND erase counts inside closed consumer microSD controllers.
-On industrial eMMC or NVMe devices exposing SMART \texttt{Media Units Written} and erase-block health telemetry, Layer~1 can incorporate device health deltas directly into the endurance rate $R_{\text{dev}}$.
-Extending empirical validation across 4~KiB-page kernels, industrial eMMC modules, NVMe SSDs, and \texttt{XFS}/\texttt{F2FS} remains an important next step.
+\noindent\textbf{Alternative filesystems, media diversity, and internal NAND wear.}
+Enabling \texttt{ext4} \texttt{fast\_commit} (\texttt{tune2fs -O fast\_commit}) compresses simple \texttt{fsync} logs~\cite{shirwadkar2024fastcommit}, yet \texttt{fs/ext4/fast\_commit.c} reverts to full \texttt{jbd2} commits on xattr updates (\texttt{EXT4\_FC\_REASON\_XATTR}) and complex renames without per-container quotas.
+Per-container loopback or LVM \texttt{dm-thin} \texttt{ext4} images remove shared \texttt{jbd2} locks at the cost of double journaling, duplicate page-cache pressure on 4 to 8~GiB boards, and thin-pool metadata exhaustion.
+\texttt{F2FS}~\cite{lee2015f2fs} lowers small-write amplification on 4~KiB kernels, yet standard 4~KiB \texttt{F2FS} images fail to mount on Raspberry Pi 5's default 16~KiB kernel (\texttt{kernel\_2712.img}) and still share global checkpoint locks.
+Directly benchmarking root-configured \texttt{fast\_commit}, loopback \texttt{ext4}, 4~KiB \texttt{kernel8.img} reboots, industrial eMMC SMART erase counters, and \texttt{F2FS}/\texttt{XFS} remains important future evaluation.
 
 \noindent\textbf{Intra-tenant userspace lock convoys.}
-Although \WEARWALL's Zero-Lock Wait Invariant prevents any cross-container kernel lock contention, pausing a multi-connection database container at \texttt{fsync()} entry while it retains an internal userspace advisory lock (including \textit{SQLite}'s \texttt{WAL\_WRITE\_LOCK}) can delay sibling threads inside that same container.
-In practice, core databases receive generous host quotas (8.0~MiB/s in \S\ref{sec:eval_stack}) and experience negligible pacing, whereas future extensions can defer pacing to the start of the container's next transaction opening (\texttt{openat}/\texttt{fcntl} unlock boundary) when intra-tenant concurrency matters.
+Although the zero-lock wait invariant prevents cross-container kernel lock contention, pausing a multi-connection database at \texttt{fsync()} while it retains an advisory userspace lock (\textit{SQLite}'s \texttt{WAL\_WRITE\_LOCK}) delays sibling connections inside that same container.
+Core databases receive generous quotas (8.0~MiB/s in \S\ref{sec:eval_stack}) and experience negligible pacing, whereas future extensions can defer pacing to the next transaction boundary (\texttt{openat}/\texttt{fcntl} unlock).

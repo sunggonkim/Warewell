@@ -1,0 +1,42 @@
+{
+  "none": {
+    "wall_s": 300.4,
+    "total_host_gib": 2.195,
+    "total_host_mib_s": 7.483,
+    "jbd2_tx": 47375,
+    "core_tps": 185.27,
+    "core_p50_ms": 4.996,
+    "core_p95_ms": 8.129,
+    "core_p99_ms": 9.823,
+    "addons_combined_kib_s": 4576.8,
+    "addons_quota_ratio": 6.538,
+    "atomic_ops": 11410,
+    "mqtt_ops": 11447,
+    "atomic_final_lambda": 1.0,
+    "mqtt_final_lambda": 1.0,
+    "sensor_logger_ops": 10595,
+    "sensor_logger_paced": 0,
+    "supervisor_cpu_pct": 3.1,
+    "supervisor_maxrss_kb": 13088
+  },
+  "wearwall": {
+    "wall_s": 300.34,
+    "total_host_gib": 1.642,
+    "total_host_mib_s": 5.598,
+    "jbd2_tx": 22198,
+    "core_tps": 448.61,
+    "core_p50_ms": 1.576,
+    "core_p95_ms": 5.868,
+    "core_p99_ms": 7.587,
+    "addons_combined_kib_s": 702.4,
+    "addons_quota_ratio": 1.003,
+    "atomic_ops": 2490,
+    "mqtt_ops": 2508,
+    "atomic_final_lambda": 1.0809,
+    "mqtt_final_lambda": 1.0647,
+    "sensor_logger_ops": 13379,
+    "sensor_logger_paced": 2,
+    "supervisor_cpu_pct": 3.02,
+    "supervisor_maxrss_kb": 13088
+  }
+}

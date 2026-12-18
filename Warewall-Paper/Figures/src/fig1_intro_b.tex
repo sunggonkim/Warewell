@@ -8,14 +8,14 @@
     bar shift=0pt,
     width=5.6cm,
     height=4.0cm,
-    ymin=0, ymax=535,
+    ymin=0, ymax=760,
     ylabel={Core SQLite TPS (5-Trial)},
     ylabel style={font=\scriptsize, yshift=-3pt},
     symbolic x coords={Alone, None, IOMax, Naive, Global, WW},
     xtick={Alone, None, IOMax, Naive, Global, WW},
     xticklabels={Alone, Default, Data\\io.max, Naive\\fsync, Global\\jbd2, \textbf{WW}},
     xticklabel style={font=\tiny, align=center, yshift=1pt},
-    ytick={0,150,300,450},
+    ytick={0,200,400,600},
     yticklabel style={font=\tiny},
     ymajorgrids=true,
     grid style={gridc},
@@ -24,24 +24,24 @@
     enlarge x limits=0.14,
 ]
 \addplot+[fill=cGreen, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(Alone, 451.0) +- (0, 4.2)};
+    coordinates {(Alone, 645.4) +- (0, 11.4)};
 \addplot+[fill=cNone, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(None, 75.5) +- (0, 4.1)};
+    coordinates {(None, 194.4) +- (0, 1.5)};
 \addplot+[fill=cTeal, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(IOMax, 108.2) +- (0, 7.8)};
+    coordinates {(IOMax, 257.6) +- (0, 7.1)};
 \addplot+[fill=cNaive, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(Naive, 39.9) +- (0, 0.0)};
+    coordinates {(Naive, 39.8) +- (0, 0.1)};
 \addplot+[fill=cGlob, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(Global, 81.7) +- (0, 1.9)};
+    coordinates {(Global, 199.0) +- (0, 2.2)};
 \addplot+[fill=cWW, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(WW, 235.1) +- (0, 8.7)};
+    coordinates {(WW, 442.2) +- (0, 12.5)};
 
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 488) {451};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 112) {76};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 148) {108};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Naive, 74) {40};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Global, 118) {82};
-\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 276) {235};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 704) {645};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 238) {194};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 308) {258};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Naive, 82) {40};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Global, 244) {199};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 502) {442};
 \end{axis}
 \end{tikzpicture}
 \end{document}

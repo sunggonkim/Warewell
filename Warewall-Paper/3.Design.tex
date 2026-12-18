@@ -8,33 +8,38 @@ This section presents \WEARWALL's three-layer architecture, its closed-loop caus
 \label{sec:design_overview}
 
 \WEARWALL targets managed multi-container edge hosts where stateful core services (such as \textit{SQLite} WAL or \texttt{etcd}) share a single \texttt{ext4} flash partition with third-party add-ons, spoolers, and loggers.
-Our failure model covers both benign chatty applications (atomic JSON checkpointers, message spools, crash-looping services) and misbehaving multi-process tenants attempting to evade simple \texttt{fsync} throttles via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{fork()} fan-out, or \texttt{io\_uring}.
+Our failure model covers both benign chatty applications (atomic JSON checkpointers, message spools, crash-looping services) and misbehaving multi-process tenants attempting to evade simple \texttt{fsync} throttles via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{sync\_file\_range}, short-lived \texttt{fork()} storms, or \texttt{io\_uring}.
 Kernel root compromise and direct raw block device access (\texttt{/dev/mmcblk0}) remain outside our scope, as standard container capabilities block raw device mounts.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.68\textwidth]{fig3_arch}
-\caption{\WEARWALL three-layer architecture. Layer~1 collects host-visible block and journal telemetry every 50~ms (or via privileged eBPF CO-RE). Layer~2 intercepts metadata and sync syscalls at userspace entry via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate before any kernel journal lock is acquired. Layer~3 reconciles host writes against a three-factor causality prior with online EWMA multipliers ($\lambda_i$) and exact residual debt debiting.}
+\includegraphics[width=0.58\textwidth]{fig3_arch}
+\caption{\WEARWALL three-layer architecture. Layer~1 collects host-visible block and journal telemetry every 50~ms with 16~KiB folio de-inflation (or via privileged eBPF CO-RE). Layer~2 intercepts metadata and sync syscalls at userspace entry via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate before any kernel journal lock is acquired. Layer~3 reconciles host writes via prior-anchored MAP-RLS ($\lambda_i$) and exact residual debt debiting.}
 \label{fig:arch}
 \end{figure*}
 
 Figure~\ref{fig:arch} depicts \WEARWALL's three decoupled layers.
 We separate observation from enforcement because Linux eBPF tracepoints cannot sleep safely to implement blocking token-bucket admission control, whereas kernel block-layer throttling on \texttt{jbd2} triggers priority inversion.
 \bding{182}~\textbf{Layer~1 (Telemetry and Privileged eBPF Backend)} measures total host-visible block writes ($\Delta B_{\text{host}}$) from \texttt{/sys/block/<dev>/stat}, journal commits from \texttt{/proc/fs/jbd2/*/info}, and per-container accounted data writes ($\Delta B_{\text{task}, i}$) from \texttt{/proc/<pid>/io} across each container's process tree at 50~ms epochs.
-In environments granting \texttt{CAP\_BPF}, \WEARWALL provides an accompanying eBPF CO-RE backend (\texttt{bpf/wearwall\_attrib.bpf.c}) attaching directly to \texttt{jbd2\_handle\_start}, \texttt{jbd2\_handle\_stats}, \texttt{ext4\_sync\_file\_enter}, \texttt{jbd2\_start\_commit}, \texttt{jbd2\_end\_commit}, \texttt{block\_rq\_issue}, and Linux 6.15+ \texttt{SEC("lsm/uring\_sqe")}.
-All empirical evaluations in \S\ref{sec:eval} execute entirely in unprivileged mode using the 50~ms closed-loop telemetry backend so that every measured number reflects a deployable zero-privilege configuration without requiring \texttt{CAP\_BPF}.
+In environments granting \texttt{CAP\_BPF} with \texttt{CONFIG\_BPF\_LSM=y}, \WEARWALL provides an accompanying mainline-valid eBPF CO-RE backend (\texttt{bpf/wearwall\_attrib.bpf.c}) attaching to \texttt{jbd2\_handle\_start}, \texttt{jbd2\_handle\_stats}, \texttt{ext4\_sync\_file\_enter}, \texttt{jbd2\_start\_commit}, \texttt{jbd2\_end\_commit}, \texttt{block\_rq\_issue}, and Linux 6.18 \texttt{SEC("lsm/uring\_allowed")}.
+All empirical evaluations in \S\ref{sec:eval} run unprivileged via the 50~ms closed-loop backend so every result reflects a deployable zero-privilege stock Raspberry Pi OS setup (where \texttt{CONFIG\_BPF\_LSM} and BTF are disabled).
 \bding{183}~\textbf{Layer~2 (Async Pre-Lock Admission Gate)} installs a kernel seccomp BPF filter on each container and delegates selected metadata and synchronization syscalls to an asynchronous \texttt{epoll+timerfd} userspace supervisor via \texttt{SECCOMP\_RET\_USER\_NOTIF}.
-\bding{184}~\textbf{Layer~3 (Closed-Loop Attribution and Elastic Quota Controller)} splits unaccounted \texttt{jbd2} writes across active containers every 50~ms, reconciles open-loop cost predictions via online EWMA scaling and residual debt debiting, and updates per-container token buckets and elastic slack shares.
+\bding{184}~\textbf{Layer~3 (Closed-Loop Attribution and Elastic Quota Controller)} splits unaccounted \texttt{jbd2} writes across active containers every 50~ms, reconciles open-loop cost predictions via online MAP-RLS scaling and residual debt debiting, and updates per-container token buckets and elastic slack shares.
 
 \subsection{Closed-Loop Causality-Aware Attribution}
 \label{sec:design_attrib}
 
-At each 50~ms reconciliation epoch, Layer~1 measures total host-visible block writes $\Delta B_{\text{host}}$ and sums kernel-accounted per-container data writes $\sum_i \Delta B_{\text{task}, i}$.
-The unaccounted shared metadata residual is
+At each 50~ms reconciliation epoch, Layer~1 measures total host-visible block writes $\Delta B_{\text{host}}$, journal commits $\Delta N_{\text{tx}}$, and per-container \texttt{/proc/<pid>/io} write bytes $\Delta B_{\text{task}, i}$ and logical bytes $\Delta W_{\text{char}, i}$.
+To correct ARM64 16~KiB folio overcounting on 4~KiB \texttt{ext4} blocks (\S\ref{sec:bg_audit}), Layer~1 bounds each container's physical data write contribution by its 4~KiB-aligned logical write volume (preserving a $\Delta B_{\text{task}, i}/4$ floor for \texttt{mmap} writers whose \texttt{wchar} is zero) and enforces a journal commit floor $\min(0.8 \Delta B_{\text{host}},\, 16{,}384 \cdot \Delta N_{\text{tx}})$:
 \begin{equation}
-\Delta B_{\text{unacc}} = \max\!\left(0,\, \Delta B_{\text{host}} - \sum_i \Delta B_{\text{task}, i}\right).
-\label{eq:unacc}
+\begin{aligned}
+\Delta B_{\text{data}, i}^{\text{eff}} = \min\!\big(&\Delta B_{\text{task}, i}, \\
+&\max(\lceil \Delta W_{\text{char}, i}/4096 \rceil \cdot 4096,\, \Delta B_{\text{task}, i}/4)\big),
+\end{aligned}
+\label{eq:deinflate}
 \end{equation}
+yielding the unaccounted shared journal residual $\Delta B_{\text{unacc}} = \max(0,\, \Delta B_{\text{host}} - \sum_i \Delta B_{\text{data}, i}^{\text{eff}})$.
+If short-lived child processes exit before the 50~ms \texttt{/proc} scan, their missing \texttt{task\_write\_bytes} is absorbed conservatively into $\Delta B_{\text{unacc}}$ and is still debited to the container's active seccomp counts rather than escaping uncharged.
 Simple proportional attribution based solely on \texttt{fsync} counts fails because one \texttt{AtomicJSON} update invokes file creation, directory modification, rename, and two syncs (83~KiB host cost), whereas one \textit{SQLite} WAL commit appends a single extent (4 to 10~KiB journal cost).
 
 \noindent\textbf{Three-factor causality prior.}
@@ -48,38 +53,22 @@ The uncalibrated prior score for container $i$ is
 \end{equation}
 with calibrated Raspberry Pi 5 primitive weights $\alpha = 2{,}094.9$~B, $\beta = 4{,}234.7$~B, and $\gamma = 5{,}955.4$~B.
 
-\noindent\textbf{Why open-loop pricing breaks under real workloads.}
-Using $\hat{C}_i$ directly as an open-loop deduction inside the token bucket creates two failure modes on unseen edge workloads.
-First, before adding \texttt{openat(O\_CREAT)} interception, static NNLS predicts only 28.8~KiB per \texttt{AtomicJSON} update against 83.1~KiB of actual \texttt{jbd2} writes (a 2.89$\times$ underestimate), causing open-loop enforcement to leak up to 69\% past configured quotas.
-Second, even after intercepting \texttt{openat(O\_CREAT)}, flash write amplification varies over time as \texttt{ext4} enters checkpoint writeback and microSD FTL garbage collection intensifies after 10 to 30~seconds.
-As demonstrated in \S\ref{sec:eval_stack}, open-loop enforcement (\texttt{wearwall\_open}) overshoots a 700~KiB/s cap to 1,347~KiB/s during the initial 5~seconds (902~KiB/s across 10-second trials), yet over-throttles down to 409~KiB/s (0.58$\times$ of quota) over 60~seconds once microSD latency slows commit batching.
+\noindent\textbf{Why open-loop and scalar EWMA break under concurrency.}
+Using $\hat{C}_i$ directly as an open-loop deduction leaks +9.1\% to +18.4\% past configured quotas on unseen edge applications (\S\ref{sec:eval_stack}).
+However, replacing static costs with naive per-tenant scalar EWMA updates ($\text{obs}_i = \Delta B_{\text{jbd2}, i} / \hat{C}_i$) creates a subtle mathematical unidentifiability defect when two tenants run concurrently from $t = 0$.
+Because Layer~1 measures only the scalar aggregate residual $\Delta B_{\text{unacc}} = \sum_j k_j \hat{C}_j$, splitting $\Delta B_{\text{unacc}}$ by $\lambda_i \hat{C}_i / \sum_j \lambda_j \hat{C}_j$ yields $\text{obs}_i = \lambda_i \cdot (\Delta B_{\text{unacc}} / \sum_j \lambda_j \hat{C}_j) = \lambda_i \cdot S$ with the identical scalar factor $S$ applied to every active tenant.
+Thus, under pure concurrency, scalar EWMA cannot alter the ratio $\lambda_A / \lambda_B$ and allows an unseen high-amplification add-on to pollute a co-located database's multiplier.
 
-\noindent\textbf{Decoupled metadata-only EWMA and residual debt debit.}
-\WEARWALL closes the feedback loop at every 50~ms epoch using two coupled mechanisms.
-First, Layer~3 partitions the actual measured residual $\Delta B_{\text{unacc}}$ across active containers using their unbiased structural prior shares:
+\noindent\textbf{Prior-anchored bounded MAP-RLS and residual debit.}
+\WEARWALL resolves multi-tenant identifiability by formulating per-epoch multiplier estimation as prior-anchored online Recursive Least Squares (MAP-RLS) over fluctuating 50~ms feature vectors $\mathbf{x}(t) = \hat{\mathbf{C}}(t) / 65{,}536$ and measured residual $y(t) = \Delta B_{\text{unacc}}(t) / 65{,}536$:
 \begin{equation}
-\Delta B_{\text{jbd2}, i} = \Delta B_{\text{unacc}} \cdot \frac{\hat{C}_i}{\sum_j \hat{C}_j},
-\label{eq:split}
+\min_{\boldsymbol{\lambda}} \sum_{\tau \le t} \beta_{\text{rls}}^{t-\tau} \left(y(\tau) - \mathbf{x}(\tau)^\top \boldsymbol{\lambda}\right)^2 + \mu \|\boldsymbol{\lambda} - \mathbf{1}\|^2,
+\label{eq:rls}
 \end{equation}
-and computes container $i$'s total attributed host wear as $\Delta B_{\text{attr}, i} = \Delta B_{\text{task}, i} + \Delta B_{\text{jbd2}, i}$.
-A critical design invariant is isolating each container's online multiplier $\lambda_i$ strictly from buffered data writes $\Delta B_{\text{task}, i}$.
-If $\Delta B_{\text{task}, i}$ were mixed into $\lambda_i$, data-heavy benign services including \textit{SQLite} WAL or \texttt{AppendLog} would inflate $\lambda_i$ toward 4.0 and steal metadata attribution from chatty add-ons.
-Rather, \WEARWALL updates $\lambda_i$ strictly from the metadata ratio $r_i = \Delta B_{\text{jbd2}, i} / \hat{C}_i$ via an exponentially weighted moving average bounded to $[0.25, 8.0]$:
-\begin{equation}
-\lambda_i \leftarrow (1 - \eta)\,\lambda_i + \eta\,\mathrm{clip}\!\left(\frac{\Delta B_{\text{jbd2}, i}}{\hat{C}_i},\, 0.25,\, 8.0\right), \quad \eta = 0.25.
-\label{eq:ewma}
-\end{equation}
-
-\noindent\textbf{Exact residual debt debiting.}
-During syscall entry in Layer~2, \WEARWALL deducts the online-calibrated estimate $\lambda_i \cdot \hat{c}_{\text{op}}$ from container $i$'s token bucket for immediate responsiveness.
-Then, at the end of every 50~ms epoch, Layer~3 computes the exact reconciliation error between actual attributed host wear and tokens already deducted during that epoch:
-\begin{equation}
-\Delta_{\text{err}, i} = \left(\Delta B_{\text{task}, i} + \Delta B_{\text{jbd2}, i}\right) - D_{\text{est}, i},
-\label{eq:residual}
-\end{equation}
-and applies $-\Delta_{\text{err}, i}$ directly to container $i$'s token bucket balance (clamped to a lower debt floor of $-4 B_i$).
-This exact residual debt debit guarantees integral convergence.
-Even if a brand-new application shifts its metadata footprint mid-run or enters \texttt{ext4} checkpoint writeback, sustained host-visible wear converges to within 1\% of the configured quota $Q_i$.
+with forgetting factor $\beta_{\text{rls}} = 0.96$, Levenberg-Marquardt damping ($+0.10$), covariance bounds $P_{ii} \in [0.02, 0.50]$, and prior shrinkage $0.97 \lambda_i + 0.03$ clamped to $[0.25, 3.5]$.
+Independent 50~ms burst fluctuations separate distinct non-collinear tenants (such as \texttt{AtomicJSON} vs.\ \textit{SQLite} WAL), whereas the Gaussian prior $\mu \|\boldsymbol{\lambda} - \mathbf{1}\|^2$ eliminates nullspace drift when two identical add-ons run collinearly (\S\ref{sec:eval_stack}).
+Layer~3 splits $\Delta B_{\text{unacc}}$ across active containers by $\lambda_i \hat{C}_i / \sum_j \lambda_j \hat{C}_j$, while Layer~2 pre-debits $\lambda_i \hat{c}_{\text{op}}$ at syscall entry.
+At the end of every 50~ms epoch, Layer~3 applies the exact residual debt $\Delta_{\text{err}, i} = (\Delta B_{\text{data}, i}^{\text{eff}} + \Delta B_{\text{jbd2}, i}) - D_{\text{est}, i}$ directly to container $i$'s token bucket (floored at $-2 B_i$), guaranteeing integral convergence within 0.3\% of quota across 5-minute runs.
 
 \subsection{Endurance-Derived Elastic Wear Quotas}
 \label{sec:design_quotas}
@@ -111,8 +100,8 @@ Rather than unconditionally allowing \texttt{openat} (which misses file creation
 Read-only \texttt{openat}/\texttt{openat2} calls return \texttt{SECCOMP\_RET\_ALLOW} immediately in the kernel with 0.00~$\mu$s userspace round-trip penalty.
 Only calls whose flags set \texttt{O\_CREAT}, \texttt{O\_TRUNC}, \texttt{O\_SYNC}, or \texttt{O\_DSYNC} trap to the supervisor.
 In addition, \texttt{pwritev2} traps exclusively when \texttt{RWF\_SYNC} or \texttt{RWF\_DSYNC} is set, and \texttt{msync} traps exclusively when \texttt{MS\_SYNC} is set.
-All direct metadata-mutating syscalls (\texttt{fsync}, \texttt{fdatasync}, \texttt{syncfs}, \texttt{sync}, \texttt{renameat}, \texttt{renameat2}, \texttt{unlinkat}, \texttt{mkdirat}, \texttt{linkat}, \texttt{symlinkat}, \texttt{fchmodat}, \texttt{fchownat}, \texttt{utimensat}, \texttt{setxattr}, \texttt{lsetxattr}, \texttt{fsetxattr}, \texttt{removexattr}, \texttt{lremovexattr}, \texttt{fremovexattr}, \texttt{truncate}, \texttt{ftruncate}, and \texttt{fallocate}) trap to Layer~2.
-For \texttt{io\_uring\_setup}, unprivileged setups return \texttt{-EPERM} directly from BPF so standard applications fall back to synchronous POSIX syscalls, whereas privileged hosts running Linux 6.15+ load \WEARWALL's \texttt{SEC("lsm/uring\_sqe")} eBPF LSM hook to selectively intercept \texttt{IORING\_OP\_FSYNC}, \texttt{OPENAT}, \texttt{RENAMEAT}, and \texttt{UNLINKAT} without disabling asynchronous read rings.
+All direct metadata-mutating and range-sync syscalls (\texttt{fsync}, \texttt{fdatasync}, \texttt{syncfs}, \texttt{sync}, \texttt{sync\_file\_range}, \texttt{openat2}, \texttt{renameat}, \texttt{renameat2}, \texttt{unlinkat}, \texttt{mkdirat}, \texttt{linkat}, \texttt{symlinkat}, \texttt{fchmodat}, \texttt{fchownat}, \texttt{utimensat}, \texttt{setxattr}, \texttt{lsetxattr}, \texttt{fsetxattr}, \texttt{removexattr}, \texttt{lremovexattr}, \texttt{fremovexattr}, \texttt{truncate}, \texttt{ftruncate}, and \texttt{fallocate}) trap to Layer~2.
+For \texttt{io\_uring\_setup}, stock Linux 6.18 setups return \texttt{-EPERM} directly from BPF (matching Android, ChromeOS, and Docker Desktop practice) so applications fall back to synchronous POSIX syscalls, whereas privileged hosts with \texttt{CONFIG\_BPF\_LSM=y} can enforce equivalent per-cgroup ring denial via \texttt{SEC("lsm/uring\_allowed")}.
 
 \noindent\textbf{Asynchronous \texttt{epoll+timerfd} min-heap eliminating HoL blocking.}
 A naive supervisor thread that sleeps directly between \texttt{SECCOMP\_IOCTL\_NOTIF\_RECV} and \texttt{NOTIF\_SEND} blocks all other threads in the same container behind a single 200~ms sleep (head-of-line blocking).
@@ -124,8 +113,8 @@ Other threads in the same container, or in sibling containers, continue receivin
 \noindent\textbf{Killable wait semantics and signal safety.}
 Standard \texttt{SECCOMP\_RET\_USER\_NOTIF} traps interruptible tracees whenever a non-fatal signal arrives during pacing.
 In Go runtimes (\texttt{k3s}, \texttt{containerd}, Prometheus), asynchronous goroutine preemption fires \texttt{SIGURG} continuously, risking spurious \texttt{EINTR} returns from \texttt{fsync()} or \texttt{renameat2()}.
-\WEARWALL installs every filter with \texttt{SECCOMP\_FILTER\_FLAG\_WAIT\_KILLABLE\_RECV} (supported since Linux 5.19), deferring non-fatal signals until the supervisor issues \texttt{CONTINUE} while still permitting fatal \texttt{SIGKILL} termination immediately.
-If a tracee exits mid-deferral, \texttt{NOTIF\_SEND} returns \texttt{ENOENT}, which the min-heap dispatcher discards cleanly without leaking descriptors.
+\WEARWALL installs every filter with \texttt{SECCOMP\_FILTER\_FLAG\_WAIT\_KILLABLE\_RECV} (the sole killable wait flag exposed in mainline Linux 6.18 \texttt{linux/seccomp.h}), deferring non-fatal signals once received while permitting fatal \texttt{SIGKILL} immediately.
+If a signal arrives prior to \texttt{NOTIF\_RECV} or a tracee exits mid-deferral, \texttt{NOTIF\_RECV}/\texttt{NOTIF\_SEND} returns \texttt{ENOENT} or \texttt{EINTR}, which our event loop handles cleanly by retrying or discarding expired heap entries without descriptor leaks.
 
 \noindent\textbf{Userspace-boundary safety net for \texttt{O\_SYNC} descriptors.}
 Once a file is opened with \texttt{O\_SYNC} or \texttt{O\_DSYNC}, every subsequent \texttt{write()} call triggers \texttt{generic\_write\_sync()} $\to$ \texttt{ext4\_sync\_file()} without calling \texttt{fsync()}.
@@ -135,16 +124,12 @@ Whenever Layer~3's 50~ms reconciliation detects that an \texttt{osync\_active} c
 Because \texttt{SIGSTOP} takes effect only when tasks return to userspace (never while holding kernel locks), this safety net preserves the Zero-Lock Wait Invariant while closing the \texttt{O\_SYNC} loop at zero overhead for normal \texttt{write()} calls.
 
 \noindent\textbf{Intra-tenant userspace lock trade-off.}
-Although the Zero-Lock Wait Invariant guarantees that a paced container never retains kernel VFS or \texttt{jbd2} locks and cannot block any \textit{other} container, an application can still retain its own userspace advisory lock (including \textit{SQLite}'s \texttt{fcntl} \texttt{WAL\_WRITE\_LOCK}) across an \texttt{fsync()} call.
-If a single multi-connection database container exceeds its own wear quota, pausing its writer for up to $\tau_{\max}$ delays sibling connections inside that same container.
-This intra-tenant trade-off is strictly isolated to the offending container and leaves co-located containers unaffected.
-We analyze deferred pre-operation pacing options in \S\ref{sec:discussion}.
+Although the Zero-Lock Wait Invariant guarantees that a paced container retains zero kernel VFS or \texttt{jbd2} locks and cannot block any \textit{other} container, an application can still retain its own userspace advisory lock (including \textit{SQLite}'s \texttt{fcntl} \texttt{WAL\_WRITE\_LOCK}) across \texttt{fsync()}, delaying sibling connections inside that same container if it exceeds its own quota (analyzed in \S\ref{sec:discussion}).
 
 \subsection{Implementation and OCI Runtime Integration}
 \label{sec:design_impl}
 
-We implement \WEARWALL in 1,180 lines of C for the Layer~2/3 supervisor (\texttt{src/wearwall\_gate.c}), 242 lines of eBPF C for the privileged Layer~1 CO-RE tracer and \texttt{lsm/uring\_sqe} hook (\texttt{bpf/wearwall\_attrib.bpf.c}), and 940 lines of C for deterministic edge workload generators (\texttt{src/workloads.c}).
-The supervisor compiles cleanly with zero warnings under \texttt{gcc -O2 -Wall -Wextra} on ARM64 Linux 6.18.
-Each container subtree inherits the seccomp filter automatically across \texttt{fork()}, \texttt{vfork()}, and \texttt{clone()}, transferring its listener FD once at container startup over a Unix domain socket via \texttt{SCM\_RIGHTS}.
-In production OCI runtimes (\texttt{runc} and \texttt{crun}), the OCI Runtime Specification natively supports the \texttt{linux.seccomp.listenerPath} configuration hook~\cite{linux2026seccomp}.
-Through this hook, \texttt{runc} installs the \WEARWALL filter stacked beneath the container's default security seccomp profile and transmits the listener FD and container metadata directly to a host-level \WEARWALL daemon before \texttt{execve()}, requiring zero modifications to container images, Dockerfiles, or the host Linux kernel.
+We implement \WEARWALL in 1,460 lines of C for the Layer~2/3 supervisor (\texttt{src/wearwall\_gate.c}), 145 lines of static C for the OCI-compatible container shim (\texttt{src/wearwall\_shim.c}), 296 lines of eBPF C for the mainline Linux 6.18 CO-RE tracer (\texttt{bpf/wearwall\_attrib.bpf.c}), and 1,040 lines of C for edge and hardening workloads (\texttt{src/workloads.c}).
+All binaries compile cleanly with zero warnings under \texttt{gcc -O2 -Wall -Wextra} on ARM64 Linux 6.18.
+To supervise real Docker/OCI \texttt{overlay2} containers without kernel or image changes, \texttt{wearwall\_gate -{}-daemon-sock} listens on a bind-mounted Unix domain socket matching OCI \texttt{linux.seccomp.listenerPath} semantics~\cite{linux2026seccomp}.
+Each container launches via \texttt{wearwall\_shim} stacked beneath an OCI security seccomp profile (\texttt{config/oci\_stackable\_seccomp.json}), sends its listener FD via \texttt{SCM\_RIGHTS}, and maps automatically to its host PID via \texttt{SO\_PEERCRED} across PID namespaces (\S\ref{sec:eval_docker}).

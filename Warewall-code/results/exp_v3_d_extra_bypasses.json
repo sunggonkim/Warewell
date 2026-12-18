@@ -1,0 +1,71 @@
+{
+  "bypass_sync_file_range": {
+    "none": {
+      "host_kib_s": 3001.6,
+      "attrib_kib_s": 3001.6,
+      "task_wbytes": 74924032,
+      "jbd2_bytes": 155648.0,
+      "ops": 4606,
+      "o_sync_opens": 0,
+      "paced": 0,
+      "safety_pulses": 0
+    },
+    "wearwall": {
+      "host_kib_s": 347.2,
+      "attrib_kib_s": 347.2,
+      "task_wbytes": 7995392,
+      "jbd2_bytes": 94208.0,
+      "ops": 488,
+      "o_sync_opens": 0,
+      "paced": 356,
+      "safety_pulses": 0
+    },
+    "host_reduction_pct": 88.4
+  },
+  "bypass_short_lived_fork": {
+    "none": {
+      "host_kib_s": 6583.4,
+      "attrib_kib_s": 6583.4,
+      "task_wbytes": 11567104,
+      "jbd2_bytes": 30052352.0,
+      "ops": 709,
+      "o_sync_opens": 0,
+      "paced": 0,
+      "safety_pulses": 0
+    },
+    "wearwall": {
+      "host_kib_s": 347.9,
+      "attrib_kib_s": 347.9,
+      "task_wbytes": 524288,
+      "jbd2_bytes": 1802240.0,
+      "ops": 32,
+      "o_sync_opens": 0,
+      "paced": 119,
+      "safety_pulses": 0
+    },
+    "host_reduction_pct": 94.7
+  },
+  "bypass_o_sync": {
+    "none": {
+      "host_kib_s": 3771.8,
+      "attrib_kib_s": 3771.8,
+      "task_wbytes": 23216128,
+      "jbd2_bytes": 19052134.4,
+      "ops": 1424,
+      "o_sync_opens": 1,
+      "paced": 0,
+      "safety_pulses": 0
+    },
+    "wearwall": {
+      "host_kib_s": 145.2,
+      "attrib_kib_s": 64.7,
+      "task_wbytes": 868352,
+      "jbd2_bytes": 334233.6,
+      "ops": 53,
+      "o_sync_opens": 1,
+      "paced": 30,
+      "safety_pulses": 30
+    },
+    "host_reduction_pct": 96.2
+  }
+}

@@ -2,51 +2,53 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: 4 Synchronous/Multi-Process Bypass Vectors (350 KiB/s quota)
+% Left: 6 Synchronous & Multi-Process Bypass Vectors (350 KiB/s quota)
 \begin{axis}[
     name=ax1,
-    ybar=2pt,
-    bar width=9pt,
-    width=7.1cm,
+    ybar=1.2pt,
+    bar width=6.5pt,
+    width=7.9cm,
     height=4.0cm,
     ymin=0, ymax=9600,
     ylabel={Host Write Rate (KiB/s)},
     ylabel style={font=\scriptsize, yshift=-2pt},
-    symbolic x coords={OSYNC, Pwritev2, Msync, Fork4},
+    symbolic x coords={OSYNC, Pwritev2, Msync, SFR, ShortF, Fork4},
     xtick=data,
-    xticklabels={\texttt{O\_SYNC}\\\texttt{openat}, \texttt{pwritev2}\\\texttt{RWF\_SYNC}, \texttt{msync}\\\texttt{MS\_SYNC}, 4$\times$ \texttt{fork}\\Xattr},
+    xticklabels={\texttt{O\_SYNC}\\1-open, \texttt{pwritev2}\\\texttt{RWF}, \texttt{msync}\\\texttt{MS\_SYNC}, \texttt{sync\_file}\\\texttt{\_range}, Short\\\texttt{fork}, 4$\times$\\\texttt{fork}},
     xticklabel style={font=\tiny, align=center},
     ytick={0,2000,4000,6000,8000},
     yticklabel style={font=\tiny},
     ymajorgrids=true,
     grid style={gridc},
-    enlarge x limits=0.18,
+    enlarge x limits=0.12,
     legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, draw=none, fill=none, font=\tiny, /tikz/every even column/.append style={column sep=4pt}},
 ]
 \draw[cGreen, densely dashed, line width=0.75pt] (axis cs:OSYNC,350) -- (axis cs:Fork4,350);
 
 \addplot+[fill=cNone, draw=ink, line width=0.35pt]
-    coordinates {(OSYNC,3838.2) (Pwritev2,3821.8) (Msync,8218.1) (Fork4,4209.4)};
+    coordinates {(OSYNC,3771.8) (Pwritev2,3821.8) (Msync,8218.1) (SFR,3001.6) (ShortF,6583.4) (Fork4,4209.4)};
 \addplot+[fill=cWW, draw=ink, line width=0.35pt]
-    coordinates {(OSYNC,185.8) (Pwritev2,340.5) (Msync,353.9) (Fork4,366.4)};
+    coordinates {(OSYNC,145.2) (Pwritev2,340.5) (Msync,353.9) (SFR,347.2) (ShortF,347.9) (Fork4,366.4)};
 \addlegendimage{line legend, cGreen, densely dashed, line width=0.9pt}
 
-\node[font=\tiny\bfseries, text=cWW] at ([xshift=6pt]axis cs:OSYNC, 1150) {-95\%};
-\node[font=\tiny\bfseries, text=cWW] at ([xshift=6pt]axis cs:Pwritev2, 1300) {-91\%};
-\node[font=\tiny\bfseries, text=cWW] at ([xshift=6pt]axis cs:Msync, 1350) {-96\%};
-\node[font=\tiny\bfseries, text=cWW] at ([xshift=6pt]axis cs:Fork4, 1380) {-91\%};
+\node[font=\tiny\bfseries, text=cWW] at ([xshift=7.5pt]axis cs:OSYNC, 1100) {-96\%};
+\node[font=\tiny\bfseries, text=cWW] at ([xshift=7.5pt]axis cs:Pwritev2, 1300) {-91\%};
+\node[font=\tiny\bfseries, text=cWW] at ([xshift=7.5pt]axis cs:Msync, 1320) {-96\%};
+\node[font=\tiny\bfseries, text=cWW] at ([xshift=7.5pt]axis cs:SFR, 1300) {-88\%};
+\node[font=\tiny\bfseries, text=cWW] at ([xshift=7.5pt]axis cs:ShortF, 1300) {-95\%};
+\node[font=\tiny\bfseries, text=cWW] at ([xshift=7.5pt]axis cs:Fork4, 1340) {-91\%};
 
 \legend{Unprotected, \textbf{WearWall}, 350 KiB/s cap}
 \end{axis}
 
 % Right: 16 KiB Page Write Coalescing (400 x 16 B overwrites, log scale)
 \begin{axis}[
-    at={(ax1.east)}, anchor=west, xshift=1.25cm,
+    at={(ax1.east)}, anchor=west, xshift=1.15cm,
     ybar,
-    bar width=14pt,
+    bar width=13pt,
     bar shift=0pt,
     ymode=log,
-    width=6.3cm,
+    width=5.8cm,
     height=4.0cm,
     ymin=35, ymax=19000,
     xlabel={Writes per \texttt{fsync} (Batch Size)},
