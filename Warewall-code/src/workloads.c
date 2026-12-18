@@ -799,6 +799,89 @@ int main(int argc, char **argv)
             if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
             ops++;
         }
+    } else if (strcmp(mode, "tracee_rtt_probe") == 0) {
+        /* Measures genuine tracee-side trapped syscall RTT on /dev/shm tmpfs under live multi-tenant load */
+        double rate = (extra > 0) ? (double)extra : 50.0;
+        double gap = 1.0 / rate;
+        char shmp[256];
+        snprintf(shmp, sizeof(shmp), "/dev/shm/ww_rtt_%d.dat", (int)getpid());
+        int sfd = open(shmp, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        if (sfd >= 0) {
+            while (now_s() < t_end) {
+                double ts = now_s();
+                (void)ftruncate(sfd, (off_t)((ops & 1) ? 4096 : 8192));
+                double dt = now_s() - ts;
+                if (nlat < max_lats) lats[nlat++] = dt * 1000.0; /* ms -> multiply by 1000 for us */
+                ops++;
+                double rem = gap - dt;
+                if (rem > 0.0) {
+                    struct timespec sl = { (time_t)rem, (long)((rem - (time_t)rem) * 1e9) };
+                    nanosleep(&sl, NULL);
+                }
+            }
+            close(sfd);
+            unlink(shmp);
+        }
+    } else if (strcmp(mode, "async_buffered_writer") == 0) {
+        /* Pure asynchronous buffered writes (NO fsync) at extra KiB/s (default 1024 KiB/s)
+         * to test pending_dirty_bytes cross-epoch interaction alongside AtomicJSON! */
+        double target_bps = (extra > 0) ? ((double)extra * 1024.0) : (1024.0 * 1024.0);
+        snprintf(p1, sizeof(p1), "%s/async_buf_%d.dat", dir, (int)getpid());
+        int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+        char bbuf[16384];
+        memset(bbuf, 'B', sizeof(bbuf));
+        double start_t = now_s();
+        while (now_s() < t_end) {
+            double ts = now_s();
+            ssize_t w = write(fd, bbuf, sizeof(bbuf));
+            if (w > 0) logical_bytes += (uint64_t)w;
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            ops++;
+            double expected_t = (double)logical_bytes / target_bps;
+            double cur_t = now_s() - start_t;
+            if (expected_t > cur_t) {
+                double rem = expected_t - cur_t;
+                if (rem > 0.05) rem = 0.05;
+                struct timespec sl = { (time_t)rem, (long)((rem - (time_t)rem) * 1e9) };
+                nanosleep(&sl, NULL);
+            }
+        }
+        close(fd);
+        unlink(p1);
+    } else if (strcmp(mode, "partial_donor_atomic") == 0) {
+        /* Partially active donor: runs at low rate (extra Hz, e.g., 4 Hz ~320 KiB/s < 1536 KiB/s)
+         * during t in [0,10) and (20,30], then wakes to full burst during t in [10,20]! */
+        double low_hz = (extra > 0) ? (double)extra : 4.0;
+        double low_gap = 1.0 / low_hz;
+        snprintf(p1, sizeof(p1), "%s/pd_%d.json.tmp", dir, (int)getpid());
+        snprintf(p2, sizeof(p2), "%s/pd_%d.json", dir, (int)getpid());
+        char jbuf[256];
+        double start_t = now_s();
+        while (now_s() < t_end) {
+            double rel = now_s() - start_t;
+            int burst_phase = (rel >= 10.0 && rel <= 20.0);
+            double ts = now_s();
+            int n = snprintf(jbuf, sizeof(jbuf),
+                "{\"entity\":\"sensor.donor\",\"seq\":%llu,\"pad\":\"%080llu\"}\n",
+                (unsigned long long)ops, (unsigned long long)ops);
+            int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            (void)write(fd, jbuf, (size_t)n);
+            fsync(fd); close(fd);
+            rename(p1, p2);
+            fsync(dir_fd);
+            double dt = now_s() - ts;
+            if (nlat < max_lats) lats[nlat++] = dt * 1000.0;
+            logical_bytes += (uint64_t)n;
+            ops++;
+            if (!burst_phase) {
+                double rem = low_gap - dt;
+                if (rem > 0.0) {
+                    struct timespec sl = { (time_t)rem, (long)((rem - (time_t)rem) * 1e9) };
+                    nanosleep(&sl, NULL);
+                }
+            }
+        }
+        unlink(p1); unlink(p2);
     } else {
         fprintf(stderr, "Unknown workload mode: %s\n", mode);
         close(dir_fd);

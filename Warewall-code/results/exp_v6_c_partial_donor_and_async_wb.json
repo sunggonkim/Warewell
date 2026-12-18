@@ -1,0 +1,68 @@
+{
+  "c1_partial_donor_elastic": {
+    "static_cap": {
+      "sqlite_tps": 126.35,
+      "sqlite_p99_ms": 166.443,
+      "partial_donor_ops": 213,
+      "idle_donor_ops": 103,
+      "avg_host_mib_s": 1.873,
+      "peak_1s_host_mib_s": 4.969,
+      "post_sync_drain_kib": 3248.0,
+      "max_epoch_sum_q_eff_kib_s": 0.0,
+      "partial_donor_epochs": 0,
+      "all_600_epochs_conserved": true
+    },
+    "strict_elastic_v6": {
+      "sqlite_tps": 192.86,
+      "sqlite_p99_ms": 105.665,
+      "partial_donor_ops": 227,
+      "idle_donor_ops": 120,
+      "avg_host_mib_s": 2.535,
+      "peak_1s_host_mib_s": 5.449,
+      "post_sync_drain_kib": 336.0,
+      "max_epoch_sum_q_eff_kib_s": 3072.0,
+      "partial_donor_epochs": 122,
+      "all_600_epochs_conserved": true,
+      "max_csv_q_sum_kib_s": 3072.1,
+      "phase_host_mib_s": [
+        2.458,
+        2.939,
+        2.272
+      ],
+      "simultaneous_wakeup_1s_peak_mib_s": 3.05
+    }
+  },
+  "c2_async_buffered_coexistence": {
+    "indep_atom_kib_s_mean": 387.3,
+    "ledger_atom_kib_s_mean": 347.0,
+    "trials": [
+      {
+        "buf_logical_kib_s": 997.4,
+        "atom_ops": 74,
+        "indep_atom_kib_s": 385.7,
+        "indep_atom_ratio": 1.102,
+        "ledger_atom_kib_s": 347.1,
+        "host_mib_s": 0.343,
+        "drain_kib": 176.0
+      },
+      {
+        "buf_logical_kib_s": 993.2,
+        "atom_ops": 75,
+        "indep_atom_kib_s": 389.3,
+        "indep_atom_ratio": 1.112,
+        "ledger_atom_kib_s": 347.1,
+        "host_mib_s": 0.345,
+        "drain_kib": 128.0
+      },
+      {
+        "buf_logical_kib_s": 1000.7,
+        "atom_ops": 74,
+        "indep_atom_kib_s": 387.0,
+        "indep_atom_ratio": 1.106,
+        "ledger_atom_kib_s": 346.7,
+        "host_mib_s": 0.343,
+        "drain_kib": 136.0
+      }
+    ]
+  }
+}

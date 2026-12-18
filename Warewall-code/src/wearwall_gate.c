@@ -50,6 +50,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/timerfd.h>
@@ -214,6 +215,9 @@ struct tenant_state {
     uint64_t notif_count;
     uint64_t paced_count;
     uint64_t re_deferred_count;
+    uint64_t forced_release_count;
+    double   forced_release_bytes;
+    double   total_refilled_bytes;
     uint64_t max_heap_depth;
     double   clipped_debt_bytes;
     double   ema_demand_bps;
@@ -243,6 +247,10 @@ static int    g_socket_guard = 1; /* 1 = io.stat + net/dev + wchar contamination
 static int    g_folio_deinflate = 1; /* 1 = 16 KiB folio de-inflation enabled, 0 = ablation off */
 static int    g_residual_debit = 1; /* 1 = 50 ms residual debt debiting enabled, 0 = ablation off */
 static double g_peak_1s_host_mib_s = 0.0;
+static double g_max_epoch_sum_q_eff_bps = 0.0;
+static uint64_t g_partial_donor_epochs = 0;
+static uint64_t g_page_size = 4096;
+static uint64_t g_fs_bsize = 4096;
 static const char *g_timeseries_path = NULL;
 static const char *g_daemon_sock_path = NULL;
 static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
@@ -674,9 +682,13 @@ static uint64_t compute_admission_delay_ns(struct tenant_state *ts, int is_sync,
 
     if (ts->last_refill_ns == 0) ts->last_refill_ns = now;
     double dt_s = (double)(now - ts->last_refill_ns) * 1e-9;
-    ts->tokens += dt_s * q_bps;
-    if (ts->tokens > ts->cfg.burst_bytes) ts->tokens = ts->cfg.burst_bytes;
-    ts->last_refill_ns = now;
+    if (dt_s > 0.0) {
+        double before = ts->tokens;
+        ts->tokens += dt_s * q_bps;
+        if (ts->tokens > ts->cfg.burst_bytes) ts->tokens = ts->cfg.burst_bytes;
+        ts->total_refilled_bytes += (ts->tokens - before);
+        ts->last_refill_ns = now;
+    }
 
     /* Pure data-only syncs (fdatasync/sync_file_range with raw_op_cost==0) pass at zero
      * pre-debit while tokens >= 0 (Layer 3 debits exact eff_dwb + attrib_jbd2 every 50 ms),
@@ -717,8 +729,10 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
     if (ts->last_refill_ns == 0) ts->last_refill_ns = now;
     double dt_s = (double)(now - ts->last_refill_ns) * 1e-9;
     if (dt_s > 0.0) {
+        double before = ts->tokens;
         ts->tokens += dt_s * q_bps;
         if (ts->tokens > ts->cfg.burst_bytes) ts->tokens = ts->cfg.burst_bytes;
+        ts->total_refilled_bytes += (ts->tokens - before);
         ts->last_refill_ns = now;
     }
 
@@ -726,6 +740,10 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
     uint64_t waited_ns = (now >= dr->enqueue_ns) ? (now - dr->enqueue_ns) : 0;
 
     if (ts->tokens >= gate_cost || waited_ns >= max_total_wait_ns) {
+        if (ts->tokens < gate_cost) {
+            ts->forced_release_count++;
+            ts->forced_release_bytes += op_cost;
+        }
         ts->tokens -= op_cost;
         double floor_b = -4.0 * ts->cfg.burst_bytes;
         if (ts->tokens < floor_b) {
@@ -1082,27 +1100,34 @@ static void *telemetry_thread(void *arg)
                 }
             }
 
-            /* Unused R_dev headroom above sum(q_base) can also be pooled safely */
+            /* Unused R_dev headroom above ALL base quotas (A + D) pooled safely */
             if (base_sum < g_device_wear_bps) slack_pool += (g_device_wear_bps - base_sum);
 
+            double epoch_q_sum = 0.0;
+            int has_partial_donor = 0;
             for (int i = 0; i < g_num_tenants; i++) {
                 struct tenant_state *ts = &g_tenants[i];
                 double q_new = q_base_eff[i];
                 if (is_donor[i]) {
                     q_new = fmax(0.0, q_base_eff[i] - donated[i]);
+                    if (donated[i] > 0.0 && q_new > 0.0) has_partial_donor = 1;
                 } else if (borrower_weight_sum > 0.0) {
                     q_new = q_base_eff[i] + slack_pool * (q_base_eff[i] / borrower_weight_sum);
                 }
+                epoch_q_sum += q_new;
                 pthread_mutex_lock(&ts->mu);
                 ts->eff_budget_bps = q_new;
                 pthread_mutex_unlock(&ts->mu);
             }
+            if (epoch_q_sum > g_max_epoch_sum_q_eff_bps) g_max_epoch_sum_q_eff_bps = epoch_q_sum;
+            if (has_partial_donor) g_partial_donor_epochs++;
         }
 
         double raw_scores[MAX_TENANTS] = {0};
         double scaled_scores[MAX_TENANTS] = {0};
         double charged_win[MAX_TENANTS] = {0};
         double dwb_arr[MAX_TENANTS] = {0};
+        int    used_iostat_arr[MAX_TENANTS] = {0};
         uint64_t dH_arr[MAX_TENANTS] = {0};
         uint64_t dM_arr[MAX_TENANTS] = {0};
         uint64_t dS_meta_arr[MAX_TENANTS] = {0};
@@ -1130,6 +1155,7 @@ static void *telemetry_thread(void *arg)
                              * ARM64 16 KiB folio overcount and socket/pipe wchar contamination). */
                             ts->iostat_bytes_used += diowb;
                             dwb_arr[i] = (double)diowb;
+                            used_iostat_arr[i] = 1;
                             d_task_sum += diowb;
                             used_iostat = 1;
                         }
@@ -1155,8 +1181,11 @@ static void *telemetry_thread(void *arg)
                     d_task_sum += dwb_raw;
                     dwb_arr[i] = (double)dwb_raw;
 
-                    /* Tier 2: Unprivileged ARM64 16 KiB folio de-inflation with socket/pipe guard */
-                    if (g_folio_deinflate) {
+                    /* Tier 2: Runtime-guarded ARM64 large-folio de-inflation with socket/pipe guard.
+                     * Activates ONLY when host kernel PAGESIZE > filesystem block size (e.g.,
+                     * 16 KiB pages over 4 KiB ext4 on RPi 5); on standard 4 KiB kernels no folio
+                     * inflation exists, so dwb_arr[i] is used directly without deflation. */
+                    if (g_folio_deinflate && g_page_size > g_fs_bsize) {
                         uint64_t dwc_disk = dwc;
                         if (g_socket_guard && ts->has_own_netns) {
                             uint64_t net_tx = 0;
@@ -1169,20 +1198,18 @@ static void *telemetry_thread(void *arg)
                             }
                         }
 
+                        double blk_f = (double)g_fs_bsize;
+                        double single_ratio = blk_f / (double)g_page_size; /* 0.25 on 16K/4K */
                         double phys_cap = dwb_arr[i];
                         if (g_socket_guard && (double)dwc_disk > dwb_arr[i] * 1.25) {
                             /* Socket/pipe/tmpfs wchar contamination: fall back to 0.45x folio factor */
                             phys_cap = dwb_arr[i] * 0.45;
                             ts->wchar_socket_guarded_epochs++;
                         } else {
-                            /* ARM64 16 KiB folio -> 4 KiB ext4 sub-block geometry:
-                             * - Single sub-block writes (wc <= 0.20*wb): 1/4 folio floor (0.25*wb).
-                             * - Multi-block / unaligned straddling writes (wc > 0.20*wb, e.g.,
-                             *   SQLite 4,120 B WAL frames): 0.45*wb straddling floor. */
-                            double aligned_wc = ceil((double)dwc_disk / 4096.0) * 4096.0;
+                            double aligned_wc = ceil((double)dwc_disk / blk_f) * blk_f;
                             double sub_floor = ((double)dwc_disk > dwb_arr[i] * 0.20)
                                                ? (dwb_arr[i] * 0.45)
-                                               : (dwb_arr[i] * 0.25);
+                                               : (dwb_arr[i] * single_ratio);
                             phys_cap = (aligned_wc > sub_floor) ? aligned_wc : sub_floor;
                         }
                         if (dwb_arr[i] > phys_cap) {
@@ -1218,20 +1245,30 @@ static void *telemetry_thread(void *arg)
             s_meta_tot += dS_meta_arr[i];
         }
 
-        /* Pigeonhole jbd2 transaction conservation for pure fdatasync() callers:
-         * Structural syncs (S_meta) guarantee jbd2 commits; unexplained commits
-         * d_tx_rem = max(0, d_tx - S_meta_tot) bound pure fdatasync() jbd2 probability
-         * p_i = min(1, d_tx_rem / dS_data_i), eliminating warm SQLite WAL phantom jbd2! */
+        /* Per-epoch ext4 data-sync commit estimator with inverse-rate disambiguation AND
+         * STRICT GLOBAL CAP across all tenants:
+         * 1) Candidate score c_i = min(1, d_tx_rem / dS_data_i) * min(dS_data_i, d_tx_rem)
+         *    down-weights high-frequency non-committing fdatasync loops (e.g., warm SQLite
+         *    WAL at 22 calls/epoch vs d_tx_rem=2) relative to extending appends (2 calls/epoch).
+         * 2) Global normalization scales c_i by d_tx_rem / sum_j c_j whenever sum_j c_j > d_tx_rem,
+         *    strictly enforcing sum_i s_data_eff_i <= d_tx_rem across ANY number of tenants! */
         double d_tx_rem = ((double)d_tx > (double)s_meta_tot) ? ((double)d_tx - (double)s_meta_tot) : 0.0;
+        double s_data_cand[MAX_TENANTS] = {0};
+        double s_data_cand_sum = 0.0;
+        for (int i = 0; i < g_num_tenants; i++) {
+            if (dS_data_arr[i] > 0 && d_tx_rem > 0.0) {
+                double p_i = fmin(1.0, d_tx_rem / (double)dS_data_arr[i]);
+                double capped_s = fmin((double)dS_data_arr[i], d_tx_rem);
+                s_data_cand[i] = p_i * capped_s;
+                s_data_cand_sum += s_data_cand[i];
+            }
+        }
+        double s_data_norm = (s_data_cand_sum > d_tx_rem && s_data_cand_sum > 0.0)
+                             ? (d_tx_rem / s_data_cand_sum)
+                             : 1.0;
         for (int i = 0; i < g_num_tenants; i++) {
             struct tenant_state *ts = &g_tenants[i];
-            double s_data_eff = 0.0;
-            if (dS_data_arr[i] > 0 && d_tx_rem > 0.0) {
-                double p_i = d_tx_rem / (double)dS_data_arr[i];
-                if (p_i > 1.0) p_i = 1.0;
-                double capped_s = ((double)dS_data_arr[i] < d_tx_rem) ? (double)dS_data_arr[i] : d_tx_rem;
-                s_data_eff = p_i * capped_s;
-            }
+            double s_data_eff = s_data_cand[i] * s_data_norm;
             /* Extending fdatasync commits (s_data_eff > 0) allocate blocks and dirty
              * inode + extent/bitmap metadata (1 handle + 2 dirty meta blocks + 1 sync). */
             double rsc = g_alpha * (double)dH_arr[i] + g_beta * (double)dM_arr[i] +
@@ -1250,15 +1287,28 @@ static void *telemetry_thread(void *arg)
         /* Guard against ARM64 16 KiB folio /proc/<pid>/io overcounting on 4 KiB ext4 blocks
          * AND cross-epoch delayed page-cache writeback (task_write_bytes increments at dirty
          * time, whereas mmcblk0 increments up to dirty_writeback_centisecs=5s later):
-         * 1) When dwb exceeds current-epoch device writes minus active jbd2 floor, carry the
-         *    unflushed dirty-data surplus forward into pending_dirty_bytes (30 s expire decay).
-         * 2) When a subsequent epoch's d_host exceeds current data + jbd2 ceiling, drain
-         *    pending_dirty_bytes back to the dirtying container before computing d_unacc. */
+         * 1) Only block-layer io.stat or sync-flushing tenants (dS_meta/dS_data/O_SYNC > 0)
+         *    subtract dwb immediately from d_host; pure async buffered writers (0 syncs) place
+         *    their page-cache dirtying into pending_dirty_bytes so unflushed RAM pages or
+         *    delalloc-unlinked files can never steal concurrent tenants' jbd2 commits!
+         * 2) When a subsequent epoch's d_host exceeds sync data + jbd2 ceiling (40 KiB/tx),
+         *    drain pending_dirty_bytes back to the dirtying container before computing d_unacc. */
         double dirty_decay = exp(-(double)g_window_ms / 30000.0);
+        double sync_dwb[MAX_TENANTS] = {0};
+        double sync_task_sum = 0.0;
         double pending_sum = 0.0;
         for (int i = 0; i < g_num_tenants; i++) {
             g_tenants[i].pending_dirty_bytes *= dirty_decay;
             if (g_tenants[i].pending_dirty_bytes < 1024.0) g_tenants[i].pending_dirty_bytes = 0.0;
+            int sync_flushed = (used_iostat_arr[i] || dS_meta_arr[i] > 0 || dS_data_arr[i] > 0 || g_tenants[i].o_sync_opens > 0);
+            if (sync_flushed) {
+                sync_dwb[i] = dwb_arr[i];
+                sync_task_sum += dwb_arr[i];
+            } else if (dwb_arr[i] > 0.0) {
+                g_tenants[i].pending_dirty_bytes += dwb_arr[i];
+                if (g_tenants[i].pending_dirty_bytes > 32.0 * 1048576.0)
+                    g_tenants[i].pending_dirty_bytes = 32.0 * 1048576.0;
+            }
             pending_sum += g_tenants[i].pending_dirty_bytes;
         }
 
@@ -1266,26 +1316,26 @@ static void *telemetry_thread(void *arg)
                             ? fmin(0.80 * (double)d_host, (double)d_tx * 16384.0)
                             : 0.0;
         double eff_dwb[MAX_TENANTS] = {0};
-        double eff_task_sum = (double)d_task_sum;
+        double eff_task_sum = sync_task_sum;
         if (eff_task_sum > 0.0 && eff_task_sum > ((double)d_host - jbd2_floor)) {
             double allowed_task = fmax(0.0, (double)d_host - jbd2_floor);
             double ratio_cap = allowed_task / eff_task_sum;
             eff_task_sum = 0.0;
             for (int i = 0; i < g_num_tenants; i++) {
-                eff_dwb[i] = dwb_arr[i] * ratio_cap;
-                double unflushed = dwb_arr[i] - eff_dwb[i];
+                eff_dwb[i] = sync_dwb[i] * ratio_cap;
+                double unflushed = sync_dwb[i] - eff_dwb[i];
                 if (unflushed > 0.0) {
                     g_tenants[i].pending_dirty_bytes += unflushed;
-                    if (g_tenants[i].pending_dirty_bytes > 16.0 * 1048576.0)
-                        g_tenants[i].pending_dirty_bytes = 16.0 * 1048576.0;
+                    if (g_tenants[i].pending_dirty_bytes > 32.0 * 1048576.0)
+                        g_tenants[i].pending_dirty_bytes = 32.0 * 1048576.0;
                 }
                 eff_task_sum += eff_dwb[i];
             }
         } else {
-            for (int i = 0; i < g_num_tenants; i++) eff_dwb[i] = dwb_arr[i];
+            for (int i = 0; i < g_num_tenants; i++) eff_dwb[i] = sync_dwb[i];
             if (pending_sum > 0.0) {
                 double jbd2_ceiling = (active_cnt > 0)
-                                      ? fmax((double)d_tx * 36864.0, scaled_sum)
+                                      ? fmax((double)d_tx * 40960.0, scaled_sum)
                                       : 0.0;
                 double surplus = (double)d_host - eff_task_sum - jbd2_ceiling;
                 if (surplus > 0.0) {
@@ -1415,8 +1465,10 @@ static void *telemetry_thread(void *arg)
                     double dt_ref = (double)(now - ts->last_refill_ns) * 1e-9;
                     if (dt_ref > 0.0) {
                         double q_ref = ts->eff_budget_bps > 10000.0 ? ts->eff_budget_bps : 10000.0;
+                        double before = ts->tokens;
                         ts->tokens += dt_ref * q_ref;
                         if (ts->tokens > ts->cfg.burst_bytes) ts->tokens = ts->cfg.burst_bytes;
+                        ts->total_refilled_bytes += (ts->tokens - before);
                         ts->last_refill_ns = now;
                     }
                 }
@@ -1600,6 +1652,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "Usage: wearwall_gate --mode <none|data_only_iomax|naive_fsync|global_stall|wearwall_open|wearwall> --out <json> --tenant 'name|bps|burst|sync_hz|cmd...'\n");
         return 1;
     }
+
+    long pg = sysconf(_SC_PAGESIZE);
+    if (pg > 0) g_page_size = (uint64_t)pg;
+    struct statvfs svfs;
+    if (statvfs("/", &svfs) == 0 && svfs.f_bsize > 0) g_fs_bsize = (uint64_t)svfs.f_bsize;
 
     memset(g_rls_P, 0, sizeof(g_rls_P));
     for (int i = 0; i < g_num_tenants; i++) g_rls_P[i][i] = 0.25;
@@ -1831,6 +1888,10 @@ int main(int argc, char **argv)
     fprintf(out, "  \"host_visible_mmc_bytes\": %llu,\n", (unsigned long long)(mmc_wbytes_a - mmc_wbytes_b));
     fprintf(out, "  \"post_sync_drain_bytes\": %llu,\n", (unsigned long long)post_drain_bytes);
     fprintf(out, "  \"peak_1s_host_mib_s\": %.3f,\n", g_peak_1s_host_mib_s);
+    fprintf(out, "  \"max_epoch_sum_q_eff_kib_s\": %.2f,\n", g_max_epoch_sum_q_eff_bps / 1024.0);
+    fprintf(out, "  \"partial_donor_epochs\": %llu,\n", (unsigned long long)g_partial_donor_epochs);
+    fprintf(out, "  \"page_size_bytes\": %llu,\n", (unsigned long long)g_page_size);
+    fprintf(out, "  \"fs_block_size_bytes\": %llu,\n", (unsigned long long)g_fs_bsize);
     fprintf(out, "  \"host_visible_mmc_wios\": %llu,\n", (unsigned long long)(mmc_wios_a - mmc_wios_b));
     fprintf(out, "  \"jbd2_transactions_delta\": %llu,\n", (unsigned long long)(jbd_tx_a - jbd_tx_b));
     fprintf(out, "  \"shared_bg_overhead_bytes\": %.1f,\n", g_shared_bg_overhead_bytes);
@@ -1878,6 +1939,10 @@ int main(int argc, char **argv)
         fprintf(out, "      \"notif_count\": %llu,\n", (unsigned long long)ts->notif_count);
         fprintf(out, "      \"paced_count\": %llu,\n", (unsigned long long)ts->paced_count);
         fprintf(out, "      \"re_deferred_count\": %llu,\n", (unsigned long long)ts->re_deferred_count);
+        fprintf(out, "      \"forced_release_count\": %llu,\n", (unsigned long long)ts->forced_release_count);
+        fprintf(out, "      \"forced_release_bytes\": %.1f,\n", ts->forced_release_bytes);
+        fprintf(out, "      \"total_refilled_bytes\": %.1f,\n", ts->total_refilled_bytes);
+        fprintf(out, "      \"terminal_tokens_bytes\": %.1f,\n", ts->tokens);
         fprintf(out, "      \"max_heap_depth\": %llu,\n", (unsigned long long)ts->max_heap_depth);
         fprintf(out, "      \"clipped_debt_bytes\": %.1f,\n", ts->clipped_debt_bytes);
         fprintf(out, "      \"paced_sleep_ms\": %.2f,\n", (double)ts->paced_sleep_ns / 1e6);

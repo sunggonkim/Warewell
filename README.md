@@ -6,12 +6,12 @@
 *Isolating Shared Filesystem Metadata Costs across Containers on Edge Flash Storage*
 
 [![Platform](https://img.shields.io/badge/Platform-Raspberry%20Pi%205%20%7C%20Linux%206.18-C51A4A?logo=raspberrypi&logoColor=white)](Warewall-code/)
-[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(v5%20Two--Phase%20%2B%20Strict%20Elastic%20%2B%20OCI)-2563EB)](Warewall-code/src/wearwall_gate.c)
-[![Paper](https://img.shields.io/badge/Paper-USENIX%20FAST%20Format%20(12.0p%20Body)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
+[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(v6%20Unified%20Best--Effort%20Control%20%2B%20OCI)-2563EB)](Warewall-code/src/wearwall_gate.c)
+[![Paper](https://img.shields.io/badge/Paper-USENIX%20FAST%20Format%20(12.00p%20Body%20%2B%2033%20Refs)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
 [![Style Check](https://img.shields.io/badge/Style%20Checker-0%20Findings-059669)](Warewall-Paper/scripts/check_style.py)
-[![Experiments](https://img.shields.io/badge/v5%20Hardware%20Suites-Indep%20Quota%20%2B%20Oracle%20%2B%20Ablation%20%2B%2032%20Tenants-7C3AED)](Warewall-code/results/REPORT.md)
+[![Experiments](https://img.shields.io/badge/v6%20Unified%20Hardware-300s%20%2B%20Docker%20v6%20%2B%205x20s%20Oracle%20%2B%20N%3D32%20RTT-7C3AED)](Warewall-code/results/REPORT.md)
 
-[📄 논문 PDF 보기 (12.0p 본문 + 참고문헌)](Warewall-Paper/main.pdf) · [📐 v5 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v5 실측 리포트](Warewall-code/results/REPORT.md)
+[📄 논문 PDF 보기 (12.00p 본문 + 33편 참고문헌)](Warewall-Paper/main.pdf) · [📐 v6 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v6 실측 리포트](Warewall-code/results/REPORT.md)
 
 </div>
 
@@ -64,24 +64,24 @@ flowchart LR
 
 ---
 
-## ⚡ 한눈에 보는 v5 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
+## ⚡ 한눈에 보는 v6 통합 최종 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
 
-> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`), 50 TBW 일수는 50 TBW($50\times 10^{12}$ B) 및 $\text{WAF}_{\text{FTL}}=1$ 조건부 호스트 쓰기 추정치로 통일했습니다. 모든 실험은 커널 패치·`CAP_BPF`·`UID 0` 없이 순정 Raspberry Pi OS에서 실측되었습니다.
+> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`)를 사용하며, **호스트 가시 블록 쓰기** · **원장 차감($\hat{D}_i$)** · **명목 리필률 보존($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$)** · **단독 비용 추산 프록시(`ops × solo_cost`)**를 엄격히 구분해 보고합니다. 50 TBW 일수는 제조사 호스트 쓰기 정격 및 $\text{WAF}_{\text{FTL}}=1$ 조건부 예시 추정치입니다.
 
-| 핵심 지표 | Linux 기본 (`none`) | 데이터 `io.max` (`API` / `data_only`) | 절제/비교군 | **🧱 WearWall v5** | 개선 효과 |
+| 핵심 지표 | Linux 기본 (`none`) | 데이터 `io.max` (`API` / `data_only`) | 절제/비교군 | **🧱 WearWall v6 (통합 최종 바이너리)** | 개선 효과 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **독립 개별 애드온 60초 검증 (`350 KiB/s` 각)** | Atom 2,445 (`6.99×`) · MQTT 2,482 (`7.09×`) | Atom 2,638 (`7.54×`) · MQTT 2,668 (`7.62×`) | `SQLite` 184.9 / 197.7 TPS | **Atom 365.7 (`1.04×`) · MQTT 379.6 (`1.08×`) · SQLite 487.0 TPS (`7.15 ms` P99)** | **원장(`726.3`)과 2.6% 일치 · `2.63×` TPS · 드레인 `0.09%`** |
-| **Matched-Rate Oracle 대비 (`3×15s`)** | — | — | 앱내 Oracle `461.2 ± 26.7 TPS` | **무수정 WearWall v5 `472.8 ± 67.6 TPS` (`P99 7.16 ms`)** | **앱 수정 없이 Oracle 동등 회복** |
-| **5종 요인 분해 Ablation (`2×15s`, 캡 `700`)** | Open Raw `+119.5%` | Open+Folio `+119.6%` | +RLS `+40.2%` / No-Folio `+20.7%` | **Full WearWall `642.6 KiB/s` (`-8.2%`) · `499.9 TPS`** | **3개 구성요소 전부 필수 실증** |
-| **3쌍 완전 미학습 15초 양방향 Shapley** | 평균 오차 `32.21 pp` (`47~49 pp`) | — | 단일 앵커 OOS `4.53 pp` | **3쌍 평균 `2.36 pp`** (`4.29 / 1.88 / 0.92 pp`) | **Linux 대비 `13.6×` 정확** |
-| **엄격 보존 탄력 할당 (`30s`, $R_{\text{dev}}=3.0$)** | 정적 캡 `204.5 TPS` (`P99 101.4 ms`) | — | — | **`297.9 TPS` (`+45.7%`, `P99 51.1 ms`) · `sum Q = 3,072 KiB/s` · 기상 피크 `3.28`** | **전 에포크 총량 보존 · 1에포크 회수** |
-| **1→32 멀티테넌트 큐·지연 스케일링** | — | — | — | **`N=32`: 정상 P50 `2 µs` / P99 `57 µs` · 힙 깊이 `16` · RSS `12.8 MiB` 고정** | **큐 적체 0 · 선형 CPU (`12.65%`)** |
-| **실구동 Docker 26.1.5 `overlay2` 4컨테이너** | HA `92.8 TPS` / P99 `26.05 ms` | API `io.max`: `89.4 TPS` (`memcg` off) | — | **HA `191.2 TPS` / P99 `11.44 ms` · `copy_up` `-89.6%`** | **`2.14×` TPS · P99 `-56.1%`** |
-| **8종 우회 벡터 + `O_SYNC` + `SIGURG`/HoL** | `3.0~8.2 MiB/s` 무방비 | 100% 뚫림 | `openat2` 보수적 트랩 | **전 8종 `-88.4~-99.84%` · `0 EINTR / 0 HoL` · `openat(O_RDONLY)` 0 notif RTT** | **Trapped RTT `7.28 µs` P50 (`0.34%` SD)** |
+| **통합 v6 300초(5분) 연속 내구성** | SQL `190.2 TPS` (`15.82 ms`) · `2.14 GiB` | — | 단독 추산 애드온 `5,233 KiB/s` | **SQL `474.6 TPS` (`2.50×`, `7.38 ms` P99) · 원장 `699.8 KiB/s` (`0.012%` 점화식) · 추산 `-84.1%` · `1.68 GiB` · RSS `12.25 MiB`** | **`3.19×` tx/GiB (`85.0k`) · `0.025%` 드레인** |
+| **통합 v6 실구동 Docker 26.1.5 `overlay2`** | HA `87.3 TPS` / P99 `62.87 ms` | API `io.max`: `89.4 TPS` (`25.32 ms`, `memcg` off) | — | **HA `182.3 TPS` (`2.09×` 기본 / `2.04×` API) · P99 `11.36 ms` (`-81.9%` / `-55.1%`) · 애드온 ops `-85.6%`** | **Logger `+31.0%` (0 paced) · `copy_up` `-89.6%`** |
+| **5×20초 쌍대차 Oracle & 페이싱 앱 비용** | — | — | 앱내 Oracle `453.4 ± 24.8 TPS` | **WearWall `441.6 ± 21.5 TPS` (쌍대차 `-11.8 ± 33.1 TPS`, `ΔP99 -0.14 ± 0.29 ms`) · 페이싱 앱 `P50 183 ms / P99 433 ms`** | **95% CI 0 포함 · 앱 비용 투명 보고** |
+| **매칭 윈도우 3쌍 비대칭 Shapley (Open vs Closed)** | 평균 오차 `34.12 pp` | — | **Open-Loop `1.53 pp`** | **Closed-Loop `2.12 pp`** (`2.60 / 0.41 / 3.34 pp`) | **Linux 대비 `16.1×–22.3×` 정확 · 귀속/집행 역할 분리** |
+| **부분 공여자 + 동시 기상 탄력 보존 (`30s`)** | 정적 캡 `126.3 TPS` (`P99 166.4 ms`) | — | 미할당 예비분 `0.4 MiB/s` | **`192.9 TPS` (`+52.7%`, `P99 105.7 ms`) · 600/600 에포크(`122` 부분공여) `sum Q = 3,072.0` · 동시기상 피크 `3.05 MiB/s`** | **전 에포크 항등 보존 · `+1.7%` 기상 피크** |
+| **비동기 버퍼드(`1 MiB/s`, NO `fsync`) 공존** | 무가드(즉시 차감): `0.78 MiB/s` (`2.25×` 누수) | — | — | **동기 전용 차감: 실제 `mmcblk0` `0.34 MiB/s` (`348 KiB/s`, 원장 `347.0 KiB/s`)** | **`delalloc` `jbd2` 오흡수 0** |
+| **1→32 실부하 Tracee RTT & 스케일링** | — | — | 슈퍼바이저 내부 `1–2 µs` | **`N=32`: 실제 Tracee RTT `P50 23.0 µs / P99 94.0 µs` (`<0.8%` SD) · 힙 `16` · CPU `12.68%` (1코어 / `3.17%` 4코어) · RSS `12.8 MiB`** | **큐 적체 0 · 선형 CPU 스케일링** |
+| **8종 우회 벡터 + `O_SYNC` + `SIGURG`/HoL** | `3.0~8.2 MiB/s` 무방비 | 100% 뚫림 | 명목 `350` / 8s 버스트 상한 `358 KiB/s` | **실측 `340.5–374.7 KiB/s` (`95–105%` 상한, `-88.4~-99.84%`) · `0 EINTR / 0 HoL` · `openat(O_RDONLY)` 0 notif RTT** | **무부하 Tracee RTT `7.28 µs` P50** |
 
 ---
 
-## 🏗️ WearWall v5 3-Layer 폐루프 아키텍처 (커널 무수정 · 2단계 기상 재검증 · OCI 호환)
+## 🏗️ WearWall v6 3-Layer 폐루프 아키텍처 (커널 무수정 · 정확한 리필률/원장 항등식 · OCI 호환)
 
 <div align="center">
 <img src="docs/assets/fig3_arch.png" width="92%" alt="WearWall v5 3-Layer Closed-Loop Architecture"/>

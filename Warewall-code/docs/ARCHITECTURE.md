@@ -17,17 +17,17 @@ Although each container receives an isolated directory, mount namespace, and `cg
 
 ---
 
-## 2. Three-Layer Closed-Loop Architecture (v5)
+## 2. Three-Layer Closed-Loop Architecture (v6)
 
 ```text
 +-----------------------------------------------------------------------------+
-| Layer 3: Closed-Loop Causality Controller (src/wearwall_gate.c, 1,895 LOC)  |
-|  - S_meta / S_data ext4 fdatasync pigeonhole jbd2 transaction conservation  |
-|  - Primitive-only NNLS prior:  a*H + b*M + g*S_meta + (a+2b+g)*S_data_eff   |
-|  - Cross-epoch delayed-writeback reconciliation (pending_dirty_bytes, 30s)  |
-|  - Covariance-Gated MAP-RLS (lambda_i in [0.05, 3.5], <1.8% excited bias)   |
-|  - Residual debit (floored at -4*B_i, recording clipped_debt_bytes)         |
-|  - Disjoint Donor-Borrower Elastic Allocator (strict sum Q_i^eff <= R_dev)  |
+| Layer 3: Best-Effort Closed-Loop Controller (src/wearwall_gate.c, 1,980 LOC)|
+|  - Globally capped inverse-rate ext4 fdatasync estimator (sum S_data<=d_tx) |
+|  - Sync-only immediate dwb subtraction + pending_dirty_bytes (30s decay)    |
+|  - Covariance-Gated Regularized RLS heuristic (lambda_i in [0.05, 3.5])     |
+|  - Disjoint Donor-Borrower Elastic Allocator (exact sum Q_i^eff === R_dev;  |
+|    unallocated reserve R_res = R_dev - (A + D) over ALL N containers!)      |
+|  - Exact ledger recurrence: sum D_i === B_i + R_eff - T_i(T) + clip (0.012%)|
 |  - Single-open O_SYNC userspace-boundary SIGSTOP/SIGCONT (104.7% ceiling)   |
 +-----------------------------^-------------------------------+---------------+
                               | 50 ms telemetry               | lambda_i, tau
@@ -36,8 +36,8 @@ Although each container receives an isolated directory, mount namespace, and `cg
 |  - /sys/block/mmcblk0/stat + jbd2/info   |  |  - SECCOMP_RET_USER_NOTIF +   |
 |  - Three-Tier Socket-Immune Accounting:  |  |    WAIT_KILLABLE_RECV (0 EINTR|
 |    (1) Native cgroup v2 io.stat wbytes   |  |    under 100 Hz Go SIGURG)    |
-|    (2) net/dev TX sub + pipe guard +     |  |  - Strict AUDIT_ARCH_AARCH64  |
-|        ARM64 16 KiB sub-block (0.25/0.45)|  |  - Kernel cBPF flag bitmasks: |
+|    (2) Runtime-guarded (PAGESIZE>f_bsize)|  |  - Strict AUDIT_ARCH_AARCH64  |
+|        net/dev TX sub + pipe guard       |  |  - Kernel cBPF flag bitmasks: |
 |    (3) jbd2_tx floor + idle bg bucket    |  |    openat(O_RDONLY: 0 notif), |
 |  - Optional Privileged Extension:        |  |    openat2 trapped conserv.,  |
 |    bpf/wearwall_attrib.bpf.c (296 LOC,   |  |    pwritev2, msync, sfr,      |

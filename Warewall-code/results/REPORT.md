@@ -1,6 +1,16 @@
-# WearWall v5 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
+# WearWall v6 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
 
-Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`); 50 TBW ($50\times 10^{12}$ B) day figures are projected host-write endurance conditional on $\text{WAF}_{\text{FTL}}=1$.
+Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`); 50 TBW ($50\times 10^{12}$ B) day figures are illustrative host-write projections conditional on vendor host-write ratings and $\text{WAF}_{\text{FTL}}=1$.
+
+## 0A. WearWall v6 Unified Final-Binary Validation (SOSP / FAST Hardening Suite)
+
+- **Unified v6 300-Second Run (`exp_v6_a`):** `none` `190.2 TPS` (`P99 15.82 ms`, `2.141 GiB`, solo-inferred add-ons `5232.8 KiB/s`) -> **`wearwall_v6` `474.6 TPS` (`2.50x`, `P99 7.38 ms`, `-53.4%`)**, ledger **`699.8 KiB/s` (`99.97%` of 700 cap; exact recurrence identity `105177.4 vs 105190.4 KiB = 0.012%`, `clipped=0 KiB`, `forced=14`)**, solo-inferred add-ons **`412.6 / 419.8 KiB/s` (`-84.1%`)**, paced add-on latency `Atom P50/P99 = 173.1/499.1 ms`, `1.676 GiB` (`-21.7%`, drain `0.025%`), `84,951 tx/GiB` (`3.19x`), RSS flat `12.25 MiB`, CPU `2.91%` (1-core).
+- **Unified v6 Live 4-Container Docker `overlay2` (`exp_v6_a`):** Alone `268.5 TPS` (`7.48 ms`) -> Default `87.3 TPS` (`62.87 ms`) -> **`docker_wearwall_v6` `182.3 TPS` (`2.09x` vs default, `2.04x` vs API `io.max`), `P99 11.36 ms` (`-81.9%` vs default, `-55.1%` vs API), add-on ops `-85.6%` (`P50 168.1 ms`, `P99 868.6 ms`)**.
+- **5x20s Interleaved Matched-Rate Oracle (`exp_v6_b`):** Oracle `453.4 +/- 24.8 TPS` vs WearWall `441.6 +/- 21.5 TPS` — **Paired Diff $\Delta$TPS = `-11.8 +/- 33.1`, $\Delta$P99 = `-0.14 +/- 0.29 ms`** (both 95% CIs include zero); paced app cost `AtomicJSON P50/P99 = 183.1/433.3 ms`.
+- **Partial-Donor + Simultaneous-Wakeup + Unallocated-Reserve Elastic (`exp_v6_c`):** Across all 600 50 ms epochs (**`122` partial-donor epochs**), **`max_50ms_sumQ = 3072.0 KiB/s <= 3,072.0`**, SQLite **`+52.7%`** (`126.3 -> 192.9 TPS`, P99 `-36.5%`), simultaneous-wakeup 1s peak **`3.05 MiB/s` (`+1.7%`)**.
+- **Concurrent Async Buffered Writer (`1 MiB/s`, NO `fsync`) + `AtomicJSON` (`350 KiB/s`, `exp_v6_c`):** Sync-only immediate subtraction caps actual `mmcblk0` host writes to **`0.34 MiB/s` (`348 KiB/s`)**, ledger **`347.0 KiB/s`** (solo-inferred `387.3 KiB/s`, vs `0.78 MiB/s` = `2.25x` leak before sync-only guard).
+- **Matched-Window Asymmetric 3-Pair Shapley (`exp_v6_d`):** **Open-Loop `1.53 pp`**, **Closed-Loop `2.12 pp`** vs Linux `34.12 pp` (**`16.1x–22.3x` lower**).
+- **Loaded Tracee-Side RTT (`N=1 -> 32`, `exp_v6_d`):** Supervisor-internal stays `1–2 us` P50 (`3–7 us` P99), while loaded tracee-side `/dev/shm ftruncate` RTT scales gently from **`14.0` to `23.0 us` P50** (`P99 50.0 -> 94.0 us`), CPU **`12.68%` (1-core) / `3.17%` (4-core)**, RSS flat **`12.8 MiB`**.
 
 ## 0. v5 Independent Per-Tenant Quota Verification, Matched-Rate Oracle & Factorial Ablation
 

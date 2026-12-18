@@ -1,0 +1,160 @@
+{
+  "a1_300s_v6_endurance": {
+    "none": {
+      "wall_s": 300.43,
+      "core_tps": 190.21,
+      "core_ops": 57062,
+      "core_p50_ms": 4.667,
+      "core_p99_ms": 15.82,
+      "atomic_ops": 9734,
+      "atomic_p50_ms": 28.813,
+      "atomic_p99_ms": 83.318,
+      "mqtt_ops": 9732,
+      "mqtt_p50_ms": 28.823,
+      "mqtt_p99_ms": 83.079,
+      "logger_ops": 9134,
+      "logger_paced": 0,
+      "indep_atom_kib_s": 2600.9,
+      "indep_atom_ratio": 7.431,
+      "indep_mqtt_kib_s": 2631.9,
+      "indep_mqtt_ratio": 7.52,
+      "indep_addons_kib_s": 5232.8,
+      "ledger_atom_kib_s": 2659.6,
+      "ledger_mqtt_kib_s": 2665.2,
+      "ledger_addons_kib_s": 5324.7,
+      "host_gib": 2.141,
+      "host_mib_s": 7.299,
+      "peak_1s_host_mib_s": 11.152,
+      "post_sync_drain_kib": 340.0,
+      "post_sync_drain_pct": 0.015,
+      "shared_bg_kib": 1524.8,
+      "re_deferred_total": 0,
+      "forced_releases_total": 0,
+      "forced_release_kib": 0.0,
+      "clipped_debt_kib": 0.0,
+      "terminal_tokens_kib": 128.0,
+      "ledger_identity_atom_kib": {
+        "lhs_attrib": 799015.5,
+        "rhs_recurrence": 0.0
+      },
+      "ledger_identity_mqtt_kib": {
+        "lhs_attrib": 800695.7,
+        "rhs_recurrence": 0.0
+      },
+      "supervisor_cpu_pct": 3.08,
+      "supervisor_rss_mib": 12.25,
+      "tx_per_gib": 26647.6,
+      "productive_write_pct": 30.0
+    },
+    "wearwall": {
+      "wall_s": 300.58,
+      "core_tps": 474.63,
+      "core_ops": 142390,
+      "core_p50_ms": 1.518,
+      "core_p99_ms": 7.376,
+      "atomic_ops": 1545,
+      "atomic_p50_ms": 173.118,
+      "atomic_p99_ms": 499.138,
+      "mqtt_ops": 1553,
+      "mqtt_p50_ms": 170.062,
+      "mqtt_p99_ms": 500.993,
+      "logger_ops": 9604,
+      "logger_paced": 2002,
+      "indep_atom_kib_s": 412.6,
+      "indep_atom_ratio": 1.179,
+      "indep_mqtt_kib_s": 419.8,
+      "indep_mqtt_ratio": 1.199,
+      "indep_addons_kib_s": 832.4,
+      "ledger_atom_kib_s": 349.9,
+      "ledger_mqtt_kib_s": 349.9,
+      "ledger_addons_kib_s": 699.8,
+      "host_gib": 1.676,
+      "host_mib_s": 5.71,
+      "peak_1s_host_mib_s": 8.256,
+      "post_sync_drain_kib": 444.0,
+      "post_sync_drain_pct": 0.025,
+      "shared_bg_kib": 1497.0,
+      "re_deferred_total": 4442,
+      "forced_releases_total": 14,
+      "forced_release_kib": 218.3,
+      "clipped_debt_kib": 0.0,
+      "terminal_tokens_kib": 18.6,
+      "ledger_identity_atom_kib": {
+        "lhs_attrib": 105177.4,
+        "rhs_recurrence": 105190.4
+      },
+      "ledger_identity_mqtt_kib": {
+        "lhs_attrib": 105169.2,
+        "rhs_recurrence": 105184.7
+      },
+      "supervisor_cpu_pct": 2.91,
+      "supervisor_rss_mib": 12.25,
+      "tx_per_gib": 84950.6,
+      "productive_write_pct": 85.8
+    }
+  },
+  "a2_docker_overlay2_v6": {
+    "docker_alone": {
+      "wall_s": 15.88,
+      "core_tps": 268.51,
+      "core_p50_ms": 3.614,
+      "core_p99_ms": 7.477,
+      "host_mmc_mib_s": 4.877,
+      "post_sync_drain_kib": 212.0
+    },
+    "docker_default": {
+      "wall_s": 16.81,
+      "core_tps": 87.35,
+      "core_p50_ms": 10.155,
+      "core_p99_ms": 62.872,
+      "host_mmc_mib_s": 7.527,
+      "post_sync_drain_kib": 336.0,
+      "atomic_ops": 606,
+      "atomic_p99_ms": 79.681,
+      "mqtt_ops": 609,
+      "mqtt_p99_ms": 79.44,
+      "logger_ops": 487,
+      "indep_atom_kib_s": 2893.1,
+      "indep_mqtt_kib_s": 2942.7
+    },
+    "docker_wearwall_v6": {
+      "wall_s": 18.35,
+      "core_tps": 182.28,
+      "core_p50_ms": 4.747,
+      "core_p99_ms": 11.359,
+      "host_mmc_mib_s": 5.475,
+      "post_sync_drain_kib": 308.0,
+      "atomic_ops": 86,
+      "atomic_p50_ms": 168.117,
+      "atomic_p99_ms": 868.597,
+      "mqtt_ops": 89,
+      "mqtt_p50_ms": 162.807,
+      "mqtt_p99_ms": 871.407,
+      "logger_ops": 638,
+      "indep_atom_kib_s": 460.2,
+      "indep_mqtt_kib_s": 482.1,
+      "slot_names_notifs": [
+        [
+          "ha_sqlite",
+          2776,
+          1
+        ],
+        [
+          "mosq_atomic",
+          348,
+          321
+        ],
+        [
+          "mosq_mqtt",
+          358,
+          330
+        ],
+        [
+          "mosq_log",
+          642,
+          0
+        ]
+      ]
+    }
+  }
+}
