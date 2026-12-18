@@ -17,31 +17,33 @@ Although each container receives an isolated directory, mount namespace, and `cg
 
 ---
 
-## 2. Three-Layer Closed-Loop Architecture (v4)
+## 2. Three-Layer Closed-Loop Architecture (v5)
 
 ```text
 +-----------------------------------------------------------------------------+
-| Layer 3: Closed-Loop Causality Controller (src/wearwall_gate.c, 1,660 LOC)  |
-|  - Primitive-only NNLS prior:  C_hat_i = alpha*H_i + beta*M_i + gamma*S_i   |
-|  - Covariance-Gated MAP-RLS (lambda_i in [0.05, 3.5], damped 0.5*g*innov,   |
-|    conditional shrink = 0.0005 + 0.006 * ((P_ii-0.02)/0.48)^2; <1.8% bias)  |
-|  - Exact 50 ms residual debit (floored at -4*B_i; -8*B_i for O_SYNC loops)  |
-|  - Endurance-derived cap R_dev = TBW / T_life + elastic slack borrowing     |
+| Layer 3: Closed-Loop Causality Controller (src/wearwall_gate.c, 1,895 LOC)  |
+|  - S_meta / S_data ext4 fdatasync pigeonhole jbd2 transaction conservation  |
+|  - Primitive-only NNLS prior:  a*H + b*M + g*S_meta + (a+2b+g)*S_data_eff   |
+|  - Cross-epoch delayed-writeback reconciliation (pending_dirty_bytes, 30s)  |
+|  - Covariance-Gated MAP-RLS (lambda_i in [0.05, 3.5], <1.8% excited bias)   |
+|  - Residual debit (floored at -4*B_i, recording clipped_debt_bytes)         |
+|  - Disjoint Donor-Borrower Elastic Allocator (strict sum Q_i^eff <= R_dev)  |
 |  - Single-open O_SYNC userspace-boundary SIGSTOP/SIGCONT (104.7% ceiling)   |
 +-----------------------------^-------------------------------+---------------+
                               | 50 ms telemetry               | lambda_i, tau
 +-----------------------------+------------+  +---------------v---------------+
-| Layer 1: Unprivileged 50 ms Telemetry    |  | Layer 2: Async Pre-Lock Gate  |
+| Layer 1: 50 ms Host Telemetry            |  | Layer 2: Async Pre-Lock Gate  |
 |  - /sys/block/mmcblk0/stat + jbd2/info   |  |  - SECCOMP_RET_USER_NOTIF +   |
 |  - Three-Tier Socket-Immune Accounting:  |  |    WAIT_KILLABLE_RECV (0 EINTR|
 |    (1) Native cgroup v2 io.stat wbytes   |  |    under 100 Hz Go SIGURG)    |
-|    (2) Container net/dev TX subtraction  |  |  - Strict AUDIT_ARCH_AARCH64  |
-|        + wchar > 1.25*wb pipe guard      |  |  - Kernel BPF flag bitmasks:  |
-|    (3) jbd2_tx physical conservation flr |  |    openat/openat2(CREAT|SYNC) |
-|  - Optional Privileged Extension:        |  |    pwritev2, msync, sfr,      |
-|    bpf/wearwall_attrib.bpf.c (296 LOC,   |  |    io_uring_setup -EPERM      |
-|    jbd2_* + Linux 6.18 lsm/uring_allowed)|  |  - Async epoll+timerfd heap   |
-|                                          |  |    + OCI --daemon-sock        |
+|    (2) net/dev TX sub + pipe guard +     |  |  - Strict AUDIT_ARCH_AARCH64  |
+|        ARM64 16 KiB sub-block (0.25/0.45)|  |  - Kernel cBPF flag bitmasks: |
+|    (3) jbd2_tx floor + idle bg bucket    |  |    openat(O_RDONLY: 0 notif), |
+|  - Optional Privileged Extension:        |  |    openat2 trapped conserv.,  |
+|    bpf/wearwall_attrib.bpf.c (296 LOC,   |  |    pwritev2, msync, sfr,      |
+|    jbd2_* + Linux 6.18 lsm/uring_allowed)|  |    io_uring_setup -EPERM      |
+|                                          |  |  - Two-phase wakeup re-check  |
+|                                          |  |    epoll+timerfd heap (<=40)  |
 +------------------------------------------+  +-------------------------------+
 ```
 
@@ -63,7 +65,8 @@ Although each container receives an isolated directory, mount namespace, and `cg
 
 ---
 
-## 3. Scope, NVMe Boundary & Turnkey Root Scripts
+## 3. Scope, Host Permissions, NVMe Boundary & Turnkey Root Scripts
 
-1. **Edge Flash vs. Datacenter NVMe Scoping:** Honest tracee-side RTT averages **`10.42 us`** (`7.28 us` P50; `0.00 us` fast-path `openat(O_RDONLY)`), representing **`0.34%`** of `3.05 ms` microSD sync commits vs. **`20.8%`** of `50 us` datacenter NVMe flushes. `WearWall` is scoped specifically to edge microSD/eMMC storage.
-2. **Root/Reboot Evaluation Kit:** `experiments/run_v4_root_suite.sh` packages turnkey scripts for root-accessible hosts: `exp_v4_root_fs_baselines.py` (`ext4 fast_commit`, per-container loopback `ext4`, `F2FS` without reboot) and `exp_v4_root_memcg_iomax.py` (real `memcg+blkcg` Docker Engine API `io.max` after `cgroup_enable=memory` reboot).
+1. **Host Permissions & Process Visibility:** Requires no kernel patches, no `CAP_BPF`/`CAP_SYS_ADMIN`, and no `UID 0`, but is not privilege-free: the host daemon requires read visibility into `/sys/block/<dev>/stat`, `/proc/fs/jbd2/*/info`, and supervised container `/proc/<pid>/io` (matching container UID or `hidepid=0`), write access to the listener socket directory, matching-UID `SIGSTOP`/`SIGCONT` permission for single-open `O_SYNC`, and OCI runtime seccomp stacking.
+2. **Edge Flash vs. Datacenter NVMe Scoping:** Honest tracee-side RTT averages **`10.42 us`** (`7.28 us` P50; `openat(O_RDONLY)` incurs zero userspace notification round trips within run-to-run variance), representing **`0.34%`** of `3.05 ms` microSD sync commits vs. **`20.8%`** of `50 us` datacenter NVMe flushes. `WearWall` is scoped specifically to edge microSD/eMMC storage.
+3. **Root/Reboot Evaluation Kit:** `experiments/run_v4_root_suite.sh` packages turnkey scripts for root-accessible hosts: `exp_v4_root_fs_baselines.py` (`ext4 fast_commit`, per-container loopback `ext4`, `F2FS` without reboot) and `exp_v4_root_memcg_iomax.py` (real `memcg+blkcg` Docker Engine API `io.max` after `cgroup_enable=memory` reboot).

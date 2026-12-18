@@ -1,20 +1,19 @@
 \section{Related Work}
 \label{sec:related}
 
-\WEARWALL builds on four lines of research covering Linux I/O isolation, scalable journaling, flash endurance management, and container resource escapes.
+\noindent\textbf{Linux I/O isolation and culprit attribution.}
+Split-Level I/O Scheduling~\cite{yang2015split} and Enlightening the I/O Path~\cite{kim2017enlightening} propagate process context across page cache, journal, and block layer, \texttt{IOCost}~\cite{heo2022iocost} models SSD latency in \texttt{cgroup v2} alongside cgroup writeback~\cite{linux2026cgroupv2}, and SchedBlame~\cite{li2026schedblame} uses privileged eBPF on stock kernels to attribute CPU contention.
+In contrast, \WEARWALL requires zero kernel patches or \texttt{CAP\_BPF} and reconciles aggregate host block residuals to close the root-cgroup \texttt{jbd2} blind spot.
 
-\noindent\textbf{Linux I/O isolation and cgroup accounting.}
-Split-Level I/O Scheduling~\cite{yang2015split} and Enlightening the I/O Path~\cite{kim2017enlightening} propagate process context across the page cache, journal, and block layer to eliminate priority inversions and misattributed writeback, while Meta's \texttt{IOCost}~\cite{heo2022iocost} models nonlinear SSD latency in \texttt{cgroup v2} and cgroup writeback associates buffered data pages with owning cgroups~\cite{linux2026cgroupv2}.
-In contrast to kernel-invasive schedulers, \WEARWALL requires zero kernel modifications and closes the complementary root-cgroup \texttt{jbd2} blind spot that never enters per-container block queues.
-
-\noindent\textbf{Filesystem journaling scalability and partitioning.}
-IceFS~\cite{lu2014icefs} isolates on-disk metadata into per-cube journals, while iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, and DJFS~\cite{yoo2025djfs} parallelize logging at file, core, or directory granularity, and FastCommit~\cite{shirwadkar2024fastcommit} adds logical journaling to \texttt{ext4}.
-In contrast to custom filesystems or modified kernels, \WEARWALL runs atop stock \texttt{ext4/jbd2} without format changes and enforces wear quotas even when operations revert from \texttt{fast\_commit} to full commits.
+\noindent\textbf{Journaling scalability and I/O amplification.}
+Mohan et al.~\cite{mohan2017ioamp} separate synchronous journal writes from checkpoint amplification across Linux filesystems.
+IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} partition or compress journal logging.
+In contrast, \WEARWALL runs atop stock \texttt{ext4/jbd2} without format changes and bounds combined journal and checkpoint writes per container.
 
 \noindent\textbf{Flash endurance and multi-tenant SSD isolation.}
-FlashBlox~\cite{huang2017flashblox} and DC-Store~\cite{kwon2020dcstore} partition SSD channels, dies, or multi-stream queues, ZNSwap~\cite{bergman2022znswap} and eFDP~\cite{moon2026efdp} exploit ZNS and FDP via eBPF to lower NAND amplification, and Zhang et al.~\cite{zhang2019mobileflash} characterize flash exhaustion from mobile sync writes.
-Because commodity microSD and eMMC devices lack ZNS, multi-stream, and FDP hardware, \WEARWALL bounds metadata amplification before requests arrive at the flash controller.
+FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} isolate channels, ZNS, or FDP SSDs, and Zhang et al.~\cite{zhang2019mobileflash} characterize mobile flash wear.
+Because commodity microSD/eMMC devices lack ZNS/FDP hardware, \WEARWALL bounds amplification before requests enter the controller.
 
-\noindent\textbf{Container resource escapes and seccomp interposition.}
-Houdini's Escape~\cite{gao2019houdini} demonstrates uncharged kernel cgroup escapes, Satou and Kourai~\cite{satou2021overlayfs} analyze OverlayFS copy-on-write amplification, FREE~\cite{wang2026free} uncovers host MicroVM escapes, and \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp} enables userspace supervision in \texttt{runc} and LXD.
-\WEARWALL extends these insights to benign crash-consistent edge metadata churn via asynchronous \texttt{epoll+timerfd} scheduling and BPF flag filtering.
+\noindent\textbf{Container escapes and syscall interposition.}
+Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} analyze cgroup, OverlayFS, and MicroVM escapes, while \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp}, Nexpoline~\cite{yang2024nexpoline}, and Programmable Seccomp~\cite{jia2023seccomp} explore userspace, rewritten, and eBPF syscall interposition.
+\WEARWALL runs on stock ARM64 kernels without kernel patches or app rewriting via cBPF flag filtering and asynchronous \texttt{epoll+timerfd} pacing.

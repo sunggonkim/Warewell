@@ -14,26 +14,26 @@
 \node[font=\scriptsize\bfseries, text=cWW, anchor=north west] at ([xshift=4pt,yshift=-2pt]gate.north west)
   {Layer 2: Async Pre-Lock Gate (\texttt{USER\_NOTIF}, \texttt{epoll+timerfd})};
 \node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.1cm] (g1) at (0, 0.90)   {\ding{182} Fast pass (7.3~$\mu$s P50)};
-\node[box, fill=cNaiveL, draw=cNaive, font=\tiny, minimum width=2.25cm] (g2) at (2.8, 0.90) {\ding{183} Min-heap delay (0 locks)};
-\node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.25cm] (g3) at (5.6, 0.90) {\ding{182} Flags BPF (\texttt{O\_CREAT}/\texttt{RWF})};
+\node[box, fill=cNaiveL, draw=cNaive, font=\tiny, minimum width=2.25cm] (g2) at (2.8, 0.90) {\ding{183} 2-Phase Recheck (0 locks)};
+\node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.25cm] (g3) at (5.6, 0.90) {\ding{182} BPF Flags (\texttt{openat}/\texttt{RWF})};
 
 \draw[dashed, mute, line width=0.6pt] (-1.35, 0.38) -- (11.1, 0.38);
 \node[font=\tiny\itshape, text=mute, anchor=south east] at (7.95, 0.40) {Userspace};
 \node[font=\tiny\itshape, text=mute, anchor=north east] at (7.95, 0.36) {Stock Linux 6.18 Kernel (Zero Mod.)};
 
 \node[box, fill=cBlueL, draw=cBlue, minimum width=3.55cm, minimum height=0.84cm] (kern) at (1.35, -0.46)
-  {\textbf{VFS / \texttt{ext4} / Shared \texttt{jbd2}}\\{\tiny Zero journal lock held while paced}\\{\tiny \texttt{openat(O\_RDONLY)}: 0.0~$\mu$s BPF ALLOW}};
+  {\textbf{VFS / \texttt{ext4} / Shared \texttt{jbd2}}\\{\tiny Zero journal lock held while paced}\\{\tiny \texttt{openat(O\_RDONLY)}: 0 notif RTT (BPF)}};
 \node[box, fill=cTealL, draw=cTeal, minimum width=3.55cm, minimum height=0.84cm] (ebpf) at (6.05, -0.46)
   {\textbf{Layer 1: Telemetry (50~ms)}\\{\tiny \texttt{mmcblk0}+\texttt{jbd2}+\texttt{io.stat}/socket guard}\\{\tiny Opt. priv: eBPF + \texttt{lsm/uring\_allowed}}};
 
 \node[box, fill=cGlobL, draw=cGlob, line width=0.8pt, minimum width=2.95cm, minimum height=2.68cm] (ctrl) at (9.55, 1.82)
   {\textbf{Layer 3: Closed-Loop}\\[2pt]
-   {\tiny \ding{184} Causality Split}\\
-   {\tiny $C_i = \alpha H_i + \beta M_i + \gamma S_i$}\\[2pt]
+   {\tiny \ding{184} Causality + Delay-WB}\\
+   {\tiny $S_{\text{meta}}$/$S_{\text{data}}$ + Folio Guard}\\[2pt]
    {\tiny Cov-Gated MAP-RLS}\\
    {\tiny $\lambda_i\in[0.05,3.5]$ + Debit}\\[2pt]
    {\tiny \ding{185} Wear Token Bucket}\\
-   {\tiny Elastic Slack $R_{\text{dev}}$}\\
+   {\tiny Strict Elastic $\sum Q_i\!\le\!R_{\text{dev}}$}\\
    {\tiny + \texttt{O\_SYNC} \texttt{SIGSTOP} Net}};
 
 \draw[arr, draw=cGreen] (t1.south) -- (t1.south |- gate.north);

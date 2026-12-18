@@ -426,7 +426,10 @@ int main(int argc, char **argv)
          * Realistic IoT store-and-forward telemetry/MQTT spool queue:
          * Persist incoming 512B message to spool dir (create + write + fsync),
          * then dequeue/remove after ack (unlink + periodic dir fsync).
+         * Optional extra (>1) = target rate in 0.1 Hz units? Keep extra as ops/s if argc >= 6!
          */
+        double rate_hz = (argc >= 6) ? atof(argv[5]) : 0.0;
+        double gap = (rate_hz > 0.0) ? (1.0 / rate_hz) : 0.0;
         char msg[512];
         memset(msg, 'M', sizeof(msg));
         while (now_s() < t_end) {
@@ -438,10 +441,49 @@ int main(int argc, char **argv)
             close(fd);
             unlink(p1);
             fsync(dir_fd);
-            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            double dt = now_s() - ts;
+            if (nlat < max_lats) lats[nlat++] = dt * 1000.0;
             logical_bytes += sizeof(msg);
             ops++;
+            if (gap > 0.0) {
+                double rem = gap - dt;
+                if (rem > 0.0) {
+                    struct timespec sl = { (time_t)rem, (long)((rem - (time_t)rem) * 1e9) };
+                    nanosleep(&sl, NULL);
+                }
+            }
         }
+    } else if (strcmp(mode, "atomic_json_rate") == 0) {
+        double rate_hz = (argc >= 6) ? atof(argv[5]) : 10.0;
+        double gap = (rate_hz > 0.0) ? (1.0 / rate_hz) : 0.0;
+        snprintf(p1, sizeof(p1), "%s/state_%d.json.tmp", dir, (int)getpid());
+        snprintf(p2, sizeof(p2), "%s/state_%d.json", dir, (int)getpid());
+        char jbuf[256];
+        while (now_s() < t_end) {
+            double ts = now_s();
+            int n = snprintf(jbuf, sizeof(jbuf),
+                "{\"entity\":\"sensor.temp_01\",\"seq\":%llu,\"val\":24.7,\"unit\":\"C\","
+                "\"updated\":\"2026-12-17T23:45:00Z\",\"status\":\"ok\",\"pad\":\"%080llu\"}\n",
+                (unsigned long long)ops, (unsigned long long)ops);
+            int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            (void)write(fd, jbuf, (size_t)n);
+            fsync(fd);
+            close(fd);
+            rename(p1, p2);
+            fsync(dir_fd);
+            double dt = now_s() - ts;
+            if (nlat < max_lats) lats[nlat++] = dt * 1000.0;
+            logical_bytes += (uint64_t)n;
+            ops++;
+            if (gap > 0.0) {
+                double rem = gap - dt;
+                if (rem > 0.0) {
+                    struct timespec sl = { (time_t)rem, (long)((rem - (time_t)rem) * 1e9) };
+                    nanosleep(&sl, NULL);
+                }
+            }
+        }
+        unlink(p1); unlink(p2);
     } else if (strcmp(mode, "crashloop_log") == 0) {
         /*
          * Realistic buggy container stuck in a retry/error loop writing

@@ -1,0 +1,172 @@
+{
+  "1_open_raw": {
+    "core_tps_mean": 430.1,
+    "core_p99_mean": 8.1,
+    "indep_addons_kib_s_mean": 1536.1,
+    "ledger_addons_kib_s_mean": 979.0,
+    "indep_err_pct_mean": 119.5,
+    "peak_1s_host_mib_s_mean": 9.62,
+    "trials": [
+      {
+        "core_tps": 437.06,
+        "core_p99_ms": 7.848,
+        "indep_addons_kib_s": 1535.9,
+        "ledger_addons_kib_s": 971.7,
+        "indep_err_pct": 119.4,
+        "peak_1s_host_mib_s": 9.749,
+        "atomic_ops": 146,
+        "mqtt_ops": 146,
+        "atom_lambda": 1.0,
+        "mqtt_lambda": 1.0
+      },
+      {
+        "core_tps": 423.13,
+        "core_p99_ms": 8.353,
+        "indep_addons_kib_s": 1536.2,
+        "ledger_addons_kib_s": 986.4,
+        "indep_err_pct": 119.5,
+        "peak_1s_host_mib_s": 9.497,
+        "atomic_ops": 146,
+        "mqtt_ops": 146,
+        "atom_lambda": 1.0,
+        "mqtt_lambda": 1.0
+      }
+    ]
+  },
+  "2_open_folio": {
+    "core_tps_mean": 437.6,
+    "core_p99_mean": 7.75,
+    "indep_addons_kib_s_mean": 1537.1,
+    "ledger_addons_kib_s_mean": 1832.9,
+    "indep_err_pct_mean": 119.6,
+    "peak_1s_host_mib_s_mean": 10.1,
+    "trials": [
+      {
+        "core_tps": 423.19,
+        "core_p99_ms": 7.976,
+        "indep_addons_kib_s": 1536.9,
+        "ledger_addons_kib_s": 1884.3,
+        "indep_err_pct": 119.6,
+        "peak_1s_host_mib_s": 10.256,
+        "atomic_ops": 146,
+        "mqtt_ops": 146,
+        "atom_lambda": 1.0,
+        "mqtt_lambda": 1.0
+      },
+      {
+        "core_tps": 451.99,
+        "core_p99_ms": 7.518,
+        "indep_addons_kib_s": 1537.2,
+        "ledger_addons_kib_s": 1781.6,
+        "indep_err_pct": 119.6,
+        "peak_1s_host_mib_s": 9.944,
+        "atomic_ops": 146,
+        "mqtt_ops": 146,
+        "atom_lambda": 1.0,
+        "mqtt_lambda": 1.0
+      }
+    ]
+  },
+  "3_rls_no_residual": {
+    "core_tps_mean": 450.0,
+    "core_p99_mean": 7.54,
+    "indep_addons_kib_s_mean": 980.8,
+    "ledger_addons_kib_s_mean": 1172.8,
+    "indep_err_pct_mean": 40.2,
+    "peak_1s_host_mib_s_mean": 9.56,
+    "trials": [
+      {
+        "core_tps": 453.93,
+        "core_p99_ms": 7.522,
+        "indep_addons_kib_s": 987.5,
+        "ledger_addons_kib_s": 1165.9,
+        "indep_err_pct": 41.1,
+        "peak_1s_host_mib_s": 9.668,
+        "atomic_ops": 89,
+        "mqtt_ops": 99,
+        "atom_lambda": 1.1046,
+        "mqtt_lambda": 1.3547
+      },
+      {
+        "core_tps": 446.02,
+        "core_p99_ms": 7.551,
+        "indep_addons_kib_s": 974.1,
+        "ledger_addons_kib_s": 1179.6,
+        "indep_err_pct": 39.2,
+        "peak_1s_host_mib_s": 9.447,
+        "atomic_ops": 90,
+        "mqtt_ops": 95,
+        "atom_lambda": 1.1149,
+        "mqtt_lambda": 1.2532
+      }
+    ]
+  },
+  "4_closed_no_folio": {
+    "core_tps_mean": 437.0,
+    "core_p99_mean": 7.48,
+    "indep_addons_kib_s_mean": 844.7,
+    "ledger_addons_kib_s_mean": 773.9,
+    "indep_err_pct_mean": 20.7,
+    "peak_1s_host_mib_s_mean": 8.42,
+    "trials": [
+      {
+        "core_tps": 430.37,
+        "core_p99_ms": 7.535,
+        "indep_addons_kib_s": 779.5,
+        "ledger_addons_kib_s": 763.2,
+        "indep_err_pct": 11.4,
+        "peak_1s_host_mib_s": 8.632,
+        "atomic_ops": 76,
+        "mqtt_ops": 72,
+        "atom_lambda": 1.5389,
+        "mqtt_lambda": 1.5917
+      },
+      {
+        "core_tps": 443.65,
+        "core_p99_ms": 7.418,
+        "indep_addons_kib_s": 909.9,
+        "ledger_addons_kib_s": 784.6,
+        "indep_err_pct": 30.0,
+        "peak_1s_host_mib_s": 8.199,
+        "atomic_ops": 68,
+        "mqtt_ops": 105,
+        "atom_lambda": 1.5163,
+        "mqtt_lambda": 1.1907
+      }
+    ]
+  },
+  "5_full_wearwall": {
+    "core_tps_mean": 499.9,
+    "core_p99_mean": 7.1,
+    "indep_addons_kib_s_mean": 642.6,
+    "ledger_addons_kib_s_mean": 740.2,
+    "indep_err_pct_mean": -8.2,
+    "peak_1s_host_mib_s_mean": 9.23,
+    "trials": [
+      {
+        "core_tps": 512.77,
+        "core_p99_ms": 6.865,
+        "indep_addons_kib_s": 602.0,
+        "ledger_addons_kib_s": 788.9,
+        "indep_err_pct": -14.0,
+        "peak_1s_host_mib_s": 9.054,
+        "atomic_ops": 57,
+        "mqtt_ops": 59,
+        "atom_lambda": 1.7883,
+        "mqtt_lambda": 1.4614
+      },
+      {
+        "core_tps": 487.08,
+        "core_p99_ms": 7.337,
+        "indep_addons_kib_s": 683.3,
+        "ledger_addons_kib_s": 691.5,
+        "indep_err_pct": -2.4,
+        "peak_1s_host_mib_s": 9.411,
+        "atomic_ops": 67,
+        "mqtt_ops": 66,
+        "atom_lambda": 1.523,
+        "mqtt_lambda": 1.432
+      }
+    ]
+  }
+}

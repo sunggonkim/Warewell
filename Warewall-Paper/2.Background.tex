@@ -7,20 +7,13 @@ This section examines edge flash constraints, traces how Linux's shared \texttt{
 \subsection{Edge Flash Endurance and Write Amplification}
 \label{sec:bg_flash}
 
-Single-board computers and industrial edge gateways rely on a single consumer microSD card or embedded eMMC chip to host the operating system, container root filesystems, and persistent application volumes.
-On our Raspberry Pi 5 testbed, the host storage is a 256~GB (238.8~GiB) Samsung \texttt{EE4S5} microSD card (\texttt{manfid=0x1b}, \texttt{oemid=0x534d}, \texttt{hwrev=0x3}) formatted with \texttt{ext4} (4~KiB blocks, default \texttt{data=ordered}) under the \texttt{mq-deadline} scheduler.
-Although sequential reads exceed 80~MiB/s, synchronous 4~KiB random writes saturate around 600 to 800~IOPS and exhibit sharp tail-latency cliffs when multiple synchronous writers contend on the single command queue.
-
-More critically, consumer TLC microSD cards have limited write endurance, commonly rated at 30 to 100~TBW ($50\times 10^{12}$~bytes for a mid-tier 256~GB endurance card)~\cite{homeassistant2025recorder}.
-Throughout this paper, we use strict binary IEC units (\texttt{KiB/s}, \texttt{MiB/s}, \texttt{GiB/day}) for host-visible block traffic measured at \texttt{/sys/block/mmcblk0/stat} and compute estimated host-visible lifetime against decimal manufacturer endurance ratings ($\text{days} = 50\times 10^{12} / (r_{\text{B/s}} \cdot 86{,}400)$).
-Because microSD controllers execute an opaque Flash Translation Layer (FTL) with internal garbage collection and wear leveling, host-visible block writes represent a lower bound on physical NAND wear, and small random synchronous writes amplify internal FTL write amplification ($\text{WAF}_{\text{FTL}}$) well beyond sequential streaming.
-Real-world failures confirm this hazard.
-In 2021, NHTSA Safety Recall 21V-035 recalled 134,951 Tesla Model~S and Model~X vehicles after unthrottled Linux system logs exhausted the 8~GB eMMC flash in the Media Control Unit~\cite{nhtsa2021tesla}.
-In the home-automation domain, Home Assistant's production documentation warns that default synchronous recorder writes exhaust standard microSD cards within 6 to 18 months~\cite{homeassistant2025recorder}.
-
-Long-horizon Linux page-cache dynamics compound wear.
-By default on Linux 6.18, \texttt{vm.dirty\_writeback\_centisecs} flushes every 5~s and \texttt{vm.dirty\_expire\_centisecs} expires dirty pages after 30~s, while circular \texttt{ext4} journal checkpointing writes committed metadata a second time.
-Thus, 5-second microbenchmarks miss both the 30-second expiration boundary and steady-state checkpointing, motivating our 60-second and 300-second evaluations (\S\ref{sec:eval_stack}).
+Single-board computers and industrial gateways rely on one consumer microSD card or embedded eMMC chip for the OS, container filesystems, and persistent volumes.
+Our Raspberry Pi 5 testbed uses a 256~GB (238.8~GiB) Samsung \texttt{EE4S5} microSD card (\texttt{manfid=0x1b}, \texttt{oemid=0x534d}, \texttt{hwrev=0x3}) formatted with \texttt{ext4} (4~KiB blocks, default \texttt{data=ordered}) under \texttt{mq-deadline}, where synchronous 4~KiB random writes saturate at 600 to 800~IOPS with sharp tail-latency cliffs under contention.
+Consumer TLC microSD cards provide 30 to 100~TBW endurance ($50\times 10^{12}$~bytes mid-tier)~\cite{homeassistant2025recorder}.
+We report host-visible block traffic at \texttt{/sys/block/mmcblk0/stat} in strict binary IEC units (\texttt{KiB/s}, \texttt{MiB/s}, \texttt{GiB/day}) and projected host-write days against decimal ratings ($\text{days} = 50\times 10^{12} / (r_{\text{B/s}} \cdot 86{,}400)$, conditional on $\text{WAF}_{\text{FTL}}=1$).
+Because opaque FTL garbage collection amplifies small random synchronous writes internally, host-visible block writes represent a lower bound on NAND wear.
+Real-world failures confirm this hazard: NHTSA Recall 21V-035 recalled 134,951 Tesla vehicles after unthrottled Linux logs exhausted 8~GB eMMC flash~\cite{nhtsa2021tesla}, and Home Assistant warns that default synchronous recorder writes exhaust microSD cards in 6 to 18 months~\cite{homeassistant2025recorder}.
+Default Linux 6.18 page-cache dynamics (\texttt{dirty\_writeback}=5~s, \texttt{dirty\_expire}=30~s, plus circular \texttt{ext4} checkpointing) mean short 5-second runs miss steady-state expiration and checkpointing, motivating our 60~s and 300~s evaluations (\S\ref{sec:eval_stack}).
 
 \subsection{Logically Separated, Physically Unseparated Writes}
 \label{sec:bg_unsep}
@@ -32,7 +25,7 @@ In contrast, structural filesystem modifications, including file creation (\text
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.53\textwidth]{fig2_unseparated}
+\includegraphics[width=0.49\textwidth]{fig2_unseparated}
 \caption{Logically separated edge containers converge inside the shared \texttt{ext4/jbd2} journal. Buffered data pages pass through \texttt{cgroup v2 io.max}, whereas \texttt{jbd2} metadata commits execute in the root cgroup to prevent priority inversion, leaking up to 79.5\% of host-visible block writes and inducing cross-container P99 tail spikes.}
 \label{fig:unseparated}
 \end{figure*}
@@ -50,25 +43,18 @@ To measure how severely everyday edge software triggers this accounting leak, we
 Each pattern runs in isolation for 6~seconds while we compare logical application bytes, kernel per-task write accounting (\texttt{/proc/<pid>/io write\_bytes}), and host-visible block writes (\texttt{/sys/block/mmcblk0/stat}).
 
 \noindent\textbf{Benign POSIX atomic saves leak nearly 80\% of physical wear.}
-Configuration managers and IoT frameworks (including Home Assistant's \texttt{.storage} JSON persistence and Python atomic-write helpers) persist small state files using the POSIX crash-safe recipe of writing a temporary file, calling \texttt{fsync()}, calling \texttt{renameat2()}, and calling \texttt{fsync()} on the parent directory.
-As shown in Figure~\ref{fig:intro}(a), \texttt{AtomicJSON} writes only 20.4~KiB/s of logical JSON (256~B per update), yet drives 8.14~MiB/s (687~GiB/day) of host-visible microSD writes, yielding a block-layer write amplification factor (BL-WAF) of 408$\times$.
-Of this 8.14~MiB/s, only 1.67~MiB/s (20.5\%) is visible in per-task write accounting.
-The remaining 6.47~MiB/s (79.5\%) escapes through root-cgroup \texttt{jbd2} commits.
-Persistent message queues (\texttt{MQTTSpool}, 512~B messages created, synced, and unlinked) show nearly identical leakage: 55.0~KiB/s logical traffic induces 7.79~MiB/s (657~GiB/day) host writes with 77.9\% (6.07~MiB/s) unaccounted.
-In contrast, sequential append-only logs (\texttt{CrashloopLog}, 3.99~MiB/s, 2.0\% leakage) and pre-allocated \textit{SQLite} WAL writes (6.47~MiB/s, 21.0\% leakage) attribute most of their I/O to the issuing container because they overwrite existing file extents without continuous inode allocation or directory churn.
+Configuration managers (including Home Assistant's \texttt{.storage} JSON persistence) persist small files via \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ directory \texttt{fsync}.
+In Figure~\ref{fig:intro}(a), \texttt{AtomicJSON} writes 20.4~KiB/s logical JSON (256~B/op) yet drives 8.14~MiB/s (687~GiB/day, 408$\times$ BL-WAF) onto flash, with only 1.67~MiB/s (20.5\%) in per-task accounting and 6.47~MiB/s (79.5\%) escaping through \texttt{jbd2}.
+\texttt{MQTTSpool} (512~B messages created, synced, and unlinked at 55.0~KiB/s logical) drives 7.79~MiB/s with 77.9\% (6.07~MiB/s) unaccounted.
+In contrast, append-only \texttt{CrashloopLog} (3.99~MiB/s, 2.0\% leakage) and pre-allocated \textit{SQLite} WAL (6.47~MiB/s, 21.0\% leakage) overwrite existing extents without continuous inode or directory churn.
 
 \noindent\textbf{Three-tier \texttt{cgroup v2 io.max} failure on stock edge Linux.}
-An intuitive objection is that because \texttt{AtomicJSON} and \texttt{MQTTSpool} emit 20.5\% to 22.1\% accounted data pages, a standard \texttt{cgroup v2 io.max} limit on those data writes indirectly rate-limits their entire loop.
-Our audit of stock Raspberry Pi OS (Debian 13, Linux 6.18.50) and experiments in \S\ref{sec:eval_stack} and \S\ref{sec:eval_docker} show a three-tier failure.
-First, Debian 13's \texttt{docker 26.1.5+dfsg1} CLI suffers upstream \texttt{docker/cli~\#5321}, silently sending an empty \texttt{BlkioDeviceWriteBps=[]} list for \texttt{-{}-device-write-bps}.
-Second, even when setting genuine \texttt{179:0 wbps=358400} via the Docker Engine API (verified by throttling \texttt{O\_DIRECT} writes to 360.9~KiB/s with exact \texttt{io.stat} accounting), stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} and compiles without \texttt{CONFIG\_BLK\_CGROUP\_IOCOST} or \texttt{CONFIG\_BPF\_LSM}.
-Because Linux buffered writeback requires both \texttt{memcg} and \texttt{blkcg} active simultaneously, buffered \texttt{fsync} writes bypass genuine \texttt{io.max} at 61.9~MiB/s with 0~B recorded in \texttt{io.stat} (a silent operational failure returning exit status 0 until operators edit \texttt{cmdline.txt} and reboot).
-Third, even when \texttt{memcg} buffered throttling is active (\texttt{data\_only\_iomax}), throttling 100\% of accounted data pages still leaks 3.35 to 3.37~MiB/s (4.79$\times$ to 4.82$\times$ past a 700~KiB/s cap) through root-cgroup \texttt{jbd2}, and fails 100\% on metadata-only churn (\texttt{RenameHeavy} and \texttt{ZeroXattr}, 4.23 to 5.38~MiB/s).
+Our audit of stock Raspberry Pi OS (Debian 13, Linux 6.18.50) uncovers a three-tier failure (\S\ref{sec:eval_stack}, \S\ref{sec:eval_docker}).
+First, \texttt{docker 26.1.5+dfsg1} CLI drops \texttt{-{}-device-write-bps} silently via \texttt{docker/cli~\#5321} (\texttt{BlkioDeviceWriteBps=[]}).
+Second, even when setting \texttt{179:0 wbps=358400} via the Engine API (verified by throttling \texttt{O\_DIRECT} to 360.9~KiB/s), Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} (and without \texttt{CONFIG\_BLK\_CGROUP\_IOCOST} or \texttt{CONFIG\_BPF\_LSM}), so buffered \texttt{fsync} writes bypass genuine \texttt{io.max} at 61.9~MiB/s with 0~B in \texttt{io.stat}.
+Third, even with \texttt{memcg} writeback active (\texttt{data\_only\_iomax}), throttling 100\% of accounted data pages still leaks 4.8$\times$ to 7.6$\times$ past a 700~KiB/s cap through \texttt{jbd2} and fails 100\% on metadata-only churn (\texttt{RenameHeavy}, \texttt{ZeroXattr}).
 
 \noindent\textbf{16~KiB ARM64 folio amplification and \texttt{/proc/io} overcounting.}
-Raspberry Pi 5 ships with a 16~KiB kernel page size (\texttt{kernel\_2712.img}) over 4~KiB \texttt{ext4} blocks~\cite{linux2026ext4}.
-This 4$\times$ page-to-block mismatch creates two distinct effects.
-First, dirtying a single 16-byte record followed by \texttt{fsync()} triggers 6,468~KiB across 400 calls (401 transactions), whereas coalescing 400 updates into one sync shrinks host writes by 85.1$\times$ to 76~KiB (\S\ref{sec:eval_overhead}).
-Second, Linux's \texttt{task\_io\_account\_write()} increments \texttt{/proc/<pid>/io write\_bytes} by a full 16~KiB folio whenever a single 4~KiB sub-block is dirtied.
-On warm pre-allocated \textit{SQLite} WAL (after one 1,000-frame autocheckpoint cycle, where in-place overwrites issue 0~\texttt{jbd2} transactions), \texttt{/proc/io} reports 20.6~KiB/tx. In contrast, actual \texttt{mmcblk0} block writes measure 8.2~KiB/tx (a 2.51$\times$ overcount).
-Without de-inflating folio-level \texttt{/proc/io} counts, naive residual subtraction falsely collapses $\Delta B_{\text{unacc}}$ to zero whenever warm databases co-run with chatty add-ons.
+Raspberry Pi 5's 16~KiB kernel pages over 4~KiB \texttt{ext4} blocks~\cite{linux2026ext4} create two effects.
+First, 400 per-write \texttt{fsync()} 16~B overwrites generate 6,468~KiB across 401 transactions, whereas batching all 400 shrinks host writes 85.1$\times$ to 76~KiB (\S\ref{sec:eval_overhead}).
+Second, \texttt{task\_io\_account\_write()} increments \texttt{/proc/<pid>/io write\_bytes} by a full 16~KiB folio per dirty 4~KiB sub-block. On warm pre-allocated \textit{SQLite} WAL (0~\texttt{jbd2} tx), \texttt{/proc/io} reports 20.6~KiB/tx vs.\ 8.2~KiB/tx actual \texttt{mmcblk0} writes (2.51$\times$ overcount), collapsing naive residual subtraction to zero.

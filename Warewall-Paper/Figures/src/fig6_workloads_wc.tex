@@ -42,19 +42,19 @@
 \legend{None, Data-Only io.max, \textbf{WearWall}}
 \end{axis}
 
-% Right: 30s Work-Conserving Dynamic Borrowing Trajectory
+% Right: 30s Strict-Conservation Elastic Borrowing Trajectory (v5)
 \begin{axis}[
     at={(ax1.east)}, anchor=west, xshift=1.15cm,
     width=6.0cm,
     height=4.3cm,
     xmin=0, xmax=30,
-    ymin=0, ymax=3.8,
+    ymin=0, ymax=4.5,
     xlabel={Elapsed Time (s)},
-    ylabel={Host Write Rate (MiB/s)},
+    ylabel={Write Rate / Quota (MiB/s)},
     xlabel style={font=\scriptsize, yshift=2pt},
     ylabel style={font=\scriptsize, yshift=-3pt},
     xtick={0,5,10,15,20,25,30},
-    ytick={0,1,2,3},
+    ytick={0,1,2,3,4},
     xticklabel style={font=\tiny},
     yticklabel style={font=\tiny},
     ymajorgrids=true,
@@ -62,16 +62,17 @@
     legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none, fill=none, font=\tiny, /tikz/every even column/.append style={column sep=3pt}},
 ]
 % Shaded add-on active window t=10..20
-\fill[cTealL, opacity=0.45] (axis cs:10,0) rectangle (axis cs:20,3.8);
-\node[font=\tiny, text=cTeal, anchor=north] at (axis cs:15,3.72) {Add-on active};
+\fill[cTealL, opacity=0.45] (axis cs:10,0) rectangle (axis cs:20,4.5);
+\node[font=\tiny, text=cTeal, anchor=north] at (axis cs:15,4.42) {Add-on active};
 
-\addplot[cNone, line width=0.85pt, dashed] table[x=sec, y=st_sq] {data_wc30.dat};
 \addplot[cWW, line width=1.15pt] table[x=sec, y=wc_sq] {data_wc30.dat};
-\addplot[cTeal, line width=0.85pt, densely dotted] table[x=sec, y=wc_add] {data_wc30.dat};
-\addplot[cGreen, line width=0.75pt, dashdotted] table[x=sec, y=wc_q] {data_wc30.dat};
+\addplot[cTeal, line width=0.95pt, densely dotted] table[x=sec, y=wc_add] {data_wc30.dat};
+\addplot[cGreen, line width=0.8pt, dashdotted] table[x=sec, y=wc_q_sq] {data_wc30.dat};
+\addplot[cNone, line width=0.75pt, dashed] table[x=sec, y=wc_q_add] {data_wc30.dat};
 
-\node[font=\tiny\bfseries, text=cWW, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt] at (axis cs:24.8, 3.38) {+108\% TPS};
-\legend{Static SQLite, \textbf{Elastic SQLite}, Phased Add-on, Dyn. Quota}
+\node[font=\tiny\bfseries, text=cWW, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:25.2, 4.10) {+45.7\% TPS};
+\node[font=\tiny, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:5.2, 4.10) {$\sum Q_i^{\text{eff}}\!\le\!3.0$};
+\legend{\textbf{Elastic SQLite}, Phased Add-on, SQLite $Q^{\text{eff}}$, Add-on $Q^{\text{eff}}$}
 \end{axis}
 \end{tikzpicture}
 \end{document}

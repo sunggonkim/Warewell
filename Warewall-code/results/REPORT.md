@@ -1,6 +1,52 @@
-# WearWall v4 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
+# WearWall v5 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
 
-Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`) and decimal 50 TBW ($50\times 10^{12}$ B) endurance.
+Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`); 50 TBW ($50\times 10^{12}$ B) day figures are projected host-write endurance conditional on $\text{WAF}_{\text{FTL}}=1$.
+
+## 0. v5 Independent Per-Tenant Quota Verification, Matched-Rate Oracle & Factorial Ablation
+
+- **Solo Physical Costs (incl. post-`sync()` drain, 3x8s):** `AtomicJSON` = `80.27 +/- 0.30 KiB/op` (drain `0.26%`), `MQTTSpool` = `81.25 +/- 3.12 KiB/op` (drain `0.88%`).
+
+### 0.1 Independent 60s Per-Add-On Verification (`exp_v5_a`, Cap = `350 KiB/s` Each)
+
+| Policy (60s) | Core SQLite TPS (P99) | Indep. AtomicJSON | Indep. MQTTSpool | Ledger Combined | Post-`sync` Drain | 1s Peak | Re-deferred | Clipped Debt |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `none` | 184.9 (22.56 ms) | 2445.1 (6.99x) | 2481.5 (7.09x) | 5080.9 KiB/s | 228 KiB (0.05%) | 9.92 MiB/s | 0 | 0 KiB |
+| `data_only_iomax` | 197.7 (9.85 ms) | 2637.5 (7.54x) | 2668.1 (7.62x) | 5317.5 KiB/s | 292 KiB (0.06%) | 10.98 MiB/s | 0 | 0 KiB |
+| **`wearwall`** | **487.0 (7.15 ms)** | **365.7 (1.04x)** | **379.6 (1.08x)** | 726.3 KiB/s | 328 KiB (0.09%) | 9.16 MiB/s | 840 | 1667 KiB |
+
+- **Matched-Rate Oracle Baseline (`3x15s`, `AtomicJSON 4.56 Hz` + `MQTTSpool 4.67 Hz`):** In-app Oracle `461.1 +/- 26.7 TPS` (`P99 7.58 +/- 0.27 ms`) vs. **WearWall v5 `472.8 +/- 67.6 TPS` (`P99 7.16 +/- 0.60 ms`)** — statistically equivalent without application changes.
+
+### 0.2 Five-Variant Factorial Ablation (`exp_v5_b`, `2x15s`, Cap = `700 KiB/s` Combined)
+
+| Variant | SQLite TPS | P99 (ms) | Indep. Add-ons (KiB/s) | Indep. vs. Cap | Ledger (KiB/s) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `1_open_raw` | 430.1 | 8.10 | 1536.1 | +119.5% | 979.0 |
+| `2_open_folio` | 437.6 | 7.75 | 1537.1 | +119.6% | 1832.9 |
+| `3_rls_no_residual` | 450.0 | 7.54 | 980.8 | +40.2% | 1172.8 |
+| `4_closed_no_folio` | 437.0 | 7.48 | 844.7 | +20.7% | 773.9 |
+| **`5_full_wearwall`** | **499.9** | **7.10** | **642.6** | **-8.2%** | 740.2 |
+
+### 0.3 Expanded 3-Pair Strictly-Unseen 15s Bidirectional Shapley (`exp_v5_c`, 3x15s)
+
+| Unseen Pair (3x15s) | Sub-add. | Shapley Ref (95% CI) | WearWall v5 (95% CI) | WW Err | Linux Err |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `pair1_atomic20_sqlite60` | 1.001 | 65.1 +/- 0.2% (+/-0.1 pp) | **69.4 +/- 0.4%** | **4.29 pp** | 47.32 pp |
+| `pair2_mqtt25_sqlite60` | 0.989 | 70.4 +/- 0.1% (+/-0.6 pp) | **72.3 +/- 0.2%** | **1.88 pp** | 49.22 pp |
+| `pair3_atomic20_mqtt20` | 0.908 | 50.1 +/- 0.0% (+/-5.0 pp) | **50.6 +/- 1.8%** | **0.92 pp** | 0.10 pp |
+
+- **3-Pair Mean Error vs. Shapley:** WearWall **`2.36 pp`** vs. Linux Default `32.21 pp` (**13.6x lower**).
+
+### 0.4 Strict-Conservation Elastic Borrowing & 1-to-32 Multi-Tenant Scaling (`exp_v5_d`)
+
+- **Strict-Conservation Elastic Borrowing (`30s`, $R_{\text{dev}} = 3.0$ MiB/s = `3,072 KiB/s`):** `static_cap` `204.5 TPS` (`P99 101.4 ms`, avg `2.22 MiB/s`) -> **`strict_elastic_v5` `297.9 TPS` (`+45.7%`, `P99 51.1 ms`, avg `2.97 MiB/s <= 3.00`, `max_sum_Q = 3072.0 KiB/s`, 1s wakeup peak `3.28 MiB/s`)**.
+
+| Concurrent Containers $N$ | Benign P50 / P99 (`us`) | Benign Paced | Sum Max Heap | Re-deferrals | Supervisor CPU | RSS (MiB) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1` | `1 / 3 us` | `0` | `0` | `0` | `0.77%` | `12.8` |
+| `4` | `2 / 6 us` | `0` | `2` | `78` | `2.31%` | `12.8` |
+| `8` | `1 / 9 us` | `0` | `5` | `135` | `4.02%` | `12.8` |
+| `16` | `2 / 54 us` | `0` | `9` | `266` | `6.84%` | `12.8` |
+| `32` | `2 / 57 us` | `0` | `16` | `534` | `12.65%` | `12.8` |
 
 ## 1. Covariance-Gated MAP-RLS Convergence Proof (`exp_v4_rls_sim_proof.json`)
 
@@ -85,6 +131,6 @@ Unified clamp `[0.05, 3.5]`; conditional shrinkage $\eta_i = 0.0005 + 0.006 [\ma
 | `io_uring_setup()` | allowed | `-1 (EPERM)` | Blocked in BPF |
 
 - **Signal & HoL Safety:** 100 Hz `SIGURG` (`48` signals) -> **`0` `EINTR`** (`WAIT_KILLABLE_RECV`); 2-thread HoL -> Light Thread B Max **`27.0 ms`** (0 HoL stalls).
-- **Honest Tracee RTT (`/dev/shm` tmpfs):** Fast-path `openat(O_RDONLY)` **`0.00 us`**; Trapped `ftruncate` **`7.28 us` P50** (`10.42 us` mean, supervisor internal `1.64 us`; `0.34%` of `3.05 ms` microSD sync vs `20.8%` of `50 us` NVMe).
+- **Honest Tracee RTT (`/dev/shm` tmpfs):** Fast-path `openat(O_RDONLY)` **zero userspace notification round trips** (`0.99 vs. 1.19 us` bare, within run-to-run variance); Trapped `ftruncate` **`7.28 us` P50** (`10.42 us` mean, supervisor internal `1.64 us`; `0.34%` of `3.05 ms` microSD sync vs `20.8%` of `50 us` NVMe).
 - **5-Trial E2E SQLite WAL:** Bare `316.6 +/- 9.4 TPS` vs WearWall `327.6 +/- 12.2 TPS` (CPU `1.14%`).
 

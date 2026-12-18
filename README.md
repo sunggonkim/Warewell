@@ -6,12 +6,12 @@
 *Isolating Shared Filesystem Metadata Costs across Containers on Edge Flash Storage*
 
 [![Platform](https://img.shields.io/badge/Platform-Raspberry%20Pi%205%20%7C%20Linux%206.18-C51A4A?logo=raspberrypi&logoColor=white)](Warewall-code/)
-[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(Cov--Gated%20MAP--RLS%20%2B%20OCI)-2563EB)](Warewall-code/src/wearwall_gate.c)
+[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(v5%20Two--Phase%20%2B%20Strict%20Elastic%20%2B%20OCI)-2563EB)](Warewall-code/src/wearwall_gate.c)
 [![Paper](https://img.shields.io/badge/Paper-USENIX%20FAST%20Format%20(12.0p%20Body)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
 [![Style Check](https://img.shields.io/badge/Style%20Checker-0%20Findings-059669)](Warewall-Paper/scripts/check_style.py)
-[![Experiments](https://img.shields.io/badge/v4%20Hardware%20Suites-300s%20%2B%20Docker%20API%20io.max%20%2B%20Socket%20Guard-7C3AED)](Warewall-code/results/REPORT.md)
+[![Experiments](https://img.shields.io/badge/v5%20Hardware%20Suites-Indep%20Quota%20%2B%20Oracle%20%2B%20Ablation%20%2B%2032%20Tenants-7C3AED)](Warewall-code/results/REPORT.md)
 
-[📄 논문 PDF 보기 (12.0p 본문 + 참고문헌)](Warewall-Paper/main.pdf) · [📐 v4 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v4 실측 리포트](Warewall-code/results/REPORT.md)
+[📄 논문 PDF 보기 (12.0p 본문 + 참고문헌)](Warewall-Paper/main.pdf) · [📐 v5 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v5 실측 리포트](Warewall-code/results/REPORT.md)
 
 </div>
 
@@ -64,36 +64,68 @@ flowchart LR
 
 ---
 
-## ⚡ 한눈에 보는 v4 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
+## ⚡ 한눈에 보는 v5 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
 
-> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`), 50 TBW 수명은 제조사 십진 기준($50\times 10^{12}$ B)으로 통일했습니다. 모든 실험은 `root`/`CAP_BPF` 없이 순정 Raspberry Pi OS에서 실측되었습니다.
+> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`), 50 TBW 일수는 50 TBW($50\times 10^{12}$ B) 및 $\text{WAF}_{\text{FTL}}=1$ 조건부 호스트 쓰기 추정치로 통일했습니다. 모든 실험은 커널 패치·`CAP_BPF`·`UID 0` 없이 순정 Raspberry Pi OS에서 실측되었습니다.
 
-| 핵심 지표 | Linux 기본 (`none`) | 데이터 `io.max` (`API` / `data_only`) | 이전/절제 (`WW-Open` / `v3`) | **🧱 WearWall v4 (Cov-Gated MAP-RLS)** | 개선 효과 |
+| 핵심 지표 | Linux 기본 (`none`) | 데이터 `io.max` (`API` / `data_only`) | 절제/비교군 | **🧱 WearWall v5** | 개선 효과 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **비순환 OOS 귀속 / 양방향 Shapley** | 51.70 pp / 45.85 pp | — | 4.36 pp | **4.53 pp OOS · 1.83 pp vs. Shapley** | **11.4× / 25.1× 정확** |
-| **MAP-RLS 수리 편향 (200 에폭 검증)** | — | — | v3 고정 0.03: **22~29% 편향** | **Cov-Gated `[0.05, 3.5]`: 0.3~1.8% 편향** | **편향 15× 축소 · 공선 안전** |
-| **대칭 타이트 쿼터 (`1.2 MiB/s` 양측)** | Atomic 6.94 MiB/s · P99 23.66 ms | — | Scalar EWMA P99 6.47 ms | **Atomic 1.33 MiB/s ($\lambda=2.01$) · SQLite 48.9 TPS / P99 6.75 ms** | **P99 -71.5% · 오염 0** |
-| **`20 MiB/s` TCP+Pipe `wchar` 스트레스** | Host 7.95 MiB/s (`1,217 ops`) | — | 무가드 `wchar`: **1.54 MiB/s (`130 ops`)** | **소켓 가드(234/240 에폭): `1.15 MiB/s` (`70 ops`, P99 5.40 ms)** | **이론치 1.14 대비 99.1% 일치** |
-| **60초 & 300초(5분, 2.2 GiB) 정상상태** | 4,329~4,577 KiB/s · 185 TPS | 3,374 KiB/s *(4.82× 누수)* | `WW-Open`: +9~18% 누수 | **699~730 KiB/s · 431~449 TPS · 0 Logger 오탐 · RSS 13.1 MiB** | **2.42× TPS · 생산 쓰기 40→88% (3.24× tx/GiB)** |
-| **엄격 총량 내구성 캡 ($R_{\text{dev}}=1.5$ MiB/s)** | 총 7.74 MiB/s *(50 TBW 71.3일)* | — | Core 우선: 6.25 MiB/s *(88.2일)* | **총 2.15 MiB/s (-72.2%) → 50 TBW 256.9일 (`3.60×`)** | **카드 실수명 3.60× · tx/GiB 2.69×** |
-| **실구동 Docker 26.1.5 `overlay2` 4컨테이너** | HA 92.8 TPS / P99 26.05 ms | API `io.max`: **89.4 TPS / P99 25.32 ms (`memcg` off)** | — | **HA 191.2 TPS / P99 11.44 ms (Host 5.91 MiB/s)** | **2.14× TPS · P99 -56.1%** |
-| **실제 Docker `overlay2` `copy_up`+whiteout** | 6,948.5 KiB/s *(1,787 tx)* | — | — | **726.0 KiB/s *(113 tx)*** | **-89.6% 마모 (-93.7% tx)** |
-| **8종 우회 벡터 + 단일오픈 `O_SYNC` 튜닝** | 3.0~8.2 MiB/s 무방비 | 100% 뚫림 | v3 `O_SYNC`: 145 KiB/s (-58% 과잉억제) | **`O_SYNC` 374.7 KiB/s (105% 천장) · 전 8종 -88~-99.8% · 0 `EINTR`/HoL** | **과잉억제 0 · 무락 불변식** |
-| **정직한 Tracee RTT (`/dev/shm` tmpfs)** | 0.67~1.19 µs *(Bare)* | — | — | **Fast-path 0.00 µs · Trapped 7.28 µs P50 (10.42 µs avg)** | **microSD 대비 0.34% · E2E 동등** |
+| **독립 개별 애드온 60초 검증 (`350 KiB/s` 각)** | Atom 2,445 (`6.99×`) · MQTT 2,482 (`7.09×`) | Atom 2,638 (`7.54×`) · MQTT 2,668 (`7.62×`) | `SQLite` 184.9 / 197.7 TPS | **Atom 365.7 (`1.04×`) · MQTT 379.6 (`1.08×`) · SQLite 487.0 TPS (`7.15 ms` P99)** | **원장(`726.3`)과 2.6% 일치 · `2.63×` TPS · 드레인 `0.09%`** |
+| **Matched-Rate Oracle 대비 (`3×15s`)** | — | — | 앱내 Oracle `461.2 ± 26.7 TPS` | **무수정 WearWall v5 `472.8 ± 67.6 TPS` (`P99 7.16 ms`)** | **앱 수정 없이 Oracle 동등 회복** |
+| **5종 요인 분해 Ablation (`2×15s`, 캡 `700`)** | Open Raw `+119.5%` | Open+Folio `+119.6%` | +RLS `+40.2%` / No-Folio `+20.7%` | **Full WearWall `642.6 KiB/s` (`-8.2%`) · `499.9 TPS`** | **3개 구성요소 전부 필수 실증** |
+| **3쌍 완전 미학습 15초 양방향 Shapley** | 평균 오차 `32.21 pp` (`47~49 pp`) | — | 단일 앵커 OOS `4.53 pp` | **3쌍 평균 `2.36 pp`** (`4.29 / 1.88 / 0.92 pp`) | **Linux 대비 `13.6×` 정확** |
+| **엄격 보존 탄력 할당 (`30s`, $R_{\text{dev}}=3.0$)** | 정적 캡 `204.5 TPS` (`P99 101.4 ms`) | — | — | **`297.9 TPS` (`+45.7%`, `P99 51.1 ms`) · `sum Q = 3,072 KiB/s` · 기상 피크 `3.28`** | **전 에포크 총량 보존 · 1에포크 회수** |
+| **1→32 멀티테넌트 큐·지연 스케일링** | — | — | — | **`N=32`: 정상 P50 `2 µs` / P99 `57 µs` · 힙 깊이 `16` · RSS `12.8 MiB` 고정** | **큐 적체 0 · 선형 CPU (`12.65%`)** |
+| **실구동 Docker 26.1.5 `overlay2` 4컨테이너** | HA `92.8 TPS` / P99 `26.05 ms` | API `io.max`: `89.4 TPS` (`memcg` off) | — | **HA `191.2 TPS` / P99 `11.44 ms` · `copy_up` `-89.6%`** | **`2.14×` TPS · P99 `-56.1%`** |
+| **8종 우회 벡터 + `O_SYNC` + `SIGURG`/HoL** | `3.0~8.2 MiB/s` 무방비 | 100% 뚫림 | `openat2` 보수적 트랩 | **전 8종 `-88.4~-99.84%` · `0 EINTR / 0 HoL` · `openat(O_RDONLY)` 0 notif RTT** | **Trapped RTT `7.28 µs` P50 (`0.34%` SD)** |
 
 ---
 
-## 🏗️ WearWall v4 3-Layer 폐루프 아키텍처 (커널 무수정 · 소켓 면역 · OCI 호환)
+## 🏗️ WearWall v5 3-Layer 폐루프 아키텍처 (커널 무수정 · 2단계 기상 재검증 · OCI 호환)
 
 <div align="center">
-<img src="docs/assets/fig3_arch.png" width="92%" alt="WearWall v4 3-Layer Closed-Loop Architecture"/>
+<img src="docs/assets/fig3_arch.png" width="92%" alt="WearWall v5 3-Layer Closed-Loop Architecture"/>
 </div>
 
 ---
 
-## 🔬 인터랙티브 v4 실험 결과 탐색기 (클릭해서 펼쳐 보기)
+## 🔬 인터랙티브 v5 실험 결과 탐색기 (클릭해서 펼쳐 보기)
 
 <details open>
+<summary><b>✅ Exp v5-A/B — 독립 개별 쿼터 검증 (`1.04×`/`1.08×`) · Matched-Rate Oracle 동등 · 5종 요인 분해 Ablation</b></summary>
+
+<br/>
+
+1. **독립 물리 비용 기반 60초 검증 ([exp_v5_a_independent_quota_and_matched.json](Warewall-code/results/exp_v5_a_independent_quota_and_matched.json)):** WearWall 자체 원장이 아닌 단독 실측 물리 비용(`AtomicJSON 80.27 ± 0.30 KiB/op`, `MQTTSpool 81.25 ± 3.12 KiB/op`, 사후 `sync()` 드레인 포함)으로 개별 애드온(`350 KiB/s` 각)을 교차 검증했습니다:
+   - `none`: Atom **`2,445.1 KiB/s` (`6.99×`)**, MQTT **`2,481.5 KiB/s` (`7.09×`)**, SQLite `184.9 TPS` (`22.56 ms` P99), 드레인 `0.05%`.
+   - `data_only_iomax` (4 KiB 폴리오 보정): Atom **`2,637.5 KiB/s` (`7.54×`)**, MQTT **`2,668.1 KiB/s` (`7.62×`)**, SQLite `197.7 TPS`.
+   - **`WearWall v5`** (`S_meta`/`S_data` `ext4 fdatasync` 비둘기집 보존 + 2단계 기상 재검증 `840`회): **독립 실측 Atom `365.7 KiB/s` (`1.04×`), MQTT `379.6 KiB/s` (`1.08×`)** (원장 `726.3 KiB/s`와 `2.6%` 이내 일치, 사후 `sync()` 드레인 `328 KiB = 0.09%`, 누적 부채 클립 `1,667 KiB = 27.6 KiB/s`가 초과분과 정확 일치), Core SQLite **`487.0 TPS` (`2.63×`, P99 `7.15 ms`)**, SensorLogger **`+30.6%` (`2,225 ops`)**.
+2. **Matched-Rate Oracle (`3×15s`):** 앱 내부에서 동일 속도(`4.56 / 4.67 Hz`)로 직접 제한한 Oracle(`461.2 ± 26.7 TPS`, `P99 7.58 ms`)과 무수정 WearWall v5(`472.8 ± 67.6 TPS`, `P99 7.16 ms`)가 통계적으로 일치합니다.
+3. **5종 요인 분해 Ablation ([exp_v5_b_factorial_ablation.json](Warewall-code/results/exp_v5_b_factorial_ablation.json), `2×15s`, 캡 `700 KiB/s`):** `Open Raw (+119.5%)` → `Open + Folio (+119.6%, 원장 979→1,833 가시화)` → `+ MAP-RLS (+40.2%)` → `Closed w/o Folio (+20.7%)` → **`Full WearWall (-8.2%, 642.6 KiB/s, SQLite 499.9 TPS)`**.
+
+</details>
+
+<details open>
+<summary><b>⚖️ Exp v5-C/D — 3쌍 완전 미학습 15초 Shapley (`2.36 pp`) · 엄격 보존 탄력 할당 · 1→32 멀티테넌트 스케일링</b></summary>
+
+<br/>
+
+<div align="center">
+<img src="docs/assets/fig6_workloads_wc.png" width="94%" alt="8-Workload Generality and Strict-Conservation Elastic Borrowing"/>
+</div>
+
+1. **확장 3쌍 완전 미학습 15초 양방향 Shapley ([exp_v5_c_expanded_shapley.json](Warewall-code/results/exp_v5_c_expanded_shapley.json)):** 교정 프리미티브(`RenameHeavy`)를 완전 배제하고 교차 에포크 지연 라이트백 정산(`pending_dirty_bytes`)을 적용해 3쌍(`3×15s`, 양측 95% CI)을 실측했습니다:
+   - `AtomicJSON 20Hz + SQLite 60Hz`: Shapley `65.1 ± 0.2%` vs WearWall **`69.4 ± 0.4%` (`4.29 pp`)** vs Linux `17.8%` (`47.32 pp`).
+   - `MQTTSpool 25Hz + SQLite 60Hz`: Shapley `70.4 ± 0.1%` vs WearWall **`72.3 ± 0.2%` (`1.88 pp`)** vs Linux `21.2%` (`49.22 pp`).
+   - `AtomicJSON 20Hz + MQTTSpool 20Hz`: Shapley `50.1 ± 0.0%` vs WearWall **`50.6 ± 1.8%` (`0.92 pp`)**.
+   - **3쌍 평균 오차:** WearWall **`2.36 pp`** vs Linux `32.21 pp` (**`13.6×` 정확**).
+2. **엄격 보존 탄력 할당 & 1→32 스케일링 ([exp_v5_d_elastic_and_scale.json](Warewall-code/results/exp_v5_d_elastic_and_scale.json)):**
+   - 배타적 공여-차용($\mathcal{D} \cap \mathcal{A} = \emptyset$, 공여자 $Q_i^{\text{eff}} = Q_i^{\text{base}} - s_i$ 차감)으로 전 에포크 **`sum Q_eff <= 3,072.0 KiB/s`** 엄격 보존, SQLite **`+45.7%` (`204.5 → 297.9 TPS`, P99 `101.4 → 51.1 ms`)**, 평균 호스트 `2.97 MiB/s <= 3.00`, 기상 1초 피크 `3.28 MiB/s` (`+9.3%`, 1에포크 회수).
+   - **`N = 1 → 32` 컨테이너 스케일링:** `N=32`에서 정상 P50 **`2 µs`** / P99 **`57 µs`** (0 paced), 최대 힙 깊이 **`16`** (페이싱 컨테이너당 1건, 큐 적체 0, `534`회 2단계 재연기), RSS **`12.8 MiB` 고정**, CPU `0.77% → 12.65%`.
+
+</details>
+
+<details>
 <summary><b>🧮 Exp v4-A — Covariance-Gated MAP-RLS 수리 검증 (`<1.8%` 편향) & `20 MiB/s` TCP+Pipe `wchar` 오염 스트레스</b></summary>
 
 <br/>
@@ -147,25 +179,24 @@ flowchart LR
 
 - **단일 오픈 `openat(O_SYNC)` (`o_sync_opens=1`) + 무한 `pwrite()` 튜닝 (`exp_v4_b`):** 50 ms 에폭 토큰 리필 + `-8*burst` 부채 하한 적용으로 v3의 `-58.5%` 과잉억제(`145.2 KiB/s`)를 해소하고 **`3,921.1 → 374.7 KiB/s` (`-90.4%`, 버스트 보정 8초 상한 `358 KiB/s`의 `104.7%`)**로 정밀 수렴 (`kernel/signal.c:get_signal()` 유저스페이스 복귀 경계 `SIGSTOP` 25펄스로 커널 락 0개 불변식 유지).
 - **나머지 7종 우회:** `pwritev2(RWF_SYNC)` `-91.1%`, `msync(MS_SYNC)` `-95.7%`, `sync_file_range()` `-88.4%`, 단명 `<15 ms fork()` `-94.7%`, `4× fork()` `-91.3%`, `openat(O_CREAT)` `-99.84%`, `io_uring_setup()` `-EPERM`.
-- **정직한 Tracee RTT:** Fast-path `openat(O_RDONLY)` **`0.00 µs`**, Trapped `ftruncate` **`7.28 µs` P50 (`10.42 µs` avg)** — microSD 동기 커밋(`3.05 ms`) 대비 **`0.34%`** (반면 `50 µs` NVMe 대비 `20.8%`이므로 엣지 microSD/eMMC로 적용 범위 명확 한정).
+- **정직한 Tracee RTT:** Fast-path `openat(O_RDONLY)` **유저스페이스 알림 왕복 0회** (`0.99 vs 1.19 µs` bare, 실행 분산 내), Trapped `ftruncate` **`7.28 µs` P50 (`10.42 µs` avg)** — microSD 동기 커밋(`3.05 ms`) 대비 **`0.34%`** (반면 `50 µs` NVMe 대비 `20.8%`이므로 엣지 microSD/eMMC로 적용 범위 명확 한정).
 
 </details>
 
 <details>
-<summary><b>🚀 재현 가이드 (비특권 v4 스위트 · 턴키 Root 스위트 · 12.0쪽 논문 PDF)</b></summary>
+<summary><b>🚀 재현 가이드 (v5 핵심 스위트 · v4 스위트 · 턴키 Root 스위트 · 12.0쪽 논문 PDF)</b></summary>
 
 <br/>
 
 ```bash
-# 1) WearWall v4 바이너리 4종 빌드 (0 warnings)
+# 1) WearWall v5 바이너리 4종 빌드 (0 warnings)
 cd Warewall-code && make
 
-# 2) 비특권 v4 실측 스위트 실행
-python3 experiments/sim_rls_proof.py
-python3 experiments/exp_v4_a_rls_and_socket_stress.py
-python3 experiments/exp_v4_b_osync_and_rdev.py
-python3 experiments/exp_v4_c_docker_api_iomax.py
-python3 experiments/exp_v4_d_60s_ci_verify.py
+# 2) v5 핵심 실측 스위트 (독립 쿼터 · Oracle · 5종 Ablation · 3쌍 Shapley · 엄격 탄력 할당 · 1->32 스케일링)
+python3 experiments/exp_v5_a_independent_quota_and_matched.py
+python3 experiments/exp_v5_b_factorial_ablation.py
+python3 experiments/exp_v5_c_expanded_shapley.py
+python3 experiments/exp_v5_d_elastic_and_scale.py
 python3 experiments/generate_report.py
 
 # 3) (선택) 호스트 sudo/재부팅 가능 환경용 턴키 루트 스위트

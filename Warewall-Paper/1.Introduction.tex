@@ -9,13 +9,11 @@ Excessive small synchronous writes and logging have caused widespread microSD we
 
 The root cause is a structural split between logical container boundaries and physical journal execution in Linux.
 Although buffered data pages inherit the issuing container's cgroup identity through cgroup writeback, filesystem metadata updates from every container on the partition converge into a single shared journaling daemon (\texttt{ext4/jbd2})~\cite{linux2026ext4}.
-Linux executes \texttt{jbd2} commits in the root cgroup so that a throttled tenant cannot stall a global transaction lock and block unrelated containers through priority inversion~\cite{linux2026cgroupv2}.
-Consequently, host-visible block writes emitted by \texttt{jbd2} bypass per-container \texttt{io.max} limits and disappear from \texttt{io.stat} and \texttt{/proc/<pid>/io}.
-This accounting gap does not require a malicious adversary.
-Standard POSIX crash-consistency idioms in benign edge software trigger severe metadata leakage.
-Figure~\ref{fig:intro}(a) quantifies five ordinary edge patterns on a Raspberry Pi 5 running stock Linux 6.18 over a Samsung \texttt{EE4S5} microSD card.
-An atomic state checkpointer (\texttt{AtomicJSON}) writing 20.4~KiB/s of logical JSON via the textbook sequence \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ directory \texttt{fsync} generates 8.14~MiB/s (687~GiB/day) of host-visible block writes, yet 79.5\% (6.47~MiB/s) leaks past per-task accounting into \texttt{jbd2}.
-A persistent broker queue (\texttt{MQTTSpool}) writing 55.0~KiB/s leaks 77.9\% of its 7.79~MiB/s physical write load.
+Linux executes \texttt{jbd2} commits in the root cgroup so that a throttled tenant cannot stall a global transaction lock and block unrelated containers via priority inversion~\cite{linux2026cgroupv2}.
+Consequently, \texttt{jbd2} block writes bypass per-container \texttt{io.max} limits and disappear from \texttt{io.stat} and \texttt{/proc/<pid>/io}.
+This accounting gap requires no malicious adversary.
+Standard POSIX crash-consistency idioms in benign edge software trigger severe metadata leakage (Figure~\ref{fig:intro}(a) on Raspberry Pi 5, Linux 6.18, Samsung \texttt{EE4S5} microSD).
+An atomic state checkpointer (\texttt{AtomicJSON}) writing 20.4~KiB/s of logical JSON via \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ directory \texttt{fsync} generates 8.14~MiB/s (687~GiB/day) of host-visible writes, yet 79.5\% (6.47~MiB/s) leaks into \texttt{jbd2}, and \texttt{MQTTSpool} (55.0~KiB/s logical) leaks 77.9\% of its 7.79~MiB/s physical load.
 
 \begin{figure}[t]
 \centering
@@ -25,17 +23,11 @@ A persistent broker queue (\texttt{MQTTSpool}) writing 55.0~KiB/s leaks 77.9\% o
 \label{fig:intro}
 \end{figure}
 
-When two chatty add-ons (\texttt{AtomicJSON} and \texttt{MQTTSpool}) share a single microSD card with a latency-sensitive warm \textit{SQLite} WAL core database and a periodic sensor logger, shared journal contention collapses core performance.
-As shown in Figure~\ref{fig:intro}(b), five-trial interleaved measurements show warm \textit{SQLite} throughput dropping from 645.4 to 194.4~TPS (30.1\% of solo throughput) while P99 commit latency doubles from 4.77 to 9.96~ms (and rises 2.8$\times$ to 3.3$\times$ across real Docker \texttt{overlay2} containers).
-Existing mitigations fail along distinct axes, summarized in Table~\ref{tab:comparison}.
-First, applying a standard \texttt{cgroup v2 io.max} quota to the add-ons uncovers a three-tier failure.
-On stock Raspberry Pi OS (Debian 13), \texttt{docker 26.1.5+dfsg1} CLI drops \texttt{-{}-device-write-bps} silently via upstream \texttt{docker/cli~\#5321}.
-Even when programming genuine \texttt{179:0 wbps=358400} via the Docker Engine API (verified by throttling \texttt{O\_DIRECT} to 360.9~KiB/s), stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory}, so buffered \texttt{fsync} writes bypass \texttt{io.max} at 61.9~MiB/s with 0~B in \texttt{io.stat}.
-Finally, even with \texttt{memcg} writeback enabled, a data-only cap (\texttt{data\_only\_iomax}) throttles only the 20.5\% accounted data pages while leaking 3.35 to 3.37~MiB/s (4.79$\times$ to 4.82$\times$ above a 700~KiB/s combined cap), lifting \textit{SQLite} only to 257.6~TPS.
-On metadata-only workloads (\texttt{RenameHeavy} and \texttt{ZeroXattr}), data-only limits fail completely (100\% leakage).
-Second, naive \texttt{fsync} rate limiting penalizes benign high-frequency \textit{SQLite} WAL commits down to 39.8~TPS (29.49~ms P99) because it cannot distinguish cheap WAL overwrites from 83~KiB atomic-save bursts.
-Third, global \texttt{jbd2} backpressure stalls all co-located services indiscriminately whenever shared journal pressure rises, holding \textit{SQLite} at 199.0~TPS while falsely pacing the sensor logger over 1,800 times per minute.
-Fourth, prior kernel-level journal partitioning systems~\cite{yang2015split,kim2017enlightening,lu2014icefs,oh2023cjfs,yoo2025djfs} and enterprise NVMe hardware isolation frameworks~\cite{huang2017flashblox,kwon2020dcstore,bergman2022znswap,moon2026efdp} require invasive kernel patches or multi-stream/ZNS/FDP SSD features absent from consumer microSD and eMMC devices.
+When \texttt{AtomicJSON} and \texttt{MQTTSpool} share a microSD card with a warm \textit{SQLite} WAL core database and a periodic sensor logger, shared journal contention collapses core performance (Figure~\ref{fig:intro}(b)): five-trial \textit{SQLite} throughput drops from 645.4 to 194.4~TPS (30.1\% of solo) while P99 latency doubles from 4.77 to 9.96~ms (up to 3.7$\times$ in Docker \texttt{overlay2}).
+Existing mitigations fail along distinct axes (Table~\ref{tab:comparison}).
+First, \texttt{cgroup v2 io.max} fails across three tiers: Debian 13's \texttt{docker 26.1.5+dfsg1} CLI drops \texttt{-{}-device-write-bps} via \texttt{docker/cli~\#5321}, stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} so buffered \texttt{fsync} bypasses Engine API \texttt{io.max} at 61.9~MiB/s (0~B in \texttt{io.stat}), and even \texttt{memcg}-enabled data-only throttling (\texttt{data\_only\_iomax}) leaks 4.8$\times$ to 7.6$\times$ past a 700~KiB/s cap through \texttt{jbd2} (100\% leakage on metadata-only churn).
+Second, naive \texttt{fsync} rate limiting crushes \textit{SQLite} WAL to 39.8~TPS (29.49~ms P99), whereas global \texttt{jbd2} backpressure stalls all containers indiscriminately (199.0~TPS, $>$1,800 false logger paces/min).
+Third, kernel journal partitioning~\cite{yang2015split,kim2017enlightening,lu2014icefs,oh2023cjfs,yoo2025djfs} and enterprise NVMe isolation~\cite{huang2017flashblox,kwon2020dcstore,bergman2022znswap,moon2026efdp} require kernel patches or ZNS/FDP hardware absent from edge flash.
 
 \begin{table}[t]
 \centering
@@ -61,19 +53,17 @@ eFDP~\cite{moon2026efdp}                                   & \checkmark & $\time
 \end{tabular}
 \end{table}
 
-We design and implement \WEARWALL, a zero-kernel-modification isolation framework that transforms shared filesystem metadata wear into a bounded, per-container resource on stock Linux 6.18.
-\WEARWALL resolves three core systems challenges that break simpler open-loop tracing or blocking syscall wrappers.
-First, static open-loop metadata cost models trained on microbenchmarks misestimate unseen edge applications and leak +9.1\% to +18.4\% past quota, whereas naive scalar EWMA scaling suffers multi-tenant unidentifiability and cross-tenant pollution when distinct workloads run concurrently.
-Moreover, on ARM64 16~KiB-page kernels over 4~KiB \texttt{ext4} blocks, Linux \texttt{/proc/<pid>/io} overcounts warm 4~KiB WAL overwrites by 2.51$\times$ as full 16~KiB folios, while \texttt{wchar} sums socket and pipe writes alongside disk I/O.
-\WEARWALL combines a primitive-only causality prior with three-tier socket-immune folio de-inflation, covariance-gated MAP-RLS scaling ($\lambda_i \in [0.05, 3.5]$, $<$1.8\% excited bias), and exact 50~ms residual debt debiting, achieving tight steady-state accuracy without cross-tenant pollution.
-Second, fixed static bandwidth caps waste flash throughput when chatty add-ons are idle. In contrast, uncalibrated caps ignore physical device endurance.
-\WEARWALL derives aggregate host-visible write caps from target device lifetime ($R_{\text{dev}} = \text{TBW} / T_{\text{life}}$) and redistributes unused quota slack dynamically across active containers.
-Third, synchronous \texttt{SECCOMP\_RET\_USER\_NOTIF} enforcement naively implemented with blocking per-container pthreads suffers head-of-line (HoL) blocking across threads, \texttt{EINTR} corruption under asynchronous runtime signals including Go \texttt{SIGURG}, and complete bypass via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{sync\_file\_range}, short-lived \texttt{fork} storms, or \texttt{io\_uring}.
-\WEARWALL enforces the zero-lock wait invariant through an asynchronous \texttt{epoll+timerfd} min-heap supervisor (deployable as a host-level OCI daemon over Unix-socket \texttt{SCM\_RIGHTS}) with kernel BPF flag bitmask filtering, strict \texttt{AUDIT\_ARCH\_AARCH64} verification, killable wait flags (\texttt{SECCOMP\_FILTER\_FLAG\_WAIT\_KILLABLE\_RECV}), and a userspace-boundary safety net for single-open \texttt{O\_SYNC} descriptors.
+We design and implement \WEARWALL, a zero-kernel-modification isolation framework that transforms shared filesystem metadata wear into a bounded per-container resource on stock Linux 6.18, resolving three core systems challenges.
+First, static open-loop metadata cost models leak up to +119.5\% independently past quota, whereas naive scalar EWMA suffers multi-tenant unidentifiability under concurrency.
+On ARM64 16~KiB-page kernels over 4~KiB \texttt{ext4} blocks, Linux \texttt{/proc/<pid>/io} also overcounts warm 4~KiB WAL overwrites by 2.51$\times$, sums socket and pipe writes into \texttt{wchar}, and increments at page-cache dirty time seconds before \texttt{kworker} writeback arrives at the device.
+\WEARWALL combines a primitive-only causality prior and \texttt{ext4} \texttt{fdatasync} transaction conservation with three-tier socket-immune folio de-inflation, delayed-writeback reconciliation, covariance-gated MAP-RLS ($\lambda_i \in [0.05, 3.5]$, $<$1.8\% excited bias), and 50~ms residual debiting.
+Second, \WEARWALL derives aggregate caps from rated device endurance ($R_{\text{dev}} = \text{TBW} / T_{\text{life}}$) and shares idle slack via disjoint donor-borrower conservation ($\sum Q_i^{\text{eff}} \le R_{\text{dev}}$).
+Third, naive blocking \texttt{SECCOMP\_RET\_USER\_NOTIF} wrappers suffer head-of-line (HoL) stalls, blind wakeup bursts, \texttt{EINTR} corruption under Go \texttt{SIGURG}, and bypass via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{sync\_file\_range}, short-lived \texttt{fork} storms, or \texttt{io\_uring}.
+\WEARWALL enforces the zero-lock wait invariant via an asynchronous \texttt{epoll+timerfd} min-heap supervisor with two-phase wakeup re-checking (deployable as an OCI daemon over \texttt{SCM\_RIGHTS}), kernel cBPF flag filtering, \texttt{AUDIT\_ARCH\_AARCH64} checks, \texttt{WAIT\_KILLABLE\_RECV}, and a userspace-boundary \texttt{O\_SYNC} safety net.
 
-This paper makes four contributions.
-First, we characterize shared \texttt{ext4/jbd2} leakage, the three-tier \texttt{cgroup v2 io.max} failure, and ARM64 16~KiB folio \texttt{/proc/io} 2.51$\times$ overcounting on Raspberry Pi 5 (Samsung \texttt{EE4S5}), exposing 79.5\% accounting leakage, 4.8$\times$ data-only bypass, and 85.1$\times$ coalescing (\S\ref{sec:bg}).
-Second, we design closed-loop causality attribution combining socket-immune 16~KiB folio de-inflation with covariance-gated MAP-RLS and exact residual debiting, plus an optional privileged Linux 6.18 eBPF CO-RE extension (\S\ref{sec:design}).
-Third, we build a hardened asynchronous pre-lock admission gate with endurance-derived elastic borrowing and OCI/Docker \texttt{overlay2} integration sealing eight bypass paths with zero HoL or \texttt{EINTR} failures (\S\ref{sec:design}).
-Fourth, we evaluate \WEARWALL via bidirectional Shapley bounds, MAP-RLS and 20~MiB/s TCP/pipe \texttt{wchar} stress tests, unified 10~s CI, 60~s, and 300~s (2.2~GiB) runs, a live four-container Docker 26.1.5 \texttt{overlay2} study, eight workloads, eight bypasses, and honest tracee RTT benchmarks (\S\ref{sec:eval}).
+This paper makes four contributions:
+(1)~characterizing shared \texttt{ext4/jbd2} leakage (79.5\%), three-tier \texttt{io.max} failure (4.8$\times$ to 7.6$\times$ bypass), and ARM64 16~KiB \texttt{/proc/io} 2.51$\times$ overcounting on Raspberry Pi 5 (\S\ref{sec:bg}),
+(2)~closed-loop causality attribution pairing $S_{\text{meta}}$/$S_{\text{data}}$ conservation, folio de-inflation, delayed-writeback tracking, and covariance-gated MAP-RLS, plus an optional Linux 6.18 eBPF CO-RE extension (\S\ref{sec:design}),
+(3)~an asynchronous two-phase pre-lock admission gate with strict-conservation elastic borrowing and OCI Docker \texttt{overlay2} integration sealing eight bypasses (\S\ref{sec:design}), and
+(4)~hardware evaluation covering three-pair strictly unseen 15~s Shapley bounds, independent 60~s verification, a matched-rate oracle, five-variant factorial ablation, 300~s (2.2~GiB) runs, live Docker \texttt{overlay2}, eight workloads, and 1-to-32 tenant scaling (\S\ref{sec:eval}).
 We will release \WEARWALL and all harnesses as open-source artifacts.

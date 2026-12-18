@@ -1,0 +1,71 @@
+{
+  "solo_anchors": {
+    "atomic20": {
+      "bytes_per_op_mean": 74287.8,
+      "bytes_per_op_ci95": 633.1
+    },
+    "mqtt25": {
+      "bytes_per_op_mean": 75345.4,
+      "bytes_per_op_ci95": 4555.0
+    },
+    "mqtt20": {
+      "bytes_per_op_mean": 74028.4,
+      "bytes_per_op_ci95": 217.2
+    },
+    "sqlite60": {
+      "bytes_per_op_mean": 13591.6,
+      "bytes_per_op_ci95": 93.5
+    }
+  },
+  "pairs": {
+    "pair1_atomic20_sqlite60": {
+      "subadditivity_ratio": 1.001,
+      "gt_forward_pct": 65.18,
+      "gt_reverse_pct": 65.07,
+      "gt_shapley_mean_pct": 65.12,
+      "gt_shapley_ci95_pp": 0.21,
+      "gt_interval_halfwidth_pp": 0.06,
+      "wearwall_share_mean_pct": 69.41,
+      "wearwall_share_ci95_pp": 0.39,
+      "wearwall_mae_vs_shapley_pp": 4.29,
+      "wearwall_mae_ci95_pp": 0.39,
+      "linux_share_mean_pct": 17.8,
+      "linux_share_ci95_pp": 0.16,
+      "linux_mae_vs_shapley_pp": 47.32
+    },
+    "pair2_mqtt25_sqlite60": {
+      "subadditivity_ratio": 0.989,
+      "gt_forward_pct": 69.82,
+      "gt_reverse_pct": 70.96,
+      "gt_shapley_mean_pct": 70.39,
+      "gt_shapley_ci95_pp": 0.12,
+      "gt_interval_halfwidth_pp": 0.57,
+      "wearwall_share_mean_pct": 72.27,
+      "wearwall_share_ci95_pp": 0.18,
+      "wearwall_mae_vs_shapley_pp": 1.88,
+      "wearwall_mae_ci95_pp": 0.29,
+      "linux_share_mean_pct": 21.17,
+      "linux_share_ci95_pp": 0.02,
+      "linux_mae_vs_shapley_pp": 49.22
+    },
+    "pair3_atomic20_mqtt20": {
+      "subadditivity_ratio": 0.908,
+      "gt_forward_pct": 45.05,
+      "gt_reverse_pct": 55.14,
+      "gt_shapley_mean_pct": 50.1,
+      "gt_shapley_ci95_pp": 0.0,
+      "gt_interval_halfwidth_pp": 5.05,
+      "wearwall_share_mean_pct": 50.64,
+      "wearwall_share_ci95_pp": 1.76,
+      "wearwall_mae_vs_shapley_pp": 0.92,
+      "wearwall_mae_ci95_pp": 0.59,
+      "linux_share_mean_pct": 50.0,
+      "linux_share_ci95_pp": 0.0,
+      "linux_mae_vs_shapley_pp": 0.1
+    }
+  },
+  "summary": {
+    "mean_ww_err_vs_shapley_pp": 2.36,
+    "mean_linux_err_vs_shapley_pp": 32.21
+  }
+}

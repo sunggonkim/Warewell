@@ -2,23 +2,22 @@
 \label{sec:discussion}
 
 \noindent\textbf{Optional privileged eBPF, \texttt{io\_uring}, and \texttt{wchar} boundaries.}
-Stock Raspberry Pi OS Linux 6.18 compiles without \texttt{CONFIG\_BPF\_LSM} or BTF (\texttt{/sys/kernel/btf/vmlinux}), so all results in \S\ref{sec:eval} run unprivileged via 50~ms telemetry and BPF \texttt{io\_uring\_setup -EPERM}.
+Stock Raspberry Pi OS Linux 6.18 compiles without \texttt{CONFIG\_BPF\_LSM} or BTF, so all runs in \S\ref{sec:eval} execute without \texttt{CAP\_BPF} or \texttt{UID~0} via 50~ms telemetry and BPF \texttt{io\_uring\_setup -EPERM}.
 Mainline Linux 6.18 provides only four \texttt{io\_uring} LSM hooks (\texttt{uring\_override\_creds}, \texttt{uring\_sqpoll}, \texttt{uring\_cmd}, \texttt{uring\_allowed}), none filtering file-I/O SQEs.
-On privileged hosts with \texttt{CONFIG\_BPF\_LSM=y} and BTF, our optional eBPF CO-RE extension (\texttt{bpf/wearwall\_attrib.bpf.c}) reads per-cgroup \texttt{jbd2\_handle\_stats} dirty block counts and \texttt{SEC("lsm/uring\_allowed")}, eliminating \texttt{/proc/io} \texttt{wchar} reliance even for moderate pipe traffic below our 1.25$\times$ guard.
-Future Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} and \texttt{IORING\_REGISTER\_\allowbreak RESTRICTIONS} enable selective \texttt{IORING\_OP\_FSYNC} control, while \texttt{SECCOMP\_IOCTL\_NOTIF\_ADDFD} enables write-granular \texttt{O\_SYNC} pacing.
+On privileged hosts with BTF, our optional eBPF CO-RE extension (\texttt{bpf/wearwall\_attrib.bpf.c}) reads per-cgroup \texttt{jbd2\_handle\_stats} dirty blocks and \texttt{SEC("lsm/uring\_allowed")}, separating journal-log writes from checkpoints directly and removing \texttt{/proc/io} \texttt{wchar} reliance.
+Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} and \texttt{IORING\_REGISTER\_\allowbreak RESTRICTIONS} enable selective \texttt{IORING\_OP\_FSYNC} control, whereas \texttt{SECCOMP\_IOCTL\_NOTIF\_ADDFD} enables write-granular \texttt{O\_SYNC} pacing.
 
 \noindent\textbf{High-speed NVMe scoping vs.\ edge flash.}
-Honest tracee-side RTT (\S\ref{sec:eval_overhead}) averages 10.42~$\mu$s (7.28~$\mu$s P50) on trapped metadata syscalls.
-On consumer microSD and eMMC storage where sync commits take 1,500 to 7,200~$\mu$s (mean 3.05~ms), 10.42~$\mu$s adds only 0.34\% of service time with statistically indistinguishable throughput ($316.6 \pm 9.4$ vs.\ $327.6 \pm 12.2$~TPS).
-In contrast, on datacenter NVMe SSDs completing flushes in 50~$\mu$s, a 10.42~$\mu$s userspace round-trip would add 20.8\% latency to trapped operations.
-Therefore, \WEARWALL is scoped specifically to edge microSD and eMMC storage, whereas datacenter NVMe hosts benefit from migrating Layer~2 into future sleepable in-kernel BPF hooks.
+Honest tracee RTT (\S\ref{sec:eval_overhead}) averages 10.42~$\mu$s (7.28~$\mu$s P50), adding only 0.34\% on microSD/eMMC (1,500 to 7,200~$\mu$s syncs, indistinguishable E2E TPS) vs.\ 20.8\% on 50~$\mu$s datacenter NVMe flushes.
+Therefore, \WEARWALL targets edge flash, whereas datacenter NVMe hosts benefit from future sleepable in-kernel BPF hooks.
 
-\noindent\textbf{Root-configured baselines, filesystems, and media diversity.}
-Our Docker Engine API \texttt{io.max} run (\S\ref{sec:eval_docker}) documents stock Raspberry Pi OS's silent \texttt{cgroup\_disable=memory} failure, whereas \texttt{data\_only\_iomax} (\S\ref{sec:eval_stack}) models the \texttt{memcg}-enabled upper bound.
-Enabling \texttt{ext4} \texttt{fast\_commit} compresses simple \texttt{fsync} logs~\cite{shirwadkar2024fastcommit} yet reverts to full \texttt{jbd2} commits on xattr (\texttt{EXT4\_FC\_REASON\_XATTR}) and complex renames without per-container quotas.
-Per-container loopback or \texttt{dm-thin} \texttt{ext4} images incur double journaling and duplicate page-cache pressure on 4 to 8~GiB boards, while 4~KiB \texttt{F2FS}~\cite{lee2015f2fs} images fail to mount on Raspberry Pi 5's default 16~KiB kernel.
-We package turnkey root-privileged scripts (\texttt{run\_v4\_root\_suite.sh}) to benchmark rebooted \texttt{cgroup\_enable=memory} Docker \texttt{io.max}, \texttt{fast\_commit}, loopback \texttt{ext4}, 4~KiB \texttt{kernel8.img}/\texttt{F2FS}, and industrial eMMC SMART counters on root-accessible hosts.
+\noindent\textbf{Root baselines, device aging, and media diversity.}
+Docker Engine API \texttt{io.max} (\S\ref{sec:eval_docker}) documents stock \texttt{cgroup\_disable=memory}, whereas \texttt{data\_only\_iomax} (\S\ref{sec:eval_stack}) models the \texttt{memcg}-enabled upper bound.
+Enabling \texttt{ext4} \texttt{fast\_commit}~\cite{shirwadkar2024fastcommit} still reverts to full \texttt{jbd2} commits on xattrs and complex renames without per-container quotas.
+Loopback or \texttt{dm-thin} \texttt{ext4} images incur double journaling and page-cache duplication on 4 to 8~GiB boards, and 4~KiB \texttt{F2FS}~\cite{lee2015f2fs} fails to mount on Raspberry Pi 5's 16~KiB kernel.
+Because we evaluate one board, one card, and 5-minute horizons (not multi-terabyte aging), 50~TBW day figures project host-write endurance ($\text{WAF}_{\text{FTL}}=1$).
+We package root scripts (\texttt{run\_v4\_root\_suite.sh}) for rebooted \texttt{memcg} \texttt{io.max}, \texttt{fast\_commit}, loopback \texttt{ext4}, 4~KiB \texttt{kernel8.img}/\texttt{F2FS}, and eMMC SMART wear counters.
 
 \noindent\textbf{Intra-tenant userspace lock convoys.}
-Although the zero-lock wait invariant prevents cross-container kernel lock contention, pausing a multi-connection database at \texttt{fsync()} while it retains an advisory userspace lock (\textit{SQLite}'s \texttt{WAL\_WRITE\_LOCK}) delays sibling connections inside that same container.
-Core databases receive generous quotas (8.0~MiB/s in \S\ref{sec:eval_stack}) and experience negligible pacing, whereas future extensions can defer pacing to the next transaction boundary (\texttt{openat}/\texttt{fcntl} unlock).
+Although the zero-lock wait invariant eliminates cross-container kernel contention, pausing a multi-connection database at \texttt{fsync()} while it retains an advisory lock (\textit{SQLite} \texttt{WAL\_WRITE\_LOCK}) delays sibling connections inside that container.
+Core databases receive generous quotas (8.0~MiB/s in \S\ref{sec:eval_stack}), whereas future extensions can defer pacing to \texttt{fcntl} unlock boundaries.
