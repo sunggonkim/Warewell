@@ -1,12 +1,11 @@
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-\noindent\textbf{Privileged eBPF, \texttt{io\_uring} evolution, and \texttt{O\_SYNC} alternatives.}
-Stock Raspberry Pi OS Linux 6.18 compiles without \texttt{CONFIG\_BPF\_LSM} or BTF (\texttt{/sys/kernel/btf/vmlinux}), so \S\ref{sec:eval} runs fully unprivileged via 50~ms closed-loop telemetry and seccomp \texttt{io\_uring\_setup -EPERM} denial (matching Android, ChromeOS, and Docker Desktop).
-Mainline Linux 6.18 provides only four \texttt{io\_uring} LSM hooks (\texttt{uring\_override\_creds}, \texttt{uring\_sqpoll}, \texttt{uring\_cmd}, \texttt{uring\_allowed}), none filtering individual file-I/O SQEs.
-On privileged hosts with \texttt{CONFIG\_BPF\_LSM=y} and BTF, \WEARWALL's eBPF CO-RE backend (\texttt{bpf/wearwall\_attrib.bpf.c}) supplies exact per-cgroup \texttt{jbd2\_handle\_stats} dirty block counts alongside \texttt{SEC("lsm/uring\_allowed")}.
-Looking forward, task-level classic BPF \texttt{io\_uring} SQE filtering merged in Linux 7.0 (\texttt{io\_uring\_register\_bpf\_filter\_task}) and \texttt{IORING\_REGISTER\_RESTRICTIONS} enable selective control of \texttt{IORING\_OP\_FSYNC} and metadata opcodes while preserving async read rings.
-In addition, \texttt{SECCOMP\_IOCTL\_NOTIF\_ADDFD} can inject a non-\texttt{O\_SYNC} descriptor with paced \texttt{fdatasync} commits when finer write-level granularity is desired over safety-net pulses.
+\noindent\textbf{Optional privileged eBPF, \texttt{io\_uring}, and \texttt{wchar} boundaries.}
+Stock Raspberry Pi OS Linux 6.18 compiles without \texttt{CONFIG\_BPF\_LSM} or BTF (\texttt{/sys/kernel/btf/vmlinux}), so all results in \S\ref{sec:eval} run unprivileged via 50~ms telemetry and BPF \texttt{io\_uring\_setup -EPERM}.
+Mainline Linux 6.18 provides only four \texttt{io\_uring} LSM hooks (\texttt{uring\_override\_creds}, \texttt{uring\_sqpoll}, \texttt{uring\_cmd}, \texttt{uring\_allowed}), none filtering file-I/O SQEs.
+On privileged hosts with \texttt{CONFIG\_BPF\_LSM=y} and BTF, our optional eBPF CO-RE extension (\texttt{bpf/wearwall\_attrib.bpf.c}) reads per-cgroup \texttt{jbd2\_handle\_stats} dirty block counts and \texttt{SEC("lsm/uring\_allowed")}, eliminating \texttt{/proc/io} \texttt{wchar} reliance even for moderate pipe traffic below our 1.25$\times$ guard.
+Future Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} and \texttt{IORING\_REGISTER\_\allowbreak RESTRICTIONS} enable selective \texttt{IORING\_OP\_FSYNC} control, while \texttt{SECCOMP\_IOCTL\_NOTIF\_ADDFD} enables write-granular \texttt{O\_SYNC} pacing.
 
 \noindent\textbf{High-speed NVMe scoping vs.\ edge flash.}
 Honest tracee-side RTT (\S\ref{sec:eval_overhead}) averages 10.42~$\mu$s (7.28~$\mu$s P50) on trapped metadata syscalls.
@@ -14,11 +13,11 @@ On consumer microSD and eMMC storage where sync commits take 1,500 to 7,200~$\mu
 In contrast, on datacenter NVMe SSDs completing flushes in 50~$\mu$s, a 10.42~$\mu$s userspace round-trip would add 20.8\% latency to trapped operations.
 Therefore, \WEARWALL is scoped specifically to edge microSD and eMMC storage, whereas datacenter NVMe hosts benefit from migrating Layer~2 into future sleepable in-kernel BPF hooks.
 
-\noindent\textbf{Alternative filesystems, media diversity, and internal NAND wear.}
-Enabling \texttt{ext4} \texttt{fast\_commit} (\texttt{tune2fs -O fast\_commit}) compresses simple \texttt{fsync} logs~\cite{shirwadkar2024fastcommit}, yet \texttt{fs/ext4/fast\_commit.c} reverts to full \texttt{jbd2} commits on xattr updates (\texttt{EXT4\_FC\_REASON\_XATTR}) and complex renames without per-container quotas.
-Per-container loopback or LVM \texttt{dm-thin} \texttt{ext4} images remove shared \texttt{jbd2} locks at the cost of double journaling, duplicate page-cache pressure on 4 to 8~GiB boards, and thin-pool metadata exhaustion.
-\texttt{F2FS}~\cite{lee2015f2fs} lowers small-write amplification on 4~KiB kernels, yet standard 4~KiB \texttt{F2FS} images fail to mount on Raspberry Pi 5's default 16~KiB kernel (\texttt{kernel\_2712.img}) and still share global checkpoint locks.
-Directly benchmarking root-configured \texttt{fast\_commit}, loopback \texttt{ext4}, 4~KiB \texttt{kernel8.img} reboots, industrial eMMC SMART erase counters, and \texttt{F2FS}/\texttt{XFS} remains important future evaluation.
+\noindent\textbf{Root-configured baselines, filesystems, and media diversity.}
+Our Docker Engine API \texttt{io.max} run (\S\ref{sec:eval_docker}) documents stock Raspberry Pi OS's silent \texttt{cgroup\_disable=memory} failure, whereas \texttt{data\_only\_iomax} (\S\ref{sec:eval_stack}) models the \texttt{memcg}-enabled upper bound.
+Enabling \texttt{ext4} \texttt{fast\_commit} compresses simple \texttt{fsync} logs~\cite{shirwadkar2024fastcommit} yet reverts to full \texttt{jbd2} commits on xattr (\texttt{EXT4\_FC\_REASON\_XATTR}) and complex renames without per-container quotas.
+Per-container loopback or \texttt{dm-thin} \texttt{ext4} images incur double journaling and duplicate page-cache pressure on 4 to 8~GiB boards, while 4~KiB \texttt{F2FS}~\cite{lee2015f2fs} images fail to mount on Raspberry Pi 5's default 16~KiB kernel.
+We package turnkey root-privileged scripts (\texttt{run\_v4\_root\_suite.sh}) to benchmark rebooted \texttt{cgroup\_enable=memory} Docker \texttt{io.max}, \texttt{fast\_commit}, loopback \texttt{ext4}, 4~KiB \texttt{kernel8.img}/\texttt{F2FS}, and industrial eMMC SMART counters on root-accessible hosts.
 
 \noindent\textbf{Intra-tenant userspace lock convoys.}
 Although the zero-lock wait invariant prevents cross-container kernel lock contention, pausing a multi-connection database at \texttt{fsync()} while it retains an advisory userspace lock (\textit{SQLite}'s \texttt{WAL\_WRITE\_LOCK}) delays sibling connections inside that same container.

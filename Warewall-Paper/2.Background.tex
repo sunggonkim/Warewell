@@ -18,10 +18,9 @@ Real-world failures confirm this hazard.
 In 2021, NHTSA Safety Recall 21V-035 recalled 134,951 Tesla Model~S and Model~X vehicles after unthrottled Linux system logs exhausted the 8~GB eMMC flash in the Media Control Unit~\cite{nhtsa2021tesla}.
 In the home-automation domain, Home Assistant's production documentation warns that default synchronous recorder writes exhaust standard microSD cards within 6 to 18 months~\cite{homeassistant2025recorder}.
 
-Long-horizon Linux page-cache dynamics compound this wear behavior.
-By default on Linux 6.18, \texttt{vm.dirty\_writeback\_centisecs} triggers periodic background flushes every 5~seconds, and \texttt{vm.dirty\_expire\_centisecs} expires dirty pages after 30~seconds.
-Moreover, once \texttt{ext4}'s circular journal fills during sustained metadata churn, \texttt{jbd2} enters checkpoint writeback, writing committed metadata blocks a second time to their home filesystem locations.
-Consequently, short 5-second microbenchmarks miss both the 30-second dirty-page expiration boundary and steady-state journal checkpointing, motivating our 60-second steady-state evaluation in \S\ref{sec:eval_stack}.
+Long-horizon Linux page-cache dynamics compound wear.
+By default on Linux 6.18, \texttt{vm.dirty\_writeback\_centisecs} flushes every 5~s and \texttt{vm.dirty\_expire\_centisecs} expires dirty pages after 30~s, while circular \texttt{ext4} journal checkpointing writes committed metadata a second time.
+Thus, 5-second microbenchmarks miss both the 30-second expiration boundary and steady-state checkpointing, motivating our 60-second and 300-second evaluations (\S\ref{sec:eval_stack}).
 
 \subsection{Logically Separated, Physically Unseparated Writes}
 \label{sec:bg_unsep}
@@ -33,7 +32,7 @@ In contrast, structural filesystem modifications, including file creation (\text
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.56\textwidth]{fig2_unseparated}
+\includegraphics[width=0.53\textwidth]{fig2_unseparated}
 \caption{Logically separated edge containers converge inside the shared \texttt{ext4/jbd2} journal. Buffered data pages pass through \texttt{cgroup v2 io.max}, whereas \texttt{jbd2} metadata commits execute in the root cgroup to prevent priority inversion, leaking up to 79.5\% of host-visible block writes and inducing cross-container P99 tail spikes.}
 \label{fig:unseparated}
 \end{figure*}
@@ -58,12 +57,13 @@ The remaining 6.47~MiB/s (79.5\%) escapes through root-cgroup \texttt{jbd2} comm
 Persistent message queues (\texttt{MQTTSpool}, 512~B messages created, synced, and unlinked) show nearly identical leakage: 55.0~KiB/s logical traffic induces 7.79~MiB/s (657~GiB/day) host writes with 77.9\% (6.07~MiB/s) unaccounted.
 In contrast, sequential append-only logs (\texttt{CrashloopLog}, 3.99~MiB/s, 2.0\% leakage) and pre-allocated \textit{SQLite} WAL writes (6.47~MiB/s, 21.0\% leakage) attribute most of their I/O to the issuing container because they overwrite existing file extents without continuous inode allocation or directory churn.
 
-\noindent\textbf{Two-tier \texttt{cgroup v2 io.max} paradox on stock edge Linux.}
+\noindent\textbf{Three-tier \texttt{cgroup v2 io.max} failure on stock edge Linux.}
 An intuitive objection is that because \texttt{AtomicJSON} and \texttt{MQTTSpool} emit 20.5\% to 22.1\% accounted data pages, a standard \texttt{cgroup v2 io.max} limit on those data writes indirectly rate-limits their entire loop.
-Our audit of stock Raspberry Pi OS (Linux 6.18.50) and controlled experiments in \S\ref{sec:eval_stack} and \S\ref{sec:eval_docker} show a two-tier failure.
-First, stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} in \texttt{/proc/cmdline} and compiles without \texttt{CONFIG\_BLK\_CGROUP\_IOCOST}, \texttt{CONFIG\_BLK\_CGROUP\_IOLATENCY}, or \texttt{CONFIG\_BPF\_LSM}.
-Because Linux cgroup buffered writeback requires both \texttt{memcg} and \texttt{blkcg} active simultaneously, passing \texttt{-{}-device-write-bps /dev/mmcblk0:358400} to real Docker 26.1.5 \texttt{overlay2} containers leaves buffered writes unaccounted (172~KiB recorded in \texttt{io.stat} over 15~s) while 7.95~MiB/s leaks onto flash.
-Second, even when \texttt{memcg} buffered throttling is enabled (\texttt{data\_only\_iomax}), throttling only the 20.5\% accounted data pages still leaks 3.35 to 3.37~MiB/s (4.79$\times$ to 4.82$\times$ past a 700~KiB/s combined cap across both 10-second and 60-second runs), and fails 100\% on pure metadata churn (\texttt{RenameHeavy} and \texttt{ZeroXattr}, 4.23 to 5.38~MiB/s).
+Our audit of stock Raspberry Pi OS (Debian 13, Linux 6.18.50) and experiments in \S\ref{sec:eval_stack} and \S\ref{sec:eval_docker} show a three-tier failure.
+First, Debian 13's \texttt{docker 26.1.5+dfsg1} CLI suffers upstream \texttt{docker/cli~\#5321}, silently sending an empty \texttt{BlkioDeviceWriteBps=[]} list for \texttt{-{}-device-write-bps}.
+Second, even when setting genuine \texttt{179:0 wbps=358400} via the Docker Engine API (verified by throttling \texttt{O\_DIRECT} writes to 360.9~KiB/s with exact \texttt{io.stat} accounting), stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} and compiles without \texttt{CONFIG\_BLK\_CGROUP\_IOCOST} or \texttt{CONFIG\_BPF\_LSM}.
+Because Linux buffered writeback requires both \texttt{memcg} and \texttt{blkcg} active simultaneously, buffered \texttt{fsync} writes bypass genuine \texttt{io.max} at 61.9~MiB/s with 0~B recorded in \texttt{io.stat} (a silent operational failure returning exit status 0 until operators edit \texttt{cmdline.txt} and reboot).
+Third, even when \texttt{memcg} buffered throttling is active (\texttt{data\_only\_iomax}), throttling 100\% of accounted data pages still leaks 3.35 to 3.37~MiB/s (4.79$\times$ to 4.82$\times$ past a 700~KiB/s cap) through root-cgroup \texttt{jbd2}, and fails 100\% on metadata-only churn (\texttt{RenameHeavy} and \texttt{ZeroXattr}, 4.23 to 5.38~MiB/s).
 
 \noindent\textbf{16~KiB ARM64 folio amplification and \texttt{/proc/io} overcounting.}
 Raspberry Pi 5 ships with a 16~KiB kernel page size (\texttt{kernel\_2712.img}) over 4~KiB \texttt{ext4} blocks~\cite{linux2026ext4}.

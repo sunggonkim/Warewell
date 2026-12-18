@@ -1,0 +1,106 @@
+{
+  "b1_osync_utilization_fix": {
+    "none": {
+      "host_kib_s_mean": 3921.1,
+      "host_kib_s_ci95": 23.5,
+      "utilization_pct_mean": 1120.3,
+      "safety_pulses_mean": 0.0,
+      "o_sync_opens": 1,
+      "trials": [
+        {
+          "host_kib_s": 3926.0,
+          "attrib_kib_s": 3926.0,
+          "ops": 1996,
+          "o_sync_opens": 1,
+          "safety_pulses": 0,
+          "paced": 0,
+          "utilization_pct": 1121.7
+        },
+        {
+          "host_kib_s": 3906.6,
+          "attrib_kib_s": 3906.6,
+          "ops": 1985,
+          "o_sync_opens": 1,
+          "safety_pulses": 0,
+          "paced": 0,
+          "utilization_pct": 1116.2
+        },
+        {
+          "host_kib_s": 3930.8,
+          "attrib_kib_s": 3930.8,
+          "ops": 2000,
+          "o_sync_opens": 1,
+          "safety_pulses": 0,
+          "paced": 0,
+          "utilization_pct": 1123.1
+        }
+      ]
+    },
+    "wearwall": {
+      "host_kib_s_mean": 374.7,
+      "host_kib_s_ci95": 13.8,
+      "utilization_pct_mean": 107.1,
+      "safety_pulses_mean": 25.3,
+      "o_sync_opens": 1,
+      "trials": [
+        {
+          "host_kib_s": 371.5,
+          "attrib_kib_s": 349.7,
+          "ops": 192,
+          "o_sync_opens": 1,
+          "safety_pulses": 25,
+          "paced": 26,
+          "utilization_pct": 106.1
+        },
+        {
+          "host_kib_s": 383.3,
+          "attrib_kib_s": 348.9,
+          "ops": 188,
+          "o_sync_opens": 1,
+          "safety_pulses": 24,
+          "paced": 25,
+          "utilization_pct": 109.5
+        },
+        {
+          "host_kib_s": 369.4,
+          "attrib_kib_s": 349.5,
+          "ops": 201,
+          "o_sync_opens": 1,
+          "safety_pulses": 27,
+          "paced": 28,
+          "utilization_pct": 105.5
+        }
+      ]
+    },
+    "reduction_pct": 90.4
+  },
+  "b2_strict_rdev_endurance": {
+    "unprotected_none": {
+      "host_mib_s": 7.738,
+      "addons_kib_s": 4326.9,
+      "core_tps": 199.46,
+      "core_p99_ms": 9.721,
+      "logger_ops": 463,
+      "est_total_days_50tbw": 71.3,
+      "tx_per_gib_wear": 25712.5
+    },
+    "core_priority_mode": {
+      "host_mib_s": 6.255,
+      "addons_kib_s": 837.7,
+      "core_tps": 413.98,
+      "core_p99_ms": 7.912,
+      "logger_ops": 604,
+      "est_total_days_50tbw": 88.2,
+      "tx_per_gib_wear": 66110.9
+    },
+    "strict_rdev_1_5mib": {
+      "host_mib_s": 2.148,
+      "addons_kib_s": 583.9,
+      "core_tps": 150.54,
+      "core_p99_ms": 118.113,
+      "logger_ops": 141,
+      "est_total_days_50tbw": 256.9,
+      "tx_per_gib_wear": 69216.8
+    }
+  }
+}

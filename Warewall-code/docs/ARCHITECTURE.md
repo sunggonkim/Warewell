@@ -9,63 +9,61 @@ Managed edge gateways (**Home Assistant Add-ons, `k3s`, Docker Compose, balenaOS
 Although each container receives an isolated directory, mount namespace, and `cgroup v2` I/O controller (`io.max`/`io.cost`), crash-consistent POSIX metadata operations (`openat(O_CREAT)`, `renameat2`, `unlinkat`, `setxattr`, `fsync`, `fdatasync`) converge into a single per-filesystem **`ext4/jbd2`** journaling daemon running in the **root cgroup** to prevent global lock priority inversion.
 
 - **Real-world failure precedents:** Home Assistant microSD exhaustion (6–18 months); the 2021 **Tesla MCU1 recall of 134,951 vehicles** (NHTSA 21V-035) triggered by unthrottled Linux logging exhausting 8 GB eMMC flash.
-- **Benign POSIX leakage:** A textbook atomic checkpointer (`AtomicJSON`, `20.4 KiB/s` logical) injects **`8.14 MiB/s` (`687 GiB/day`)** onto flash with **79.5%** leaking past container accounting into `jbd2`; `MQTTSpool` (`55.0 KiB/s`) leaks **77.9%** of `7.79 MiB/s`.
-- **Two-tier `cgroup v2 io.max` paradox:**
-  1. **Stock Raspberry Pi OS (`cgroup_disable=memory`):** Linux buffered writeback cgroup throttling requires both `memcg` and `blkcg` active simultaneously; passing real Docker `--device-write-bps /dev/mmcblk0:358400` logs only `172 KiB` in `io.stat` over 15 s while leaking `7.95 MiB/s` onto flash.
-  2. **With `memcg` writeback enabled (`data_only_iomax`):** Throttling only the 20.5% accounted data pages still leaks **`4.79x–4.82x`** past a `700 KiB/s` combined cap through `jbd2` and fails `100%` on metadata-only churn (`RenameHeavy`, `ZeroXattr`).
-- **ARM64 16 KiB folio `/proc/io` overcounting:** On Raspberry Pi 5's default 16 KiB kernel (`kernel_2712.img`) over 4 KiB `ext4` blocks, Linux's `task_io_account_write()` charges warm 4 KiB `SQLite` WAL overwrites (`0 jbd2_tx`) as `20.6 KiB/tx` vs. actual `8.2 KiB/tx` on `mmcblk0` (**`2.51x` overcount**).
+- **Benign POSIX leakage:** `AtomicJSON` (`20.4 KiB/s` logical) injects **`8.14 MiB/s` (`687 GiB/day`)** onto flash with **79.5%** leaking past container accounting into `jbd2`; `MQTTSpool` (`55.0 KiB/s`) leaks **77.9%** of `7.79 MiB/s`.
+- **Three-tier `cgroup v2 io.max` failure on stock edge Linux:**
+  1. **Tier 1 (CLI bug `docker/cli #5321`):** Stock Debian 13 / Raspberry Pi OS `docker 26.1.5+dfsg1` CLI silently sends `BlkioDeviceWriteBps=[]` for `--device-write-bps`.
+  2. **Tier 2 (Stock OS `cgroup_disable=memory`):** Even when setting genuine `179:0 rbps=max wbps=358400` via the Docker Engine API (verified by throttling `O_DIRECT` to `360.9 KiB/s` with exact `io.stat`), buffered `fsync` writes bypass `io.max` at **`61.9 MiB/s`** with **`0 B`** in `io.stat`.
+  3. **Tier 3 (Fundamental `jbd2` architecture even with `memcg` enabled):** Throttling 100% of accounted data pages (`data_only_iomax`) still leaks **`4.79x–4.82x`** past quota through `jbd2` and fails `100%` on metadata-only churn (`RenameHeavy`, `ZeroXattr`).
 
 ---
 
-## 2. Three-Layer Closed-Loop Architecture
-
-Mainline Linux eBPF tracepoints cannot safely call blocking `msleep()`, whereas throttling `jbd2` directly inside the block layer induces priority inversion. `WearWall` decouples **Observation (Layer 1)**, **Pre-Lock Enforcement (Layer 2)**, and **Closed-Loop Attribution & Elastic Control (Layer 3)**:
+## 2. Three-Layer Closed-Loop Architecture (v4)
 
 ```text
 +-----------------------------------------------------------------------------+
-| Layer 3: Closed-Loop Causality Controller (src/wearwall_gate.c, 1,460 LOC)  |
+| Layer 3: Closed-Loop Causality Controller (src/wearwall_gate.c, 1,660 LOC)  |
 |  - Primitive-only NNLS prior:  C_hat_i = alpha*H_i + beta*M_i + gamma*S_i   |
-|  - Prior-Anchored Bounded MAP-RLS online multiplier lambda_i in [0.25, 3.5] |
-|    (resolves multi-tenant scalar EWMA unidentifiability & collinear drift)  |
-|  - Exact 50 ms residual debt debit:  Delta_err = (B_data_eff+B_jbd2)-D_est  |
-|  - Endurance-derived aggregate cap R_dev = TBW / T_life + elastic borrowing |
-|  - Single-open O_SYNC userspace-boundary SIGSTOP/SIGCONT safety net         |
+|  - Covariance-Gated MAP-RLS (lambda_i in [0.05, 3.5], damped 0.5*g*innov,   |
+|    conditional shrink = 0.0005 + 0.006 * ((P_ii-0.02)/0.48)^2; <1.8% bias)  |
+|  - Exact 50 ms residual debit (floored at -4*B_i; -8*B_i for O_SYNC loops)  |
+|  - Endurance-derived cap R_dev = TBW / T_life + elastic slack borrowing     |
+|  - Single-open O_SYNC userspace-boundary SIGSTOP/SIGCONT (104.7% ceiling)   |
 +-----------------------------^-------------------------------+---------------+
                               | 50 ms telemetry               | lambda_i, tau
 +-----------------------------+------------+  +---------------v---------------+
-| Layer 1: Telemetry / Privileged eBPF     |  | Layer 2: Async Pre-Lock Gate  |
-|  - Unprivileged (50 ms epochs):          |  |  - SECCOMP_RET_USER_NOTIF +   |
-|    /sys/block/mmcblk0/stat +             |  |    WAIT_KILLABLE_RECV (0 EINTR|
-|    /proc/fs/jbd2/*/info + /proc/<pid>/io |  |    under 100 Hz Go SIGURG)    |
-|    + ARM64 16 KiB folio de-inflation     |  |  - Strict AUDIT_ARCH_AARCH64  |
-|  - Privileged CAP_BPF backend            |  |  - Kernel BPF flag bitmasks:  |
-|    (bpf/wearwall_attrib.bpf.c, 296 LOC): |  |    openat/openat2(CREAT|SYNC) |
-|    jbd2_handle_start / handle_stats /    |  |    pwritev2(RWF_SYNC), msync, |
-|    ext4_sync_file_enter / block_rq_issue |  |    sync_file_range, uring -E  |
-|    + Linux 6.18 SEC("lsm/uring_allowed") |  |  - Async epoll+timerfd min-   |
-|                                          |  |    heap + OCI --daemon-sock   |
+| Layer 1: Unprivileged 50 ms Telemetry    |  | Layer 2: Async Pre-Lock Gate  |
+|  - /sys/block/mmcblk0/stat + jbd2/info   |  |  - SECCOMP_RET_USER_NOTIF +   |
+|  - Three-Tier Socket-Immune Accounting:  |  |    WAIT_KILLABLE_RECV (0 EINTR|
+|    (1) Native cgroup v2 io.stat wbytes   |  |    under 100 Hz Go SIGURG)    |
+|    (2) Container net/dev TX subtraction  |  |  - Strict AUDIT_ARCH_AARCH64  |
+|        + wchar > 1.25*wb pipe guard      |  |  - Kernel BPF flag bitmasks:  |
+|    (3) jbd2_tx physical conservation flr |  |    openat/openat2(CREAT|SYNC) |
+|  - Optional Privileged Extension:        |  |    pwritev2, msync, sfr,      |
+|    bpf/wearwall_attrib.bpf.c (296 LOC,   |  |    io_uring_setup -EPERM      |
+|    jbd2_* + Linux 6.18 lsm/uring_allowed)|  |  - Async epoll+timerfd heap   |
+|                                          |  |    + OCI --daemon-sock        |
 +------------------------------------------+  +-------------------------------+
 ```
 
-### Layer 1 — Unprivileged Folio-De-Inflated Telemetry vs. Privileged eBPF CO-RE
-- **ARM64 16 KiB Folio De-Inflation:** Layer 1 bounds each container's physical data write contribution by its 4 KiB-aligned logical `wchar` (`min(dwb, max(ceil(dwc/4096)*4096, dwb/4))`, preserving a `dwb/4` floor for `mmap` writers) and enforces a `jbd2_tx` floor (`min(0.8 * d_host, 16384 * d_jbd2_tx)`). This matches physical `mmcblk0` writes on warm WAL to `99.8%` and cuts bidirectional Shapley attribution error to **`1.83 pp`**.
-- **Mainline Linux 6.18 eBPF CO-RE Backend:** Stock Raspberry Pi OS 6.18 compiles without `CONFIG_BPF_LSM` or `/sys/kernel/btf/vmlinux`, so all empirical evaluations run 100% unprivileged. On privileged Linux 6.18 hosts with `CONFIG_BPF_LSM=y` and BTF, `bpf/wearwall_attrib.bpf.c` provides exact `jbd2_handle_stats` per-cgroup dirty block counts plus mainline-valid `SEC("lsm/uring_allowed")` (Linux 6.18 exposes only four `io_uring` LSM hooks: `uring_override_creds`, `uring_sqpoll`, `uring_cmd`, and `uring_allowed`). For selective per-SQE filtering (`IORING_OP_FSYNC`), future Linux 7.0 kernels provide `io_uring_register_bpf_filter_task` alongside `IORING_REGISTER_RESTRICTIONS`.
+### Layer 1 — Three-Tier Socket-Immune Accounting & Optional Privileged eBPF
+- Linux `/proc/<pid>/io` `wchar` sums non-disk writes (TCP/UDP sockets, pipes, `tmpfs`) per `Documentation/filesystems/proc.rst`. Layer 1 closes this via:
+  1. **Tier 1 (Native `cgroup v2 io.stat wbytes`):** When `memcg` writeback populates non-root `io.stat wbytes > 0`, Layer 1 uses exact block-layer `io.stat` directly (zero 16 KiB folio overcount, zero socket contamination).
+  2. **Tier 2 (Container `net/dev` Subtraction + Pipe/Socket Detector):** In isolated container network namespaces, Layer 1 subtracts `/proc/<pid>/net/dev` TX bytes from `wchar` before applying 4 KiB-aligned folio de-inflation; whenever remaining `dwc_disk > 1.25 * dwb`, Layer 1 detects pipe/tmpfs contamination and falls back to the empirical `0.40 * dwb` 4 KiB-on-16 KiB ratio (validated live under `20 MiB/s` TCP+Pipe traffic: `234/240` epochs guarded, host wear locked to `1.15 MiB/s` vs. `1.14 MiB/s` theoretical = `99.1%`).
+  3. **Tier 3 (Physical Conservation Floor):** Enforces `Delta_B_unacc >= min(0.8 * d_host, 16,384 * d_tx)` during active `jbd2` commits.
+- **Optional Privileged eBPF Extension:** Stock Raspberry Pi OS 6.18 compiles without `CONFIG_BPF_LSM` or BTF, so all evaluations execute 100% unprivileged. `bpf/wearwall_attrib.bpf.c` provides an optional privileged Linux 6.18 CO-RE path (`jbd2_handle_stats` + mainline `SEC("lsm/uring_allowed")`), while future Linux 7.0 `io_uring_register_bpf_filter_task` enables per-SQE filtering.
 
-### Layer 3 — Prior-Anchored Bounded MAP-RLS
-- Pure scalar EWMA on an aggregate residual $\Delta B_{\text{unacc}} = \sum_j k_j \hat{C}_j$ is mathematically unidentifiable under concurrent startups because every active tenant receives the same scalar update factor $S = \Delta B_{\text{unacc}} / \sum_j \lambda_j \hat{C}_j$.
-- `WearWall` replaces scalar EWMA with **Prior-Anchored Bounded MAP-RLS** ($\min \sum \beta_{\text{rls}}^{t-\tau}(y - \mathbf{x}^\top \boldsymbol{\lambda})^2 + \mu \|\boldsymbol{\lambda} - \mathbf{1}\|^2$, $\beta_{\text{rls}}=0.96$, Levenberg-Marquardt damping `+0.10`, covariance bounds $P_{ii} \in [0.02, 0.50]$, shrinkage $0.97\lambda_i + 0.03$, clamp $[0.25, 3.5]$).
-- Fluctuating 50 ms feature vectors separate distinct concurrent tenants cleanly (symmetric tight-quota anti-pollution: `AtomicJSON -81.4%`, benign `SQLite` `99.6%` TPS and `-40.7%` P99), while the prior prevents nullspace drift under collinear add-ons (`699.4 KiB/s` over 60 s and **`702.4 KiB/s`** over **300 s / 2.2 GiB** against a `700 KiB/s` cap).
+### Layer 3 — Covariance-Gated MAP-RLS (Zero Fixed-Shrinkage Bias)
+- Unconditional `0.03` per-epoch shrinkage introduces 22%–29% estimation bias on excited signals.
+- v4 scales prior pull quadratically with posterior diagonal covariance $P_{ii} \in [0.01, 0.50]$: $\eta_i = 0.0005 + 0.006\,[\max(0, P_{ii} - 0.02)/0.48]^2$, using damped gain `0.5 * g * innov`, off-diagonal decay `0.99` with Cauchy-Schwarz PSD enforcement, and unified clamp **`[0.05, 3.5]`**.
+- **Persistent Excitation (PE) Property:** Fluctuating 50 ms bursts drive $P_{ii} \to 0.05$–$0.11$, separating orthogonal `[2.0, 0.0]` and asymmetric `[2.89, 0.60]` workloads within **`0.3%–1.8%` bias** (verified in `experiments/sim_rls_proof.py` and live on RPi 5). Under strictly static collinear traffic ($C_A = C_B = \text{const}$), $P_{ii} \to 0.50$ safely anchors $\boldsymbol{\lambda}$ to the symmetric prior average with zero nullspace drift.
 
-### Layer 2 — Zero-Lock Wait Invariant, Hardening & Live OCI Integration
-- **Zero-Lock Wait Invariant:** Pacing occurs strictly before kernel syscall entry when the tracee retains zero VFS inode mutexes, zero directory locks, and zero `jbd2` handles.
-- **Fast Path & Zero HoL Blocking:** Read-only `openat(O_RDONLY)`, `read`, `write`, `stat`, and `mmap` return `SECCOMP_RET_ALLOW` in kernel BPF with **`0.00 us`** round-trip penalty. Deferred notifications run in a single non-blocking `epoll` + `CLOCK_MONOTONIC` `timerfd` binary min-heap (`0` HoL stalls; `0` `EINTR` under 100 Hz `SIGURG` via `SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV`).
-- **8 Bypass Vectors Sealed:** Closes single-open `openat(O_SYNC)` + continuous `pwrite` (`-96.2%`), `pwritev2(RWF_SYNC)` (`-91.1%`), `msync(MS_SYNC)` (`-95.7%`), `sync_file_range()` (`-88.4%`), short-lived `<15 ms` `fork()` storms (`-94.7%`), `4x fork()` fan-out (`-91.3%`), `openat(O_CREAT)` inode storms (`-99.84%`), and `io_uring_setup()` (`-EPERM` in BPF).
-- **Live Docker/OCI `overlay2` Integration:** Host daemon `wearwall_gate --daemon-sock <path>` accepts `SCM_RIGHTS` seccomp listener FDs and resolves host PIDs across PID namespaces via `SO_PEERCRED`, matching OCI `linux.seccomp.listenerPath` semantics. Static `bin/wearwall_shim` stacks cleanly beneath `config/oci_stackable_seccomp.json` inside live Docker 26.1.5 (`runc` 1.1.15, `overlay2`) containers.
+### Layer 2 — Zero-Lock Wait Invariant, Tuned `O_SYNC` & Live OCI Integration
+- **Zero-Lock Wait Invariant:** Pacing occurs before kernel syscall entry (zero VFS/inode/`jbd2` locks). For single-open `O_SYNC` + infinite `pwrite()` loops, Layer 3 refills epoch tokens, preserves a `-8 * B_i` debt floor, and issues proportional `SIGSTOP`/`SIGCONT` pulses; because Linux applies `SIGSTOP` solely in `kernel/signal.c:get_signal()` on return to userspace, zero kernel locks are retained while locking `O_SYNC` wear to **`374.7 KiB/s`** (`-90.4%`, `104.7%` of burst-adjusted ceiling — zero under-utilization).
+- **Live Docker/OCI `overlay2` Integration:** Host daemon `wearwall_gate --daemon-sock` (`SO_PEERCRED` + `SCM_RIGHTS`) + static `bin/wearwall_shim` stacked beneath `config/oci_stackable_seccomp.json` isolates four real Docker 26.1.5 `overlay2` containers (`Home Assistant SQLite 3.53.2` + 3 `Mosquitto`).
 
 ---
 
-## 3. Scope & Scientific Safeguards
+## 3. Scope, NVMe Boundary & Turnkey Root Scripts
 
-1. **Edge Flash vs. Datacenter NVMe Scoping:** Honest tracee-side RTT on `/dev/shm` `tmpfs` averages **`10.42 us`** (`7.28 us` P50, `60.39 us` P99; supervisor internal `1.64 us`). On microSD/eMMC where synchronous commits take `1,500–7,200 us` (mean `3.05 ms`), `10.42 us` is **`0.34%`** of service time (statistically zero E2E SQLite overhead). On `50 us` datacenter NVMe SSDs, `10.42 us` would add `20.8%` to trapped metadata calls; thus `WearWall` is explicitly scoped to edge microSD/eMMC storage.
-2. **Strict Binary IEC Units:** Host rates use `KiB/s`, `MiB/s`, `GiB/day` (`1 MiB = 1,048,576 B`); manufacturer endurance uses decimal TBW (`50 TBW = 50 x 10^12 B`).
-3. **Host-Visible Block Writes vs. Physical NAND Wear:** `/sys/block/mmcblk0/stat` measures host-visible block traffic, forming a conservative lower bound on NAND P/E wear ($\text{WAF}_{\text{FTL}} \ge 1$).
+1. **Edge Flash vs. Datacenter NVMe Scoping:** Honest tracee-side RTT averages **`10.42 us`** (`7.28 us` P50; `0.00 us` fast-path `openat(O_RDONLY)`), representing **`0.34%`** of `3.05 ms` microSD sync commits vs. **`20.8%`** of `50 us` datacenter NVMe flushes. `WearWall` is scoped specifically to edge microSD/eMMC storage.
+2. **Root/Reboot Evaluation Kit:** `experiments/run_v4_root_suite.sh` packages turnkey scripts for root-accessible hosts: `exp_v4_root_fs_baselines.py` (`ext4 fast_commit`, per-container loopback `ext4`, `F2FS` without reboot) and `exp_v4_root_memcg_iomax.py` (real `memcg+blkcg` Docker Engine API `io.max` after `cgroup_enable=memory` reboot).

@@ -16,7 +16,7 @@
 \end{scope}
 
 \node[box, fill=cTealL, draw=cTeal, minimum width=2.7cm, minimum height=0.78cm] (cg) at (4.35, 1.48)
-  {\textbf{cgroup v2 \texttt{io.max}}\\{\tiny Throttles data pages only}\\{\tiny (4.8$\times$ leak w/ memcg; 0~B stock RPi)}};
+  {\textbf{cgroup v2 \texttt{io.max}}\\{\tiny CLI \#5321; \texttt{memcg} off: 0~B}\\{\tiny \texttt{memcg} on: 4.8$\times$ \texttt{jbd2} leak}};
 
 \node[box, fill=cNaiveL, draw=cNaive, line width=0.85pt, minimum width=2.7cm, minimum height=1.28cm] (jbd) at (4.35, -0.35)
   {\textbf{Shared \texttt{ext4/jbd2}}\\{\tiny Root cgroup (unthrottled)}\\{\tiny Compound Tx + Global Lock}\\{\tiny \textbf{79.5\% Leaked (687~GiB/day)}}};

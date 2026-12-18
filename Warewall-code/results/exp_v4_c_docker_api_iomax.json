@@ -1,0 +1,73 @@
+{
+  "c0_iomax_forensics": {
+    "cmdline_has_cgroup_disable_memory": true,
+    "cgroup_controllers": "cpuset cpu io pids",
+    "docker_cli_bug_5321_blkio_sent": [],
+    "api_iomax_o_direct_log": "179:0 rbps=max wbps=358400 riops=max wiops=max\n16+0 records in\n16+0 records out\n1048576 bytes (1.0MB) copied, 2.837156 seconds, 360.9KB/s\nSTAT:\n179:0 rbytes=0 wbytes=1048576 rios=0 wios=16 dbytes=0 dios=0",
+    "api_iomax_buffered_fsync_log": "179:0 rbps=max wbps=358400 riops=max wiops=max\n64+0 records in\n64+0 records out\n4194304 bytes (4.0MB) copied, 0.064620 seconds, 61.9MB/s\nSTAT:\n179:0"
+  },
+  "c1_4container_docker_overlay2": {
+    "docker_alone": {
+      "wall_s": 15.84,
+      "core_tps": 257.72,
+      "core_p50_ms": 3.728,
+      "core_p95_ms": 6.745,
+      "core_p99_ms": 7.106,
+      "host_mmc_mib_s": 4.898,
+      "jbd2_tx": 3374
+    },
+    "docker_default": {
+      "wall_s": 17.6,
+      "core_tps": 92.83,
+      "core_p50_ms": 10.348,
+      "core_p95_ms": 15.153,
+      "core_p99_ms": 26.052,
+      "host_mmc_mib_s": 8.195,
+      "jbd2_tx": 2876,
+      "atomic_ops": 636,
+      "mqtt_ops": 652,
+      "sensor_logger_ops": 554
+    },
+    "docker_api_iomax": {
+      "wall_s": 17.63,
+      "core_tps": 89.36,
+      "core_p50_ms": 10.742,
+      "core_p95_ms": 15.621,
+      "core_p99_ms": 25.317,
+      "host_mmc_mib_s": 8.064,
+      "jbd2_tx": 2770,
+      "atomic_ops": 594,
+      "mqtt_ops": 619,
+      "sensor_logger_ops": 559,
+      "verified_cgroup_iomax": {
+        "atom": "179:0 rbps=max wbps=358400 riops=max wiops=max",
+        "mqtt": "179:0 rbps=max wbps=358400 riops=max wiops=max"
+      },
+      "verified_cgroup_iostat": {
+        "atom": "179:0 rbytes=0 wbytes=36864 rios=0 wios=9 dbytes=0 dios=0",
+        "mqtt": "179:0 rbytes=0 wbytes=8192 rios=0 wios=2 dbytes=0 dios=0"
+      }
+    },
+    "docker_wearwall_v4": {
+      "wall_s": 17.59,
+      "core_tps": 191.18,
+      "core_p50_ms": 4.708,
+      "core_p95_ms": 9.235,
+      "core_p99_ms": 11.443,
+      "host_mmc_mib_s": 5.911,
+      "jbd2_tx": 3129,
+      "atomic_ops": 118,
+      "mqtt_ops": 117,
+      "sensor_logger_ops": 616,
+      "gate_wall_s": 15.47,
+      "addons_combined_kib_s": 797.1,
+      "core_paced": 2,
+      "sensor_paced": 2,
+      "atomic_lambda": 1.5572,
+      "mqtt_lambda": 1.4304,
+      "net_tx_sub_bytes": 0,
+      "iostat_bytes_used": 139264,
+      "supervisor_cpu_pct": 3.18
+    }
+  }
+}

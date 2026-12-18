@@ -1,120 +1,90 @@
-# WearWall v3 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
+# WearWall v4 Empirical Validation Report (Raspberry Pi 5, Linux 6.18)
 
-Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All runs execute unprivileged on stock Raspberry Pi OS (which boots with `cgroup_disable=memory` and compiles without `CONFIG_BPF_LSM`, `CONFIG_BLK_CGROUP_IOCOST`, or BTF). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`) and decimal 50 TBW ($50\times 10^{12}$ B) endurance.
+Measured live on Raspberry Pi 5 (quad-core Cortex-A76 @ 2.4 GHz, 8 GiB LPDDR4X, `6.18.50+rpt-rpi-2712`, `aarch64`, 16 KiB `PAGESIZE`) backed by a 256 GB (238.8 GiB) **Samsung `EE4S5`** microSD card (`manfid=0x1b`, `oemid=0x534d`, `hwrev=0x3`, `ext4` 4 KiB blocks `data=ordered`, `mq-deadline`, `vm.dirty_expire_centisecs=3000`). All rates use strict IEC binary units (`KiB/s`, `MiB/s`, `GiB/day`) and decimal 50 TBW ($50\times 10^{12}$ B) endurance.
 
-## 1. Non-Circular Attribution, Bidirectional Shapley & Symmetric Anti-Pollution (`exp_v2_a` + `exp_v3_a`)
+## 1. Covariance-Gated MAP-RLS Convergence Proof (`exp_v4_rls_sim_proof.json`)
 
-- **Primitive-Only NNLS Prior** (5 synthetic primitives; all real edge apps strictly unseen): $\alpha = 2094.9$ B/handle, $\beta = 4234.7$ B/dirty-meta, $\gamma = 5955.4$ B/sync.
+Unified clamp `[0.05, 3.5]`; conditional shrinkage $\eta_i = 0.0005 + 0.006 [\max(0, P_{ii}-0.02)/0.48]^2$ eliminates v3's 22%–29% fixed-shrinkage (`0.03`) bias while preserving symmetric collinear fallback:
 
-### 1.1 Out-of-Sample Physical Differential Validation (4 Unseen Concurrent Mixes, 3x8s Trials, 95% CI)
+| Scenario (200 Epochs) | True $k_{\text{true}}$ | v3 Fixed Shrink (`0.03`) | **v4 Cov-Gated MAP-RLS** | v4 Final $P_{ii}$ |
+| :--- | :--- | :--- | :--- | :--- |
+| `1_orthogonal_2_0` | `[2.0, 0.0]` | `[1.7734, 0.25]` | **`[1.9932, 0.05]`** | `[0.0488, 0.0449]` |
+| `2_varying_2_0` | `[2.0, 0.0]` | `[1.4381, 0.5756]` | **`[1.9635, 0.0505]`** | `[0.0726, 0.0783]` |
+| `3_asymmetric_2.89_0.60` | `[2.89, 0.6]` | `[2.0415, 1.1075]` | **`[2.8409, 0.6374]`** | `[0.0979, 0.1115]` |
+| `4_pure_collinear_const` | `[2.89, 0.6]` | `[1.5553, 1.5553]` | **`[1.5652, 1.5652]`** | `[0.5, 0.5]` |
+| `5_collinear_addons_1.10_1.10` | `[1.1, 1.1]` | `[1.0788, 1.072]` | **`[1.0843, 1.0672]`** | `[0.5, 0.5]` |
 
-| Attribution Method | OOS MAE (pp, Mean +/- CI95) | Max Error (pp) | Gain vs Linux |
-| :--- | ---: | ---: | ---: |
-| Linux Default (`/proc/<pid>/io`) | 51.70 +/- 16.24 | 81.79 | 1.0x |
-| Handle-Only Proportional | 7.58 +/- 0.89 | 8.89 | 6.8x |
-| WearWall Open-Loop Prior | 4.36 +/- 3.17 | 13.80 | 11.9x |
-| **WearWall Closed-Loop** | 4.53 +/- 3.16 | 13.99 | 11.4x |
+## 2. Non-Circular Attribution, Bidirectional Shapley, Anti-Pollution & Socket `wchar` Stress
 
-| OOS Pair | Phys. Diff. GT (%) | Linux Default (%) | Handle-Only (%) | WearWall Closed (%) | WW Err (pp) | Final $\lambda_A$ |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `oos1_atomic_plus_sqlite60` | 75.3 +/- 0.6 | 15.9 | 83.7 | **77.1** | 1.86 | 1.72 |
-| `oos2_mqttspool_plus_sqlite60` | 75.0 +/- 0.6 | 16.1 | 83.4 | **77.0** | 2.01 | 1.65 |
-| `oos3_crashlog_plus_sqlite60` | 59.3 +/- 0.2 | 66.2 | 67.7 | **73.0** | 13.73 | 0.44 |
-| `oos4_rename_plus_appendlog` | 81.8 +/- 0.1 | 0.1 | 86.8 | **82.3** | 0.51 | 0.97 |
+- **OOS Physical Differential MAE (4 unseen mixes, 3x8s):** Linux Default `51.70 +/- 16.24 pp` -> Handle-Only `7.58 pp` -> **WearWall `4.53 +/- 3.16 pp` (11.4x gain)**.
+- **Bidirectional Anchor-Swap Shapley (`AtomicJSON 25 Hz` + Warm `SQLite 60 Hz`):** Sub-additivity `0.975`, Exact Shapley `64.43% +/- 1.28 pp`, **WearWall `62.59%` (`1.83 pp` error)** vs. Linux `18.58%` (`45.85 pp`, 25.1x worse).
 
-### 1.2 Bidirectional Anchor-Swap Sub-Additivity & Exact Shapley Bounds (3x8s, `AtomicJSON 25 Hz` + Warm `SQLite 60 Hz`)
+### 2.1 Live Symmetric Tight-Quota Anti-Pollution (`1.2 MiB/s` Cap on BOTH, 3x15s from `t=0`)
 
-- **Sub-Additivity Ratio** ($\Delta B_{A+B} / (\Delta B_A + \Delta B_B)$): **`0.975`** (2.5% compound `jbd2` discount).
-- **Forward GT (anchor B):** `63.15%` | **Reverse GT (anchor A):** `65.70%` | **Exact Cooperative-Game Shapley Share:** **`64.43% +/- 1.28 pp`**.
-- **WearWall (16 KiB Folio De-Inflation):** **`62.59%`** (**`1.83 pp`** error vs. Shapley) vs. Linux Default `18.58%` (`45.85 pp` error, **`25.1x` worse**).
-
-### 1.3 Symmetric Tight-Quota Anti-Pollution (`1.2 MiB/s` Cap on BOTH Tenants, 3x15s Concurrent from `t=0`)
-
-| Policy | AtomicJSON Wear (MiB/s) | Atomic $\lambda$ | SQLite TPS | SQLite P99 (ms) | SQLite $\lambda$ | Total Host (MiB/s) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` (unprotected) | 7.03 +/- 0.25 | 1.00 | 49.4 +/- 0.1 | 12.08 | 1.00 | 7.97 |
-| `v2_scalar_ewma` (ablation) | 1.33 +/- 0.06 | 1.59 | 48.8 +/- 0.5 | 12.99 | 0.56 | 2.09 |
-| **`v3_bounded_rls` (WearWall MAP-RLS)** | 1.31 +/- 0.14 | 1.42 | 49.2 +/- 0.2 | 7.16 | 1.14 | 2.03 |
-
-## 2. Unified Warm-WAL 10s CI, 60s Steady-State & 300s (5-Minute) Endurance (`exp_v3_b` + `exp_v3_e`)
-
-Pre-warmed `SQLite` WAL (1,050-frame autocheckpoint pre-allocation) + ARM64 16 KiB folio de-inflation achieves **`0.97x–1.01x` cross-horizon parity** across 10s CI, 60s steady-state, and 300s (5-minute, 2.2 GiB) runs. Quotas: Core SQLite `8.0 MiB/s`, AtomicJSON & MQTTSpool `350 KiB/s` each (`700 KiB/s` combined, `64 KiB` burst), SensorLogger `1.5 MiB/s`.
-
-### 2.1 60-Second Steady-State Run (Past `vm.dirty_expire_centisecs=30s`)
-
-| Policy | Core TPS | Core P99 (ms) | Add-ons Wear (KiB/s) | Quota Ratio | Logger Ops (Paced) | Total Host (MiB/s) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `alone` | 646.7 | 4.78 | - | - | - | 5.27 |
-| `none` | 186.2 | 9.56 | 4328.7 | 6.18x | 2224 (0) | 7.21 |
-| `data_only_iomax` | 252.1 | 9.32 | 3373.8 | 4.82x | 2293 (0) | 6.87 |
-| `naive_fsync` | 39.8 | 30.15 | 2620.5 | 3.74x | 2380 (2287) | 3.79 |
-| `global_stall` | 191.1 | 10.55 | 3449.0 | 4.93x | 2199 (1826) | 6.38 |
-| `wearwall_open` | 452.4 | 7.55 | 763.7 | 1.09x | 2692 (0) | 5.62 |
-| `wearwall` | 446.5 | 7.55 | 699.4 | 1.00x | 2653 (2) | 5.82 |
-
-### 2.2 5-Trial Interleaved 10-Second CI Runs (Mean +/- 95% CI)
-
-| Policy | Core TPS (95% CI) | Core P99 ms (95% CI) | Add-ons KiB/s (95% CI) | Quota Ratio | Logger Ops (Paced) |
+| Policy | AtomicJSON Wear (MiB/s) | Atomic $\lambda$ | SQLite TPS | SQLite P99 (ms) | Total Host (MiB/s) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `alone` | 645.4 +/- 11.4 | 4.77 +/- 0.14 | - | - | - |
-| `none` | 194.4 +/- 1.5 | 9.96 +/- 0.51 | 4413.0 +/- 162.9 | 6.31x | 363.2 (0.0) |
-| `data_only_iomax` | 257.6 +/- 7.1 | 9.17 +/- 0.26 | 3351.2 +/- 101.4 | 4.79x | 385.8 (0.0) |
-| `naive_fsync` | 39.8 +/- 0.1 | 29.49 +/- 1.09 | 2447.3 +/- 224.2 | 3.50x | 396.4 (381.4) |
-| `global_stall` | 199.0 +/- 2.2 | 9.93 +/- 0.28 | 3491.5 +/- 61.1 | 4.99x | 375.8 (312.8) |
-| `wearwall_open` | 436.7 +/- 7.3 | 7.84 +/- 0.11 | 828.9 +/- 51.5 | 1.18x | 440.8 (0.0) |
-| `wearwall` | 442.2 +/- 12.5 | 7.74 +/- 0.13 | 799.9 +/- 53.3 | 1.14x | 436.6 (1.2) |
+| `none` | 6.94 +/- 0.76 | 1.00 | 49.2 | 23.66 | 7.86 |
+| `v2_scalar_ewma` | 1.37 +/- 0.09 | 1.69 | 48.9 | 6.47 | 2.04 |
+| **`v4_cov_gated_rls`** | 1.33 +/- 0.15 | 2.01 | 49.0 | 6.75 | 1.98 |
 
-### 2.3 300-Second (5-Minute, 2.20 GiB) Continuous Endurance Run (10x `dirty_expire` Cycles)
+### 2.2 Live `20 MiB/s` TCP + Pipe `/proc/io wchar` Contamination Stress Test (3x12s, `AtomicJSON 350 KiB/s` + Warm `SQLite 50 Hz`)
 
-| Policy | Core TPS | Core P99 (ms) | Add-ons Wear (KiB/s) | Quota Ratio | Total Host | Logger Ops (Paced) | RSS / CPU |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `none` | 185.3 | 9.82 | 4576.8 | 6.538x | 2.195 GiB | 10,595 (0) | 12.8 MiB / 3.10% |
-| `wearwall` | 448.6 | 7.59 | 702.4 | 1.003x | 1.642 GiB | 13,379 (2) | 12.8 MiB / 3.02% |
+| Mode | AtomicJSON Ops | Total Host (MiB/s) | SQLite TPS / P99 | Guarded Epochs (of 240) |
+| :--- | ---: | ---: | ---: | ---: |
+| `none` | 1217 | **7.94 +/- 0.08** | 49.5 / 10.51 ms | 235.0 |
+| `naive_wchar_no_guard` (v3 ablation) | 130 | **1.54 +/- 0.07** | 49.4 / 6.15 ms | 0.0 |
+| **`v4_socket_guarded`** | 70 | **1.15 +/- 0.14** | 49.4 / 5.40 ms | 234.3 |
 
-## 3. 8-Workload Generality & 30-Second Elastic Slack Borrowing (`exp_v2_c`)
+## 3. Unified Warm-WAL 10s CI, 60s Steady-State, 300s Endurance & Strict $R_{\text{dev}}$
 
-| Workload | Class | None (MiB/s) | Data-Only `io.max` (MiB/s) | WearWall (MiB/s) | Wear Delta | Ops Delta | 50 TBW Days (None -> WW) |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `sqlite_wal_50hz` | benign | 1.67 | 1.67 | **1.71** | +2.0% | -2.5% | 330d -> 324d |
-| `append_log` | benign | 1.13 | 1.12 | **1.12** | -0.7% | +0.1% | 489d -> 492d |
-| `ota_update` | benign | 1.54 | 1.55 | **1.53** | -0.5% | +0.0% | 359d -> 361d |
-| `lsm_compaction` | high_churn | 6.73 | 4.11 | **1.60** | -76.2% | -75.7% | 82d -> 344d |
-| `atomic_json` | high_churn | 7.81 | 7.73 | **1.65** | -78.8% | -78.8% | 71d -> 334d |
-| `small_files` | high_churn | 7.85 | 5.98 | **1.65** | -79.0% | -78.2% | 70d -> 334d |
-| `rename_heavy` | high_churn | 5.38 | 5.35 | **1.66** | -69.1% | -71.2% | 103d -> 332d |
-| `xattr_zero` | high_churn | 4.23 | 4.32 | **1.66** | -60.6% | -60.9% | 131d -> 332d |
+### 3.1 60s Steady-State (`exp_v3_b`) & v4 Covariance-Gated 60s Check (`exp_v4_d`)
 
-- **30s Elastic Slack Borrowing (`R_dev = 3.0 MiB/s`, Add-on Active `t=10..20s`):** Static Cap `56.6 TPS` (P50 `9.31 ms`) -> Elastic Borrowing **`117.7 TPS` (+108.1%)**, P50 **`1.68 ms` (5.6x lower)**, Host `2.07 MiB/s < 3.0 MiB/s`.
+| Policy (60s) | Core TPS | Core P99 (ms) | Add-ons (KiB/s) | Quota Ratio | Logger Ops (Paced) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `alone` | 646.7 | 4.78 | - | - | - |
+| `none` | 186.2 | 9.56 | 4328.7 | 6.18x | 2224 (0) |
+| `data_only_iomax` | 252.1 | 9.32 | 3373.8 | 4.82x | 2293 (0) |
+| `naive_fsync` | 39.8 | 30.15 | 2620.5 | 3.74x | 2380 (2287) |
+| `global_stall` | 191.1 | 10.55 | 3449.0 | 4.93x | 2199 (1826) |
+| `wearwall_open` | 452.4 | 7.55 | 763.7 | 1.09x | 2692 (0) |
+| `wearwall` | 446.5 | 7.55 | 699.4 | 1.00x | 2653 (2) |
+| **`wearwall_v4` (cov-gated)** | **430.9** | **7.59** | **730.3** | **1.043x** | **2487 (0)** |
 
-## 4. Live 4-Container Docker 26.1.5 `overlay2` Case Study & Real `copy_up` (`exp_v3_c`)
+### 3.2 300-Second (5-Minute, 2.20 GiB) Endurance & Productive-Write Efficiency (`exp_v3_e`)
 
-Environment: `Docker 26.1.5+dfsg1, overlay2, runc 1.1.15, Home Assistant (SQLite 3.53.2) + Mosquitto Alpine` supervised via host `wearwall_gate --daemon-sock` + `wearwall_shim` stacked under `config/oci_stackable_seccomp.json`.
+- **Unprotected (`none`):** Total `2.195 GiB` (`7.48 MiB/s`, 50 TBW total life `73.7 d`), Add-ons `4,576.8 KiB/s` (**59.7%** of host writes), Productive share **40.3%**, SQLite `185.3 TPS` (`9.82 ms` P99).
+- **WearWall (Core-Priority Mode):** Add-on wear **`-84.7%`** (`702.4 KiB/s`, `1.003x` quota), Total host writes **`-25.2%`** (`1.642 GiB`, 50 TBW total life `98.6 d`, `+33.8%`), **Productive write share `40.3% -> 87.8%` (`3.24x` more SQLite tx/GiB)**, SQLite **`448.6 TPS` (`2.42x`)**, RSS flat `13.1 MiB`, CPU `3.02%`. *(Scope: 2.20 GiB = 0.92% of card capacity, validating 10x `dirty_expire` checkpoint stability & zero RSS leak.)*
+- **Strict Total-Device Cap ($R_{\text{dev}} = 1.50$ MiB/s, 15s, `exp_v4_b`):** Total host writes `7.74` -> **`2.15 MiB/s` (-72.2%)**, extending total 50 TBW card life **`3.60x`** (`71.3d` -> **`256.9d`**) while lifting DB efficiency **`2.69x`** (`25,712` -> **`69,217 tx/GiB`**).
 
-| Docker `overlay2` Mode (15s) | HA SQLite 3.53 TPS | Core P99 (ms) | Total Host (MiB/s) | Notes / `io.stat` |
+## 4. Live 4-Container Docker 26.1.5 `overlay2` & Three-Tier `io.max` Forensics (`exp_v4_c` + `exp_v3_c`)
+
+- **Tier 1 (`docker/cli #5321`):** Debian 13 `docker 26.1.5+dfsg1` CLI sends `BlkioDeviceWriteBps=[]` for `--device-write-bps`.
+- **Tier 2 (Docker Engine API genuine `179:0 wbps=358400` in `/sys/fs/cgroup/io.max` on stock RPi OS `cgroup_disable=memory`):** `O_DIRECT` (`dd oflag=direct`) throttles cleanly to **`360.9 KiB/s`** (`io.stat wbytes=1,048,576`), whereas buffered `fsync` (`dd conv=fsync`) escapes at **`61.9 MiB/s`** (`io.stat: 0 B`).
+- **Tier 3 (`memcg` enabled, `data_only_iomax`):** Throttling 100% of accounted data pages still leaks `4.79x–4.82x` via `jbd2` (and `100%` on metadata-only workloads). Turnkey reboot script: `experiments/run_v4_root_suite.sh`.
+
+| Docker `overlay2` Mode (15s, HA SQLite 3.53.2 + 3 Mosquitto) | HA SQLite TPS | Core P99 (ms) | Host (MiB/s) | Notes |
 | :--- | ---: | ---: | ---: | :--- |
-| `docker_alone` | 258.9 | 7.11 | 4.93 | Solo Home Assistant baseline |
-| `docker_default` | 97.7 | 20.07 | 8.38 | 4 unprotected containers |
-| `docker_real_iomax` (`--device-write-bps 358400`) | 99.5 | 23.44 | 7.95 | `io.stat` logged only `172 KiB` (`cgroup_disable=memory`)! |
-| **`docker_wearwall` (OCI stacked)** | **196.8** | **11.21** | **5.62** | **2.01x TPS, -44.1% P99 (-52.2% vs `io.max`), 0 Logger paces** |
+| `docker_alone` | 257.7 | 7.11 | 4.90 | Solo Home Assistant |
+| `docker_default` | 92.8 | 26.05 | 8.20 | Unprotected 4 containers |
+| `docker_api_iomax` (`179:0 wbps=358400`) | 89.4 | 25.32 | 8.06 | Genuine `io.max`, bypassed by `cgroup_disable=memory` |
+| **`docker_wearwall_v4` (OCI stacked)** | **191.2** | **11.44** | **5.91** | **2.06x vs default (2.14x vs API `io.max`), P99 -56.1%** |
 
-- **Real Docker `overlay2` Lower-Layer `copy_up` + Whiteout (8s, 350 KiB/s cap):** `6948.5` -> **`726.0 KiB/s` (-89.6%)**, `jbd2` transactions `1787` -> **`113` (-93.7%)**.
+- **Real Docker `overlay2` `copy_up` + whiteout (8s, 350 KiB/s cap):** `6948.5` -> **`726.0 KiB/s` (-89.6%)**, `jbd2` tx `-93.7%`.
 
-## 5. Eight Bypass Vectors, Signal/HoL Safety, Honest Tracee RTT & 16 KiB Coalescing (`exp_v2_d` + `exp_v3_d`)
+## 5. Eight Bypass Vectors, Tuned `O_SYNC`, Safety & Honest Tracee RTT
 
-| Bypass Vector (`350 KiB/s` Cap) | Unprotected | WearWall | Reduction / Outcome |
+| Bypass Vector (`350 KiB/s` Cap) | Unprotected | WearWall v4 | Outcome |
 | :--- | ---: | ---: | :--- |
-| `openat(O_SYNC)` (1-open + continuous `pwrite`, `o_sync_opens=1`) | 3771.8 KiB/s | 145.2 KiB/s | -96.2% (30 safety pulses) |
-| `bypass_pwritev2` | 3821.8 KiB/s | 340.5 KiB/s | -91.1% |
-| `bypass_msync` | 8218.1 KiB/s | 353.9 KiB/s | -95.7% |
-| `sync_file_range()` loop | 3001.6 KiB/s | 347.2 KiB/s | -88.4% (356 paced) |
-| Short-lived `fork()` (`<15 ms`) | 6583.4 KiB/s | 347.9 KiB/s | -94.7% (119 paced) |
+| `openat(O_SYNC)` (1-open + infinite `pwrite`) | 3921.1 KiB/s | **374.7 KiB/s** | -90.4% (107.1% cap, 25 `SIGSTOP` pulses) |
+| `pwritev2(RWF_SYNC)` | 3821.8 KiB/s | 340.5 KiB/s | -91.1% |
+| `msync(MS_SYNC)` | 8218.1 KiB/s | 353.9 KiB/s | -95.7% |
+| `sync_file_range()` loop | 3001.6 KiB/s | 347.2 KiB/s | -88.4% |
+| Short-lived `fork()` (`<15 ms`) | 6583.4 KiB/s | 347.9 KiB/s | -94.7% |
 | `4x fork()` xattr fan-out | 4209.4 KiB/s | 366.4 KiB/s | -91.3% |
 | `openat(O_CREAT)` inode storm | 199,323 ops | 326 ops | -99.84% ops |
-| `io_uring_setup()` | allowed | ret=-1 (`errno=1`) | Blocked (`-EPERM`) in BPF |
+| `io_uring_setup()` | allowed | `-1 (EPERM)` | Blocked in BPF |
 
-- **100 Hz `SIGURG` (`WAIT_KILLABLE_RECV`):** `48` signals delivered, **`0` `EINTR` errors**.
-- **2-Thread HoL (`epoll+timerfd` min-heap):** Light Thread B P50 `21.0 ms`, Max **`27.0 ms`** (zero 200 ms HoL stalls).
-- **Honest Tracee-Side RTT (`/dev/shm` tmpfs):** Fast-path `openat(O_RDONLY)` **`0.00 us`** overhead (`0.99` vs `1.19 us`); Trapped `ftruncate` **`7.28 us` P50** (`10.42 us` avg, `60.39 us` P99; supervisor internal `1.64 us`).
-- **5-Trial E2E SQLite WAL:** Bare `316.6 +/- 9.4 TPS` vs WearWall `327.6 +/- 12.2 TPS` (95% CI overlap, CPU `1.14%`).
-- **16 KiB Coalescing (400 x 16 B overwrites):** `6,468.0 KiB` (401 `jbd2` tx) -> **`76.0 KiB` (2 `jbd2` tx, `-98.8%`, `85.1x` reduction)**.
+- **Signal & HoL Safety:** 100 Hz `SIGURG` (`48` signals) -> **`0` `EINTR`** (`WAIT_KILLABLE_RECV`); 2-thread HoL -> Light Thread B Max **`27.0 ms`** (0 HoL stalls).
+- **Honest Tracee RTT (`/dev/shm` tmpfs):** Fast-path `openat(O_RDONLY)` **`0.00 us`**; Trapped `ftruncate` **`7.28 us` P50** (`10.42 us` mean, supervisor internal `1.64 us`; `0.34%` of `3.05 ms` microSD sync vs `20.8%` of `50 us` NVMe).
+- **5-Trial E2E SQLite WAL:** Bare `316.6 +/- 9.4 TPS` vs WearWall `327.6 +/- 12.2 TPS` (CPU `1.14%`).
 

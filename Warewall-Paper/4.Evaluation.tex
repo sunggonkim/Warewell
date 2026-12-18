@@ -1,12 +1,12 @@
 \section{Evaluation}
 \label{sec:eval}
 
-We evaluate \WEARWALL on real edge hardware to answer five questions:
-(1)~How accurately does closed-loop MAP-RLS attribution estimate unseen multi-tenant \texttt{jbd2} write shares against model-free bidirectional Shapley bounds, and does it prevent cross-tenant pollution under symmetric tight quotas (\S\ref{sec:eval_attrib})?
-(2)~Does \WEARWALL eliminate quota leakage consistently across unified 10-second five-trial CI, 60-second steady-state, and 300-second (5-minute) endurance horizons (\S\ref{sec:eval_stack})?
-(3)~Does \WEARWALL generalize across eight benign and high-churn workloads while lifting idle-period utilization via elastic slack borrowing (\S\ref{sec:eval_workloads})?
-(4)~Does \WEARWALL isolate four real Docker 26.1.5 \texttt{overlay2} containers (including real \texttt{copy\_up}) and seal eight synchronous, multi-process, signal, and concurrency bypass paths (\S\ref{sec:eval_docker})?
-(5)~What are \WEARWALL's honest tracee-side round-trip latency, end-to-end overhead, parameter sensitivity, and 16~KiB coalescing effects (\S\ref{sec:eval_overhead})?
+We evaluate \WEARWALL on real hardware across five axes:
+(1)~non-circular bidirectional Shapley attribution, MAP-RLS bias, and 20~MiB/s socket \texttt{wchar} stress (\S\ref{sec:eval_attrib}),
+(2)~unified 10~s CI, 60~s steady-state, and 300~s endurance horizons (\S\ref{sec:eval_stack}),
+(3)~eight-workload generality and elastic slack borrowing (\S\ref{sec:eval_workloads}),
+(4)~live Docker 26.1.5 \texttt{overlay2} isolation (with Engine API \texttt{io.max} forensics) and eight bypass vectors (\S\ref{sec:eval_docker}), and
+(5)~honest tracee RTT, E2E overhead, parameter sensitivity, and 16~KiB coalescing (\S\ref{sec:eval_overhead}).
 
 \noindent\textbf{Experimental testbed.}
 All experiments run on a Raspberry Pi 5 (quad-core ARM Cortex-A76 at 2.4~GHz, 8~GiB LPDDR4X) running stock Raspberry Pi OS Linux 6.18.50 (\texttt{6.18.50+rpt-rpi-2712}, \texttt{aarch64}, 16~KiB kernel pages).
@@ -65,7 +65,7 @@ Third, we execute four concurrent pairs (\texttt{OOS1} to \texttt{OOS4}) for thr
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.55\textwidth]{fig4_attribution}
+\includegraphics[width=0.52\textwidth]{fig4_attribution}
 \caption{Non-circular out-of-sample attribution accuracy against model-free physical differential ground truth (3$\times$8~s trials, 95\% CI). Left shows overall mean absolute error across four unseen concurrent mixes. Right shows per-pair host write share estimates for Tenant~A.}
 \label{fig:attrib}
 \end{figure*}
@@ -77,13 +77,13 @@ Closed-loop \WEARWALL achieves $4.53 \pm 3.16$~pp overall MAE (an 11.4$\times$ r
 On \texttt{OOS3} (\texttt{CrashloopLog} + \textit{SQLite} 60~Hz), \WEARWALL incurs 13.73~pp error (73.0\% vs.\ 59.3\%) because \texttt{CrashloopLog} is 98\% sequential data pages whose high \texttt{fdatasync} count receives extra shared journal residual when \textit{SQLite} piggybacks on compound commits.
 Crucially, Layer~3 drives \texttt{CrashloopLog}'s online multiplier down to $\lambda = 0.44$, preventing over-throttling during closed-loop enforcement.
 
-\noindent\textbf{Bidirectional Shapley bounds and symmetric anti-pollution.}
-Because compound \texttt{jbd2} commits can exhibit sub-additivity ($\Delta B_{\text{host}}(A+B) < \Delta B_{\text{host}}(A) + \Delta B_{\text{host}}(B)$), we run a bidirectional anchor swap across three 8-second trials pairing rate-locked \texttt{AtomicJSON} (25~Hz) with warm \textit{SQLite} WAL (60~Hz).
-The measured sub-additivity ratio is 0.975 (a 2.5\% compound batching discount), bounding the forward ground truth (anchor $B$) at 63.1\% and the reverse ground truth (anchor $A$) at 65.7\%, yielding an exact cooperative-game Shapley share of $64.4 \pm 1.3$~pp.
-With 16~KiB folio de-inflation, \WEARWALL estimates 62.6\% (1.83~pp error vs.\ exact Shapley), whereas Linux default reports 18.6\% (45.85~pp error, 25.1$\times$ worse).
-To test multi-tenant pollution under symmetric tight quotas, we launch unseen \texttt{AtomicJSON} and warm \textit{SQLite} WAL (50~Hz) simultaneously from $t = 0$ with identical 1.2~MiB/s caps (3$\times$15~s trials).
-Without protection, \texttt{AtomicJSON} burns 7.03~MiB/s while \textit{SQLite} runs at 49.4~TPS (12.08~ms P99).
-With prior-anchored MAP-RLS, \WEARWALL slashes \texttt{AtomicJSON} by 81.4\% to 1.31~MiB/s ($\lambda = 1.42$) while maintaining benign \textit{SQLite} at 49.2~TPS (99.6\% of solo) and lowering its P99 latency by 40.7\% to 7.16~ms.
+\noindent\textbf{Bidirectional Shapley, MAP-RLS bias, and socket \texttt{wchar} stress.}
+In a bidirectional anchor swap (3$\times$8~s, 25~Hz \texttt{AtomicJSON} + warm 60~Hz \textit{SQLite} WAL), the measured sub-additivity ratio is 0.975, bounding forward GT at 63.1\% and reverse GT at 65.7\% (exact Shapley $64.4 \pm 1.3$~pp).
+\WEARWALL estimates 62.6\% (1.83~pp error vs.\ Shapley). In contrast, Linux default reports 18.6\% (45.85~pp error, 25.1$\times$ worse).
+Across 200 simulated epochs, fixed 0.03 shrinkage yields 22\% to 29\% bias on excited orthogonal ($[2.0, 0.0] \to [1.77, 0.25]$) and asymmetric ($[2.89, 0.60] \to [2.04, 1.11]$) mixes, whereas covariance-gated MAP-RLS converges within 0.3\% to 1.8\% ($[1.99, 0.05]$ and $[2.84, 0.64]$) and safely anchors static collinear traffic at $[1.57, 1.57]$.
+On live hardware under symmetric 1.2~MiB/s tight quotas (3$\times$15~s from $t = 0$), covariance-gated \WEARWALL drives \texttt{AtomicJSON} to $\lambda = 2.01$ (6.94 to 1.33~MiB/s) while maintaining warm \textit{SQLite} at 48.9~TPS (99.4\%) and slashing P99 by 71.5\% (23.66 to 6.75~ms).
+Under a 20~MiB/s non-disk \texttt{wchar} stress test (warm \textit{SQLite} streaming 10~MiB/s TCP plus 10~MiB/s pipe traffic alongside 350~KiB/s \texttt{AtomicJSON}, 3$\times$12~s), unprotected \texttt{wchar} leaks total host wear to 1.54~MiB/s (130 \texttt{AtomicJSON} ops).
+Our contamination guard triggers on 234 of 240 epochs (97.6\%), reducing \texttt{AtomicJSON} ops by 46.2\% (to 70) and locking total host wear to 1.15~MiB/s (99.1\% of the 1.14~MiB/s theoretical sum, \textit{SQLite} P99 5.40~ms).
 
 \subsection{Unified Steady-State, CI, and 5-Minute Run}
 \label{sec:eval_stack}
@@ -92,7 +92,7 @@ To ensure strict consistency across time horizons without cold WAL-growth transi
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.59\textwidth]{fig5_steadystate_60s}
+\includegraphics[width=0.56\textwidth]{fig5_steadystate_60s}
 \caption{Unified warm-WAL steady-state and 5-minute endurance evaluation. Left traces combined add-on wear over 60~seconds past \texttt{vm.dirty\_expire\_centisecs} (30~s). Right traces a continuous 300-second (5-minute) run across 2.20~GiB of writes, showing \WEARWALL locked flat at 702.4~KiB/s (1.003$\times$ quota) while lifting Core \textit{SQLite} by 2.42$\times$.}
 \label{fig:steadystate}
 \end{figure*}
@@ -105,9 +105,12 @@ Under \texttt{data\_only\_iomax}, throttling only the 20.5\% accounted data page
 Open-loop \texttt{wearwall\_open} consistently leaks past quota at both horizons (+18.4\% at 10~s, 828.9~KiB/s, and +9.1\% at 60~s, 763.7~KiB/s, with a 4,647~KiB/s startup spike at $t = 1$~s).
 In contrast, closed-loop MAP-RLS \WEARWALL locks 60-second add-on wear to 699.4~KiB/s (99.9\% exact, balanced multipliers $\lambda = 1.10 / 1.05$ with zero collinear drift), boosts Core \textit{SQLite} by 2.40$\times$ to 446.5~TPS ($442.2 \pm 12.5$~TPS in 5-trial CI, 2.27$\times$), lowers P99 to 7.55~ms ($7.74 \pm 0.13$~ms CI), and lifts \texttt{SensorLogger} by +19.3\% (2,224 to 2,653~ops, 2 startup paces).
 
-Figure~\ref{fig:steadystate} (right) extends this evaluation to a continuous 300-second (5-minute) run across ten \texttt{dirty\_expire} cycles.
-Under \texttt{none}, the two add-ons burn 4,576.8~KiB/s (6.54$\times$ quota, 2.195~GiB total host writes), holding Core \textit{SQLite} at 185.3~TPS (9.82~ms P99) and \texttt{SensorLogger} at 10,595~ops.
-\WEARWALL maintains combined add-on wear flat at 702.4~KiB/s (1.003$\times$ quota, 1.642~GiB total) from $t = 1$~s through $t = 300$~s, lifting Core \textit{SQLite} by 2.42$\times$ to 448.6~TPS (7.59~ms P99, $-$22.7\%) and boosting \texttt{SensorLogger} by +26.3\% to 13,379~ops (only 2 startup paces, 0.015\%), with flat 13.1~MiB supervisor RSS and 3.02\% CPU utilization.
+Figure~\ref{fig:steadystate} (right) extends to a 300-second run across ten \texttt{dirty\_expire} cycles (2.20~GiB is 0.92\% of card capacity, validating checkpoint stability and zero RSS leakage rather than full-card FTL saturation).
+Under \texttt{none}, add-ons burn 4,576.8~KiB/s (6.54$\times$ quota, 59.7\% of 2.195~GiB total), leaving 40.3\% for productive I/O and holding \textit{SQLite} at 185.3~TPS (9.82~ms P99).
+\WEARWALL reduces add-on wear by 84.7\% to 702.4~KiB/s (1.003$\times$ quota), lifting \textit{SQLite} 2.42$\times$ to 448.6~TPS (7.59~ms P99) and \texttt{SensorLogger} +26.3\% (13,379~ops, 0.015\% paced) with flat 13.1~MiB RSS and 3.02\% CPU.
+Productive write share doubles from 40.3\% to 87.8\% (3.24$\times$ more DB tx/GiB), while total device writes drop 25.2\% (2.195 to 1.642~GiB, extending 50~TBW total life 33.8\% from 73.7 to 98.6~days).
+With covariance-gated MAP-RLS, 60-second add-on wear remains bounded at 730.3~KiB/s (1.043$\times$) with 430.9~TPS and 0 false logger paces.
+Under a strict aggregate endurance cap ($R_{\text{dev}} = 1.50$~MiB/s across all four containers, 15~s), total host writes fall 72.2\% (7.74 to 2.15~MiB/s), extending 50~TBW total card life 3.60$\times$ (71.3 to 256.9~days) while lifting DB efficiency 2.69$\times$ (25.7k to 69.2k~tx/GiB).
 
 \subsection{Workload Generality and Elastic Borrowing}
 \label{sec:eval_workloads}
@@ -116,7 +119,7 @@ To confirm that \WEARWALL generalizes beyond \texttt{AtomicJSON} and \texttt{MQT
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.57\textwidth]{fig6_workloads_wc}
+\includegraphics[width=0.54\textwidth]{fig6_workloads_wc}
 \caption{Generality and elastic slack borrowing. Left compares host write rates (3 trials, 95\% CI) across three benign and five high-churn workloads against a 1.67~MiB/s burst-adjusted ceiling. Right traces a 30-second elastic borrowing run ($R_{\text{dev}} = 3.0$~MiB/s) where \textit{SQLite} borrows idle add-on slack during $t \in [0, 10)$ and $t \in (20, 30]$, lifting throughput by +108\%.}
 \label{fig:workloads_wc}
 \end{figure*}
@@ -173,13 +176,13 @@ Across every real-runtime and adversarial scenario, \WEARWALL bounds shared jour
 \toprule
 \textbf{Docker / Hardening Test} & \textbf{Baseline} & \textbf{\WEARWALL} & \textbf{Outcome} \\
 \midrule
-Docker Alone (HA \textit{SQLite}) & 258.9~TPS & 7.11~ms P99 & Host 4.93~MiB/s \\
-Docker Default (4 containers) & 97.7~TPS & 20.07~ms P99 & Host 8.38~MiB/s \\
-Docker \texttt{-{}-device-write-bps} & 99.5~TPS & 23.44~ms P99 & \texttt{io.stat} 172~KiB! \\
-\textbf{Docker + \WEARWALL (OCI)} & \textbf{196.8~TPS} & \textbf{11.21~ms P99} & \textbf{2.01$\times$, 0 paces} \\
+Docker Alone (HA \textit{SQLite}) & 257.7~TPS & 7.11~ms P99 & Host 4.90~MiB/s \\
+Docker Default (4 containers) & 92.8~TPS & 26.05~ms P99 & Host 8.20~MiB/s \\
+Docker API \texttt{io.max} (stock RPi) & 89.4~TPS & 25.32~ms P99 & \texttt{memcg} off (0~B buf) \\
+\textbf{Docker + \WEARWALL (OCI)} & \textbf{191.2~TPS} & \textbf{11.44~ms P99} & \textbf{2.14$\times$, $-$56.1\% P99} \\
 Docker \texttt{copy\_up}+whiteout & 6,948.5~KiB/s & 726.0~KiB/s & $-$89.6\% ($-$93.7\% tx) \\
 \midrule
-\texttt{openat(O\_SYNC)} (1-open) & 3,771.8~KiB/s & 145.2~KiB/s & $-$96.2\% (30 pulses) \\
+\texttt{openat(O\_SYNC)} (1-open) & 3,921.1~KiB/s & 374.7~KiB/s & $-$90.4\% (105\% ceil.) \\
 \texttt{pwritev2(RWF\_SYNC)} & 3,821.8~KiB/s & 340.5~KiB/s & $-$91.1\% (94 paced) \\
 \texttt{msync(MS\_SYNC)} & 8,218.1~KiB/s & 353.9~KiB/s & $-$95.7\% (108 paced) \\
 \texttt{sync\_file\_range()} loop & 3,001.6~KiB/s & 347.2~KiB/s & $-$88.4\% (356 paced) \\
@@ -193,21 +196,22 @@ Short-lived \texttt{fork} ($<$15~ms) & 6,583.4~KiB/s & 347.9~KiB/s & $-$94.7\% (
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.56\textwidth]{fig7_bypass_coalesce}
+\includegraphics[width=0.53\textwidth]{fig7_bypass_coalesce}
 \caption{Bypass hardening and 16~KiB coalescing. Left shows six synchronous and multi-process bypass workloads capped within the 350~KiB/s quota. Right shows 400$\times$16~B overwrites on 16~KiB ARM64 pages shrinking 85.1$\times$ from 6,468 to 76~KiB via write coalescing.}
 \label{fig:bypass_coalesce}
 \end{figure*}
 
-\noindent\textbf{Live Docker \texttt{overlay2} isolation and real \texttt{-{}-device-write-bps}.}
-Across four real Docker \texttt{overlay2} containers, unprotected co-location drops Home Assistant \textit{SQLite} 3.53.2 from 258.9~TPS (7.11~ms P99) to 97.7~TPS (20.07~ms P99, 8.38~MiB/s host writes).
-Passing real \texttt{-{}-device-write-bps /dev/mmcblk0:358400} to Docker on both add-ons fails completely on stock Raspberry Pi OS (\texttt{cgroup\_disable=memory}), recording only 172~KiB in \texttt{/sys/fs/cgroup/io.stat} while leaking 7.95~MiB/s and holding Home Assistant at 99.5~TPS (23.44~ms P99).
-Supervising the four real containers through \WEARWALL's host daemon with stacked OCI seccomp lifts Home Assistant throughput by 2.01$\times$ to 196.8~TPS, slashes P99 latency by 44.1\% to 11.21~ms ($-$52.2\% vs.\ real \texttt{io.max}), lowers total host writes to 5.62~MiB/s, and incurs zero false paces on \texttt{SensorLogger}.
-On real \texttt{overlay2} lower-layer \texttt{copy\_up} plus whiteout deletions, \WEARWALL reduces host writes by 89.6\% (6,948.5 to 726.0~KiB/s) and \texttt{jbd2} transactions by 93.7\% (1,787 to 113).
+\noindent\textbf{Live Docker \texttt{overlay2} isolation and Engine API \texttt{io.max} forensics.}
+Across four real Docker \texttt{overlay2} containers, unprotected co-location drops Home Assistant \textit{SQLite} 3.53.2 from 257.7~TPS (7.11~ms P99) to 92.8~TPS (26.05~ms P99, 8.20~MiB/s host writes).
+Testing standard CLI \texttt{-{}-device-write-bps} hits \texttt{docker/cli~\#5321} (\texttt{BlkioDeviceWriteBps=[]}).
+Bypassing the CLI bug via the Docker Engine API confirms genuine \texttt{179:0 rbps=max wbps=358400} in \texttt{io.max}, where \texttt{O\_DIRECT} writes throttle accurately to 360.9~KiB/s (\texttt{io.stat} 1~MiB), whereas buffered \texttt{fsync} writes escape at 61.9~MiB/s (\texttt{io.stat} 0~B) on stock Raspberry Pi OS (\texttt{cgroup\_disable=memory}), leaving Home Assistant at 89.4~TPS (25.32~ms P99, 8.06~MiB/s).
+Supervising the four containers via \WEARWALL's host daemon with stacked OCI seccomp lifts Home Assistant 2.06$\times$ over default (2.14$\times$ over API \texttt{io.max}) to 191.2~TPS, slashes P99 latency 56.1\% to 11.44~ms ($-$54.8\% vs.\ API \texttt{io.max}), and lowers host writes to 5.91~MiB/s.
+On real \texttt{overlay2} lower-layer \texttt{copy\_up} plus whiteout deletions, \WEARWALL reduces host writes 89.6\% (6,948.5 to 726.0~KiB/s) and \texttt{jbd2} transactions 93.7\% (1,787 to 113).
 
 \noindent\textbf{Eight bypass vectors, signal safety, and zero HoL blocking.}
 All eight evasion vectors are sealed under a 350~KiB/s cap.
 Kernel BPF bitmask checks cap \texttt{pwritev2(RWF\_SYNC)} ($-$91.1\%, 340.5~KiB/s), \texttt{msync(MS\_SYNC)} ($-$95.7\%, 353.9~KiB/s), \texttt{sync\_file\_range} ($-$88.4\%, 347.2~KiB/s), and \texttt{openat(O\_CREAT)} inode storms ($-$99.84\%, 199,323 to 326~ops), while blocking \texttt{io\_uring\_setup()} with \texttt{-EPERM}.
-An adversarial single \texttt{openat(O\_SYNC)} (\texttt{o\_sync\_opens=1}) followed by continuous \texttt{pwrite()} calls with zero \texttt{fsync()} triggers 30 userspace-boundary safety-net pulses, reducing wear by 96.2\% (3,771.8 to 145.2~KiB/s).
+An adversarial single \texttt{openat(O\_SYNC)} (\texttt{o\_sync\_opens=1}) followed by infinite \texttt{pwrite()} calls triggers 25 userspace-boundary \texttt{SIGSTOP} pulses (zero kernel locks retained), reducing wear 90.4\% (3,921.1 to 374.7~KiB/s, 104.7\% of the burst-adjusted 358~KiB/s 8-second ceiling without under-utilization).
 Short-lived \texttt{fork()} children exiting in under 15~ms (faster than the 50~ms \texttt{/proc} scan) inherit the filter and have their host writes absorbed conservatively into $\Delta B_{\text{unacc}}$, locking aggregate wear to 347.9~KiB/s ($-$94.7\%, 99.4\% of cap), matching 4$\times$ persistent \texttt{fork} fan-out ($-$91.3\%, 366.4~KiB/s).
 Delivering 100~Hz \texttt{SIGURG} (48 signals) causes zero \texttt{EINTR} errors, and in our two-thread concurrency test Light Thread~B achieves 21.0~ms P50 and 27.0~ms max latency while Heavy Thread~A undergoes 200~ms deferred pacing across 724 operations (zero HoL stalls).
 
@@ -251,7 +255,7 @@ Accordingly, across five interleaved end-to-end \textit{SQLite} WAL trials, bare
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.90\linewidth]{fig8_sensitivity}
+\includegraphics[width=0.86\linewidth]{fig8_sensitivity}
 \caption{Parameter sensitivity sweeps. Left varies burst allowance $B_i$ from 16 to 1,024~KiB, trading OTA pacing counts against initial \texttt{AtomicJSON} burst leakage. Right varies maximum sleep slice $\tau_{\max}$ from 50 to 400~ms, showing flat Core \textit{SQLite} TPS and tight add-on wear control across an 8$\times$ range.}
 \label{fig:sensitivity}
 \end{figure}
