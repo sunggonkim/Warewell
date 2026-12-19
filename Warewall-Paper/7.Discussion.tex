@@ -3,9 +3,9 @@
 
 \noindent\textbf{BTF/eBPF, supervisor persistence, and \texttt{io\_uring}.}
 Stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and disables \texttt{CONFIG\_BPF\_LSM}, preventing CO-RE eBPF attachment without recompiling (though non-BTF tracepoints work with \texttt{CAP\_BPF}).
-\WEARWALL's unprivileged 50~ms backend and BPF \texttt{io\_uring\_setup -EPERM} run out-of-the-box, while \texttt{/sys/kernel/tracing} serves as a validation oracle (\S\ref{sec:eval_attrib}).
-Procfs scanning scales as $O(\text{total\_pids})$ (12.68\% of one core at $N=32$), whereas \texttt{io.stat} polls in $O(N)$.
-\texttt{wearwall\_fdholder} prevents \texttt{-ENOSYS} across \texttt{SIGKILL} restarts (\S\ref{sec:eval_docker}), and Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} enables selective \texttt{IORING\_OP\_FSYNC} pacing.
+\WEARWALL's unprivileged 50~ms backend and BPF \texttt{io\_uring\_setup -EPERM} run out-of-the-box, while \texttt{/sys/kernel/tracing} validates attribution (\S\ref{sec:eval_attrib}).
+Procfs scales as $O(\text{total\_pids})$ (12.68\% of one core at $N=32$), whereas \texttt{io.stat} polls in $O(N)$.
+\texttt{wearwall\_fdholder} prevents \texttt{-ENOSYS} across \texttt{SIGKILL} (\S\ref{sec:eval_docker}), and Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} enables selective \texttt{IORING\_OP\_FSYNC} pacing.
 
 \noindent\textbf{NVMe scoping, media diversity, and endurance framing.}
 Tracee RTT averages 10.42~$\mu$s (7.28~$\mu$s P50 unloaded, 23.0~$\mu$s P50 / 94.0~$\mu$s P99 at $N = 32$), adding $<$0.8\% P50 (3.1\% P99) on 3.05~ms microSD syncs vs.\ 20.8\% on 50~$\mu$s NVMe flushes.
