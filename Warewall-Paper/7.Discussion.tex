@@ -2,16 +2,14 @@
 \label{sec:discussion}
 
 \noindent\textbf{Stock BTF/eBPF absence, procfs scaling, and \texttt{io\_uring}.}
-Stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and disables \texttt{CONFIG\_BPF\_LSM}, preventing CO-RE eBPF attachment without kernel recompilation.
-\WEARWALL's unprivileged 50~ms backend and BPF \texttt{io\_uring\_setup -EPERM} run out-of-the-box, while \texttt{/sys/kernel/tracing} acts strictly as a validation oracle (\S\ref{sec:eval_attrib}).
+Stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and disables \texttt{CONFIG\_BPF\_LSM}, preventing CO-RE eBPF attachment without recompiling the kernel, so \WEARWALL's unprivileged 50~ms backend and BPF \texttt{io\_uring\_setup -EPERM} run out-of-the-box while \texttt{/sys/kernel/tracing} acts as a validation oracle (\S\ref{sec:eval_attrib}).
 Procfs scanning scales as $O(\text{total\_pids})$ (12.68\% of one core at $N=32$), whereas \texttt{cgroup v2 io.stat} reduces polling to $O(N)$ containers.
 On BTF hosts, our optional eBPF extension (\texttt{bpf/wearwall\_attrib.bpf.c}) hooks \texttt{jbd2\_handle\_stats} and \texttt{SEC("lsm/uring\_allowed")}, while Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} and \texttt{NOTIF\_ADDFD} enable selective \texttt{IORING\_OP\_FSYNC} and write-granular \texttt{O\_SYNC} pacing.
 
 \noindent\textbf{NVMe scoping, reboot-gated controls, and endurance.}
 Tracee RTT averages 10.42~$\mu$s (7.28~$\mu$s P50 unloaded, 23.0~$\mu$s at $N = 32$), adding $<$0.8\% on microSD/eMMC (1.5 to 7.2~ms syncs) vs.\ 20.8\% on 50~$\mu$s NVMe flushes, so datacenter NVMe benefits from sleepable in-kernel BPF hooks.
-While \S\ref{sec:eval_docker} measures root \texttt{fast\_commit}, separate 4$\times$ \texttt{ext4}, and 16~KiB \texttt{F2FS} mount rejection on hardware, testing native \texttt{memcg} \texttt{io.max} and 4~KiB \texttt{kernel8.img} requires rebooting out of \texttt{cgroup\_disable=memory} (\texttt{run\_v4\_root\_suite.sh}).
+While \S\ref{sec:eval_docker} measures native \texttt{memcg}-enabled kernel \texttt{io.max}, \texttt{fast\_commit}, separate 4$\times$ \texttt{ext4}, and 16~KiB \texttt{F2FS} mount rejection on hardware, testing 4~KiB \texttt{kernel8.img} and multi-device aging remains open.
 Because our runs cover one board, one card, and 5-minute windows, primary claims center on directly measured host writes and service isolation, with 50~TBW day projections assuming vendor host-write ratings and $\text{WAF}_{\text{FTL}}=1$.
 
 \noindent\textbf{Intra-tenant locks and paced-app trade-offs.}
-Pre-syscall deferral retains zero filesystem locks from the deferred call, yet pausing at \texttt{fsync()} shifts latency onto paced add-ons (173 to 184~ms P50, 430 to 499~ms P99) and delays sibling connections inside that container if it retains an advisory lock (\textit{SQLite} \texttt{WAL\_WRITE\_LOCK}).
-Core DBs receive generous quotas (8.0~MiB/s), whereas future extensions can defer pacing to \texttt{fcntl} unlocks.
+Pre-syscall deferral retains zero filesystem locks from the deferred call, yet pausing at \texttt{fsync()} shifts latency onto paced add-ons (173 to 184~ms P50, 430 to 499~ms P99) and delays sibling connections inside that container if it retains an advisory lock (\textit{SQLite} \texttt{WAL\_WRITE\_LOCK}), so core DBs receive generous quotas (8.0~MiB/s).

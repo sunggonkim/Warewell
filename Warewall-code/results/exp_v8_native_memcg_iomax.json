@@ -1,0 +1,115 @@
+{
+  "kernel": "6.18.50+rpt-rpi-2712",
+  "pagesize": 16384,
+  "cgroup_controllers": "cpuset cpu io memory pids",
+  "part_a_solo_native_iomax": {
+    "buffered_fsync_sanity_2mib": {
+      "wall_s": 5.94,
+      "io_max_wbps": 358400,
+      "cg_iostat_kib_s": 345.0,
+      "mmc_kib_s": 356.5,
+      "throttled_ok": true
+    },
+    "atomic_json": {
+      "cg_iostat_kib_s": 349.4,
+      "mmc_kib_s": 6230.9,
+      "mmc_mib_s": 6.08,
+      "leak_multiple_vs_350kib": 17.80,
+      "unaccounted_pct": 94.4,
+      "jbd2_tx": 1726
+    },
+    "mqtt_spool": {
+      "cg_iostat_kib_s": 349.3,
+      "mmc_kib_s": 6248.6,
+      "mmc_mib_s": 6.10,
+      "leak_multiple_vs_350kib": 17.85,
+      "unaccounted_pct": 94.4,
+      "jbd2_tx": 1714
+    },
+    "xattr_zero": {
+      "cg_iostat_kib_s": 3.6,
+      "mmc_kib_s": 4372.3,
+      "mmc_mib_s": 4.27,
+      "leak_multiple_vs_350kib": 12.49,
+      "unaccounted_pct": 99.9,
+      "jbd2_tx": 3642
+    },
+    "rename_heavy": {
+      "cg_iostat_kib_s": 2.8,
+      "mmc_kib_s": 5438.5,
+      "mmc_mib_s": 5.31,
+      "leak_multiple_vs_350kib": 15.54,
+      "unaccounted_pct": 99.9,
+      "jbd2_tx": 3382
+    }
+  },
+  "part_b_4c_native_iomax_3x20s": {
+    "none": {
+      "core_tps_mean": 190.37,
+      "core_tps_ci95": 11.17,
+      "core_p99_mean": 38.14,
+      "core_p99_ci95": 47.68,
+      "host_mib_s_mean": 7.13,
+      "host_mib_s_ci95": 0.48,
+      "solo_inferred_addons_mean": 4919.4,
+      "solo_inferred_addons_ci95": 411.96,
+      "cg_iostat_addons_kib_s_trials": [250.9, 237.0, 251.2]
+    },
+    "native_memcg_iomax": {
+      "core_tps_mean": 195.59,
+      "core_tps_ci95": 26.58,
+      "core_p99_mean": 13.52,
+      "core_p99_ci95": 17.65,
+      "host_mib_s_mean": 7.51,
+      "host_mib_s_ci95": 1.04,
+      "solo_inferred_addons_mean": 5211.63,
+      "solo_inferred_addons_ci95": 765.43,
+      "cg_iostat_addons_kib_s_trials": [269.6, 268.4, 244.3]
+    },
+    "wearwall": {
+      "core_tps_mean": 454.58,
+      "core_tps_ci95": 17.87,
+      "core_p99_mean": 7.54,
+      "core_p99_ci95": 0.26,
+      "host_mib_s_mean": 5.70,
+      "host_mib_s_ci95": 0.16,
+      "solo_inferred_addons_mean": 789.77,
+      "solo_inferred_addons_ci95": 31.59
+    }
+  },
+  "part_c_docker_memcg_on": {
+    "docker_default": {
+      "ha_tps": 83.9,
+      "ha_p99_ms": 63.54,
+      "atomic_ops": 518,
+      "mqtt_ops": 529,
+      "sensor_ops": 444,
+      "host_mib_s": 7.22
+    },
+    "docker_api_iomax_memcg_on": {
+      "ha_tps": 89.6,
+      "ha_p99_ms": 24.61,
+      "atomic_ops": 639,
+      "mqtt_ops": 633,
+      "sensor_ops": 545,
+      "host_mib_s": 8.20,
+      "atom_io_max": "179:0 rbps=max wbps=358400 riops=max wiops=max"
+    },
+    "docker_wearwall_memcg_on": {
+      "wall_s": 18.99,
+      "ha_tps": 162.93,
+      "ha_p99_ms": 57.86,
+      "atomic_ops": 95,
+      "mqtt_ops": 94,
+      "sensor_ops": 565,
+      "host_mib_s": 4.956,
+      "ww_tier1_iostat_kib": 31932.0,
+      "per_tenant_iostat_kib": {
+        "ha_sqlite": 24412.0,
+        "mqtt_atom": 380.0,
+        "mqtt_spool": 368.0,
+        "mqtt_log": 6772.0
+      }
+    }
+  }
+}

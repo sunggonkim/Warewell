@@ -50,7 +50,7 @@ We measure two rate-locked solo anchors across three 8-second trials (\textit{SQ
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.43\textwidth]{fig4_attribution}
+\includegraphics[width=0.41\textwidth]{fig4_attribution}
 \caption{Out-of-sample attribution accuracy against one-sided physical differential ground truth (3$\times$8~s trials, 95\% CI). Left shows mean absolute error across three unseen composite mixes and one primitive-mixed pair (\texttt{OOS4}). Right shows per-pair host write share estimates for Tenant~A.}
 \label{fig:attrib}
 \end{figure*}
@@ -76,7 +76,7 @@ To ensure cross-horizon consistency without cold WAL transients, we pre-warm \te
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.44\textwidth]{fig5_steadystate_60s}
+\includegraphics[width=0.42\textwidth]{fig5_steadystate_60s}
 \caption{Warm-WAL steady-state and 5-minute runs. Left traces combined add-on wear over 60~seconds past \texttt{vm.dirty\_expire\_centisecs} (30~s). Right traces our unified v6 300-second run across 1.68 to 2.14~GiB of host writes, showing ledger add-on rates flat at 699.8~KiB/s (99.97\% of cap) while lifting Core \textit{SQLite} 2.50$\times$ to 474.6~TPS.}
 \label{fig:steadystate}
 \end{figure*}
@@ -132,7 +132,7 @@ To confirm that \WEARWALL generalizes beyond \texttt{AtomicJSON} and \texttt{MQT
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.43\textwidth]{fig6_workloads_wc}
+\includegraphics[width=0.41\textwidth]{fig6_workloads_wc}
 \caption{Generality and strict-conservation elastic slack borrowing. Left compares host write rates (3 trials, 95\% CI) across three benign and five high-churn workloads against a 1.67~MiB/s burst-adjusted ceiling. Right traces a 30-second strict-conservation run ($R_{\text{dev}} = 3.0$~MiB/s) confirming $\sum Q_i^{\text{eff}} \le 3.0$~MiB/s on every epoch, 1-epoch reclaim at $t = 10$~s, and +45.7\% \textit{SQLite} TPS.}
 \label{fig:workloads_wc}
 \end{figure*}
@@ -238,15 +238,18 @@ Short-lived \texttt{fork} ($<$15~ms) & 6,583.4~KiB/s & 347.9~KiB/s & $-$94.7\% (
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.43\textwidth]{fig7_bypass_coalesce}
+\includegraphics[width=0.41\textwidth]{fig7_bypass_coalesce}
 \caption{Bypass hardening and 16~KiB coalescing. Left shows six synchronous and multi-process bypass workloads against a 350~KiB/s nominal cap (358~KiB/s 8~s burst-adjusted ceiling). Right shows 400$\times$16~B overwrites on 16~KiB ARM64 pages shrinking 85.1$\times$ from 6,468 to 76~KiB via write coalescing.}
 \label{fig:bypass_coalesce}
 \end{figure*}
 
-\noindent\textbf{Live Docker \texttt{overlay2} isolation and Engine API \texttt{io.max} forensics.}
-Across four live Docker \texttt{overlay2} containers on our unified final binary, co-location drops Home Assistant \textit{SQLite} 3.53.2 from 268.5~TPS (7.48~ms P99) to 87.3~TPS (62.87~ms P99, 7.53~MiB/s host).
-CLI \texttt{-{}-device-write-bps} hits \texttt{docker/cli~\#5321} (\texttt{BlkioDeviceWriteBps=[]}), and setting genuine \texttt{179:0 wbps=358400} via the Engine API throttles \texttt{O\_DIRECT} to 360.9~KiB/s (\texttt{io.stat} 1~MiB) whereas buffered \texttt{fsync} escapes at 61.9~MiB/s (\texttt{io.stat} 0~B) under stock \texttt{cgroup\_disable=memory}, leaving Home Assistant at 89.4~TPS (25.32~ms P99).
-Supervising all four containers via \WEARWALL's host daemon lifts Home Assistant to 182.3~TPS (2.09$\times$ over default, 2.04$\times$ over API \texttt{io.max}), lowers P99 to 11.36~ms ($-$81.9\% vs.\ default, $-$55.1\% vs.\ API \texttt{io.max}), lifts \texttt{SensorLogger} +31.0\% (0 paces), paces add-on ops by $-$85.6\% (168~ms P50, 869~ms P99), lowers host writes to 5.48~MiB/s (0.3\% drain), and reduces \texttt{overlay2} \texttt{copy\_up}+whiteout wear 89.6\% (6,948.5 to 726.0~KiB/s, $-$93.7\% \texttt{jbd2} tx).
+\noindent\textbf{Live Docker \texttt{overlay2} and native \texttt{memcg}-enabled kernel \texttt{io.max}.}
+Across four live Docker \texttt{overlay2} containers on stock Raspberry Pi OS, co-location drops Home Assistant \textit{SQLite} 3.53.2 from 268.5 to 87.3~TPS (62.87~ms P99, 7.53~MiB/s host), while CLI \texttt{-{}-device-write-bps} hits \texttt{docker/cli~\#5321} and stock API \texttt{io.max} (\texttt{wbps=358400}) leaves Home Assistant at 89.4~TPS (buffered \texttt{fsync} escaping at 61.9~MiB/s under \texttt{cgroup\_disable=memory}).
+\WEARWALL lifts Home Assistant to 182.3~TPS (2.09$\times$ default, 2.04$\times$ API \texttt{io.max}), lowers P99 to 11.36~ms ($-$81.9\% / $-$55.1\%), lifts \texttt{SensorLogger} +31.0\% (0 paces), paces add-on ops $-$85.6\% (168~ms P50, 869~ms P99), lowers host writes to 5.48~MiB/s, and lowers \texttt{copy\_up}+whiteout wear 89.6\% (6,948.5 to 726.0~KiB/s, $-$93.7\% tx).
+Rebooting with \texttt{cgroup\_enable=memory} confirms native kernel \texttt{cgroup writeback} throttles buffered 2~MiB \texttt{dd+fsync} cleanly (345.0~KiB/s \texttt{io.stat}, 356.5~KiB/s \texttt{mmcblk0}), yet real \texttt{io.max} (\texttt{wbps=358400}) still leaks 17.80$\times$ on solo \texttt{AtomicJSON} (6.08~MiB/s, 94.4\% unaccounted), 17.85$\times$ on \texttt{MQTTSpool} (6.10~MiB/s), 12.49$\times$ on \texttt{ZeroXattr} (4.27~MiB/s, 99.9\%), and 15.54$\times$ on \texttt{RenameHeavy} (5.31~MiB/s, 99.9\%).
+Across 3$\times$20~s interleaved four-container trials, real \texttt{memcg} \texttt{io.max} leaves \textit{SQLite} at $195.6 \pm 26.6$~TPS (7.51~MiB/s host, 5,211.6~KiB/s add-ons vs.\ \texttt{none} $190.4 \pm 11.2$~TPS, as \texttt{io.stat} sees 244 to 270~KiB/s), whereas \WEARWALL lifts \textit{SQLite} 2.32$\times$ to $454.6 \pm 17.9$~TPS (7.54~ms P99) and lowers host writes 24.1\% to 5.70~MiB/s.
+In live \texttt{memcg}-enabled Docker \texttt{overlay2}, real API \texttt{io.max} leaves Home Assistant at 89.6~TPS (8.20~MiB/s host vs.\ 83.9~TPS default).
+In contrast, \WEARWALL activates Tier-1 \texttt{io.stat} natively (31.18~MiB exact telemetry across all four containers), lifts Home Assistant 1.82$\times$ to 162.9~TPS, paces add-on ops $-$85.1\%, and lowers host writes 39.6\% to 4.96~MiB/s.
 
 \noindent\textbf{Eight bypass vectors, signal safety, and zero HoL blocking.}
 Against a nominal 350~KiB/s cap (358~KiB/s 8-second burst-adjusted ceiling), all eight tested evasion vectors drop by 88.4\% to 99.84\%, with measured host rates between 340.5 and 374.7~KiB/s (95\% to 105\% of burst ceiling) across \texttt{pwritev2(RWF\_SYNC)} (340.5), \texttt{msync(MS\_SYNC)} (353.9), \texttt{sync\_file\_range} (347.2), \texttt{openat(O\_CREAT)} storms (199k to 326~ops), \texttt{io\_uring\_setup()} (\texttt{-EPERM}), single-open \texttt{openat(O\_SYNC)} plus infinite \texttt{pwrite()} (374.7~KiB/s via 25 \texttt{SIGSTOP} pulses), $<$15~ms \texttt{fork()} storms (347.9), and 4$\times$ persistent fan-out (366.4~KiB/s).
@@ -283,19 +286,17 @@ Bare Linux (no gate) & \multicolumn{2}{c}{316.6 $\pm$ 9.4} & 7.24~ms & 0.00\% \\
 \end{table}
 
 \noindent\textbf{Tracee-side RTT and end-to-end \textit{SQLite} overhead.}
-Table~\ref{tab:overhead} separates fast-path cBPF filtering, unloaded tracee-side RTT, and supervisor-internal handling.
-Read-only \texttt{openat(O\_RDONLY)} runs inside kernel cBPF with zero notification round trips (0.99 vs.\ 1.19~$\mu$s bare, within run-to-run variance).
-On trapped \texttt{ftruncate} (\texttt{tmpfs}), honest tracee-side RTT is 7.28~$\mu$s P50 (10.42~$\mu$s mean, 60.39~$\mu$s P99) vs.\ 1.64~$\mu$s supervisor-internal processing, representing $<$0.5\% of a 1,500 to 7,200~$\mu$s microSD sync.
-Accordingly, five interleaved \textit{SQLite} WAL trials show bare Linux ($316.6 \pm 9.4$~TPS, 7.24~ms P99) and unthrottled \WEARWALL ($327.6 \pm 12.2$~TPS, 7.18~ms P99, 1.14\% CPU) are statistically indistinguishable.
+Table~\ref{tab:overhead} separates cBPF fast-path filtering, tracee-side RTT, and supervisor handling.
+\texttt{openat(O\_RDONLY)} runs inside kernel cBPF with zero notification round trips (0.99 vs.\ 1.19~$\mu$s bare).
+Trapped \texttt{ftruncate} (\texttt{tmpfs}) incurs 7.28~$\mu$s P50 tracee RTT (10.42~$\mu$s mean, 60.39~$\mu$s P99) vs.\ 1.64~$\mu$s supervisor handling ($<$0.5\% of a 1.5 to 7.2~ms microSD sync), leaving 5-trial bare ($316.6 \pm 9.4$~TPS, 7.24~ms P99) and unthrottled \WEARWALL ($327.6 \pm 12.2$~TPS, 7.18~ms P99, 1.14\% CPU) statistically indistinguishable.
 
 \noindent\textbf{Multi-tenant scaling and loaded tracee RTT (1 to 32 containers).}
-Scaling single-process containers from $N = 1$ to $N = 32$ (one \texttt{/dev/shm} \texttt{ftruncate} probe plus alternating 100~KiB/s \texttt{AtomicJSON} add-ons and benign loggers, 8~s), supervisor-internal latency remains 1 to 2~$\mu$s P50 (3 to 7~$\mu$s P99), while loaded \textit{tracee-side} RTT scales gently from 14.0 to 23.0~$\mu$s P50 (50.0 to 94.0~$\mu$s P99, $<$0.8\% of 3.05~ms microSD syncs, 0 false paces).
-Heap depth scales as one entry per paced add-on (0 to 16), RSS remains flat at 12.8~MiB, and CPU scales linearly from 0.73\% to 12.68\% of one core (0.18\% to 3.17\% across four cores).
+Scaling from $N = 1$ to $N = 32$ (one \texttt{/dev/shm} \texttt{ftruncate} probe plus alternating 100~KiB/s \texttt{AtomicJSON} add-ons and benign loggers, 8~s), supervisor latency remains 1 to 2~$\mu$s P50 (3 to 7~$\mu$s P99), while loaded \textit{tracee-side} RTT scales from 14.0 to 23.0~$\mu$s P50 (50.0 to 94.0~$\mu$s P99, $<$0.8\% of 3.05~ms SD syncs, 0 false paces), heap depth scales 0 to 16, RSS remains 12.8~MiB, and CPU scales 0.73\% to 12.68\% of one core (3.17\% across four cores).
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.66\linewidth]{fig8_sensitivity}
-\caption{Parameter sensitivity sweeps. Left varies burst allowance $B_i$ from 16 to 1,024~KiB, trading OTA pacing counts against initial \texttt{AtomicJSON} burst leakage. Right varies maximum sleep slice $\tau_{\max}$ from 50 to 400~ms, showing flat Core \textit{SQLite} TPS and tight add-on wear control across an 8$\times$ range.}
+\includegraphics[width=0.50\linewidth]{fig8_sensitivity}
+\caption{Sensitivity sweeps varying burst $B_i \in [16, 1024]$~KiB (left) and slice $\tau_{\max} \in [50, 400]$~ms (right).}
 \label{fig:sensitivity}
 \end{figure}
 
