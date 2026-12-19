@@ -25,7 +25,7 @@ An atomic state checkpointer (\texttt{AtomicJSON}) writing 20.4~KiB/s of logical
 
 When \texttt{AtomicJSON} and \texttt{MQTTSpool} share a microSD card with a warm \textit{SQLite} WAL core database and a periodic sensor logger, shared journal contention collapses core performance (Figure~\ref{fig:intro}(b)): five-trial \textit{SQLite} throughput drops from 645.4 to 194.4~TPS (30.1\% of solo) while P99 latency doubles from 4.77 to 9.96~ms (up to 3.7$\times$ in Docker \texttt{overlay2}).
 Existing mitigations fail along distinct axes (Table~\ref{tab:comparison}).
-First, \texttt{cgroup v2 io.max} fails across three tiers: Debian 13's \texttt{docker 26.1.5+dfsg1} CLI drops \texttt{-{}-device-write-bps} via \texttt{docker/cli~\#5321}, stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} so buffered \texttt{fsync} bypasses Engine API \texttt{io.max} at 61.9~MiB/s (0~B in \texttt{io.stat}), and even with \texttt{cgroup\_enable=memory} rebooted and active, real kernel \texttt{io.max} (\texttt{wbps=358400}) leaks 12.5$\times$ to 17.9$\times$ solo (94.4\% to 99.9\% unaccounted) and 7.45$\times$ in four-container stacks through \texttt{jbd2}.
+First, \texttt{cgroup v2 io.max} fails on shared metadata because even with \texttt{cgroup\_enable=memory} active and working cgroup writeback, native kernel \texttt{io.max} (\texttt{wbps=358400}) leaks 11.7$\times$ to 19.9$\times$ solo (94.4\% to 100\% unaccounted) and 7.45$\times$ in four-container stacks across both 4~KiB and 16~KiB Linux kernels (while production edge distributions compound this with \texttt{cgroup\_disable=memory} and \texttt{docker/cli~\#5321}).
 Second, naive \texttt{fsync} rate limiting crushes \textit{SQLite} WAL to 39.8~TPS (29.49~ms P99), whereas global \texttt{jbd2} backpressure stalls all containers indiscriminately (199.0~TPS, $>$1,800 false logger paces/min).
 Third, kernel journal partitioning~\cite{yang2015split,kim2017enlightening,lu2014icefs,oh2023cjfs,yoo2025djfs} and enterprise NVMe isolation~\cite{huang2017flashblox,kwon2020dcstore,bergman2022znswap,moon2026efdp} require kernel patches or ZNS/FDP hardware absent from edge flash.
 
@@ -46,6 +46,7 @@ Separate \texttt{ext4} per container & None & Per-FS & No & Queue sat. \\
 Split-Level / Enlight.~\cite{yang2015split,kim2017enlightening} & Patch & Exact & No & No \\
 IceFS / CJFS / DJFS~\cite{lu2014icefs,oh2023cjfs,yoo2025djfs} & Patch & Per-FS & No & No \\
 FlashBlox / eFDP~\cite{huang2017flashblox,moon2026efdp} & Patch/BPF & Device & No & No ZNS/FDP \\
+\texttt{PADLL}~\cite{macedo2023padll} & None & Op-rate & Yes & Fixed cost \\
 \texttt{bypass4netns} / Chronos~\cite{matsumoto2024bypass4netns,naeem2026chronos} & None & None & Net/Race & Stock \\
 \midrule
 \textbf{\WEARWALL} & \textbf{None} & \textbf{Est.+Rec.} & \textbf{Yes} & \textbf{Yes} \\

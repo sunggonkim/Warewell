@@ -1,0 +1,174 @@
+{
+  "kernel": "6.18.50+rpt-rpi-v8",
+  "pagesize": 4096,
+  "cgroup_controllers": "cpuset cpu io memory pids",
+  "b1_4k_solo_native_iomax": {
+    "atomic_json": {
+      "ops": 866,
+      "cg_iostat_kib_s": 349.1,
+      "mmc_kib_s": 6743.9,
+      "mmc_mib_s": 6.59,
+      "leak_multiple": 19.27,
+      "unaccounted_pct": 94.8,
+      "jbd2_tx": 1732
+    },
+    "mqtt_spool": {
+      "ops": 844,
+      "cg_iostat_kib_s": 338.6,
+      "mmc_kib_s": 6961.0,
+      "mmc_mib_s": 6.8,
+      "leak_multiple": 19.89,
+      "unaccounted_pct": 95.1,
+      "jbd2_tx": 1691
+    },
+    "xattr_zero": {
+      "ops": 3424,
+      "cg_iostat_kib_s": 0.8,
+      "mmc_kib_s": 4108.8,
+      "mmc_mib_s": 4.01,
+      "leak_multiple": 11.74,
+      "unaccounted_pct": 100.0,
+      "jbd2_tx": 3425
+    }
+  },
+  "b2_4k_4c_stack_3x20s": {
+    "none": {
+      "core_tps_mean": 208.43,
+      "core_tps_ci95": 20.65,
+      "core_p99_mean": 10.27,
+      "core_p99_ci95": 2.3,
+      "host_mib_s_mean": 7.18,
+      "host_mib_s_ci95": 0.14,
+      "trials": [
+        {
+          "core_tps": 217.75,
+          "core_p99_ms": 9.283,
+          "atomic_ops": 680,
+          "mqtt_ops": 682,
+          "host_mib_s": 7.241
+        },
+        {
+          "core_tps": 205.74,
+          "core_p99_ms": 11.122,
+          "atomic_ops": 660,
+          "mqtt_ops": 662,
+          "host_mib_s": 7.142
+        },
+        {
+          "core_tps": 201.79,
+          "core_p99_ms": 10.403,
+          "atomic_ops": 656,
+          "mqtt_ops": 655,
+          "host_mib_s": 7.15
+        }
+      ]
+    },
+    "native_memcg_iomax": {
+      "core_tps_mean": 200.46,
+      "core_tps_ci95": 3.84,
+      "core_p99_mean": 10.19,
+      "core_p99_ci95": 0.81,
+      "host_mib_s_mean": 7.15,
+      "host_mib_s_ci95": 0.06,
+      "trials": [
+        {
+          "core_tps": 200.5,
+          "core_p99_ms": 9.817,
+          "atomic_ops": 655,
+          "mqtt_ops": 656,
+          "host_mib_s": 7.152
+        },
+        {
+          "core_tps": 201.99,
+          "core_p99_ms": 10.43,
+          "atomic_ops": 661,
+          "mqtt_ops": 661,
+          "host_mib_s": 7.169
+        },
+        {
+          "core_tps": 198.9,
+          "core_p99_ms": 10.31,
+          "atomic_ops": 663,
+          "mqtt_ops": 667,
+          "host_mib_s": 7.121
+        }
+      ]
+    },
+    "wearwall": {
+      "core_tps_mean": 444.28,
+      "core_tps_ci95": 52.65,
+      "core_p99_mean": 7.34,
+      "core_p99_ci95": 0.63,
+      "host_mib_s_mean": 5.64,
+      "host_mib_s_ci95": 0.76,
+      "trials": [
+        {
+          "core_tps": 437.32,
+          "core_p99_ms": 7.552,
+          "atomic_ops": 71,
+          "mqtt_ops": 68,
+          "host_mib_s": 5.384
+        },
+        {
+          "core_tps": 427.45,
+          "core_p99_ms": 7.401,
+          "atomic_ops": 68,
+          "mqtt_ops": 69,
+          "host_mib_s": 5.561
+        },
+        {
+          "core_tps": 468.08,
+          "core_p99_ms": 7.055,
+          "atomic_ops": 72,
+          "mqtt_ops": 68,
+          "host_mib_s": 5.983
+        }
+      ]
+    }
+  },
+  "b3_4k_f2fs": {
+    "mounted": true,
+    "loop_dev": "/dev/loop1",
+    "solo": {
+      "atomic_json": {
+        "ops": 500,
+        "tps": 62.5,
+        "p99_ms": 24.43,
+        "loop_mib_s": 1.472,
+        "mmc_mib_s": 5.106
+      },
+      "xattr_zero": {
+        "ops": 1859,
+        "tps": 232.1,
+        "p99_ms": 7.51,
+        "loop_mib_s": 0.907,
+        "mmc_mib_s": 5.463
+      },
+      "sqlite_wal": {
+        "ops": 2133,
+        "tps": 266.6,
+        "p99_ms": 7.41,
+        "loop_mib_s": 2.615,
+        "mmc_mib_s": 5.086
+      }
+    },
+    "stack_4c": {
+      "none": {
+        "core_tps": 83.1,
+        "core_p99_ms": 63.688,
+        "atomic_ops": 529,
+        "mqtt_ops": 537,
+        "loop_mib_s": 2.205,
+        "mmc_mib_s": 4.073
+      },
+      "wearwall": {
+        "core_tps": 150.03,
+        "core_p99_ms": 34.824,
+        "atomic_ops": 184,
+        "mqtt_ops": 213,
+        "loop_mib_s": 2.274,
+        "mmc_mib_s": 4.366
+      }
+    }
+  }
+}

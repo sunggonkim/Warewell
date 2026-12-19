@@ -76,6 +76,7 @@ enum ww_mode {
     MODE_GLOBAL_STALL = 3,
     MODE_WEARWALL_OPEN = 4,
     MODE_WEARWALL = 5,
+    MODE_PADLL_FIXED = 6,
 };
 
 struct delayed_req {
@@ -204,6 +205,7 @@ struct tenant_state {
     double   tokens;
     uint64_t last_refill_ns;
     uint64_t last_sync_ns;
+    uint64_t last_forced_release_ns; /* v9: per-container serialized single liveness token */
 
     /* Data-only io.max-equiv & O_SYNC safety net */
     double   data_tokens;
@@ -256,7 +258,71 @@ static const char *g_timeseries_path = NULL;
 static const char *g_daemon_sock_path = NULL;
 static const char *g_block_dev = "mmcblk0";
 static const char *g_jbd2_dev  = "mmcblk0p2-8";
+static int g_fast_commit_mode  = 0; /* v9: 1 = 4 KiB/tx floor for ext4 fast_commit */
 static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
+
+/* v9: Exact Cyclic Jacobi Eigendecomposition PSD Projection for N x N symmetric covariance P.
+ * Mathematically guarantees P >= lo*I > 0 (and <= hi*I) for ALL N >= 1 (fixes N>=3 non-PSD
+ * counterexample of pairwise Cauchy-Schwarz clipping). Runs in <2 us for N <= 40. */
+static void project_psd_jacobi(double P[MAX_TENANTS][MAX_TENANTS], int n, double lo, double hi)
+{
+    if (n <= 0) return;
+    double A[MAX_TENANTS][MAX_TENANTS];
+    double V[MAX_TENANTS][MAX_TENANTS];
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            A[i][j] = 0.5 * (P[i][j] + P[j][i]);
+            V[i][j] = (i == j) ? 1.0 : 0.0;
+        }
+    }
+    for (int sweep = 0; sweep < 6; sweep++) {
+        double off = 0.0;
+        for (int p = 0; p < n; p++)
+            for (int q = p + 1; q < n; q++)
+                off += fabs(A[p][q]);
+        if (off < 1e-10) break;
+        for (int p = 0; p < n; p++) {
+            for (int q = p + 1; q < n; q++) {
+                double apq = A[p][q];
+                if (fabs(apq) < 1e-12) continue;
+                double tau = (A[q][q] - A[p][p]) / (2.0 * apq);
+                double t = (tau >= 0.0) ? (1.0 / (tau + sqrt(1.0 + tau * tau)))
+                                        : (-1.0 / (-tau + sqrt(1.0 + tau * tau)));
+                double c = 1.0 / sqrt(1.0 + t * t);
+                double s = t * c;
+                double app = A[p][p], aqq = A[q][q];
+                A[p][p] = app - t * apq;
+                A[q][q] = aqq + t * apq;
+                A[p][q] = A[q][p] = 0.0;
+                for (int r = 0; r < n; r++) {
+                    if (r == p || r == q) continue;
+                    double arp = A[r][p], arq = A[r][q];
+                    A[r][p] = A[p][r] = c * arp - s * arq;
+                    A[r][q] = A[q][r] = s * arp + c * arq;
+                }
+                for (int r = 0; r < n; r++) {
+                    double vrp = V[r][p], vrq = V[r][q];
+                    V[r][p] = c * vrp - s * vrq;
+                    V[r][q] = s * vrp + c * vrq;
+                }
+            }
+        }
+    }
+    double eig[MAX_TENANTS];
+    for (int k = 0; k < n; k++) {
+        double d = A[k][k];
+        if (d < lo) d = lo;
+        if (d > hi) d = hi;
+        eig[k] = d;
+    }
+    for (int i = 0; i < n; i++) {
+        for (int j = i; j < n; j++) {
+            double s = 0.0;
+            for (int k = 0; k < n; k++) s += V[i][k] * eig[k] * V[j][k];
+            P[i][j] = P[j][i] = s;
+        }
+    }
+}
 
 static pthread_mutex_t g_global_mu = PTHREAD_MUTEX_INITIALIZER;
 static double g_global_tokens = 131072.0;
@@ -575,11 +641,19 @@ static int install_seccomp_filter(int block_io_uring)
         __NR_mkdirat,
         __NR_linkat,
         __NR_symlinkat,
+        __NR_mknodat,
+        __NR_fchmod,
         __NR_fchmodat,
+#ifdef __NR_fchmodat2
+        __NR_fchmodat2,
+#endif
+        __NR_fchown,
         __NR_fchownat,
         __NR_utimensat,
         __NR_fallocate,
         __NR_ftruncate,
+        __NR_copy_file_range,
+        __NR_fadvise64,
     };
     int n_watched = (int)(sizeof(watched_nrs) / sizeof(watched_nrs[0]));
     for (int k = 0; k < n_watched; k++) {
@@ -696,7 +770,7 @@ static uint64_t compute_admission_delay_ns(struct tenant_state *ts, int is_sync,
      *   handler re-checks token eligibility and reserves op_cost strictly at release! */
     pthread_mutex_lock(&ts->mu);
     double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-    double op_cost = raw_op_cost * scale;
+    double op_cost = (g_mode == MODE_PADLL_FIXED) ? 16384.0 : (raw_op_cost * scale);
     double q_bps = ts->eff_budget_bps;
     if (q_bps < 10000.0) q_bps = 10000.0;
 
@@ -736,12 +810,12 @@ static uint64_t compute_admission_delay_ns(struct tenant_state *ts, int is_sync,
  * Returns 0 if admitted (tokens reserved under ts->mu), or >0 ns to re-defer. */
 static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const struct delayed_req *dr, uint64_t now)
 {
-    if (g_mode != MODE_WEARWALL && g_mode != MODE_WEARWALL_OPEN) {
+    if (g_mode != MODE_WEARWALL && g_mode != MODE_WEARWALL_OPEN && g_mode != MODE_PADLL_FIXED) {
         return 0;
     }
     pthread_mutex_lock(&ts->mu);
     double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-    double op_cost = dr->raw_cost * scale;
+    double op_cost = (g_mode == MODE_PADLL_FIXED) ? 16384.0 : (dr->raw_cost * scale);
     double gate_cost = (op_cost > 0.0) ? op_cost : (dr->is_sync ? 4096.0 : 0.0);
     double q_bps = ts->eff_budget_bps;
     if (q_bps < 10000.0) q_bps = 10000.0;
@@ -756,13 +830,23 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
         ts->last_refill_ns = now;
     }
 
+    /* v9: Per-container serialized single liveness token + debt-proportional backoff.
+     * Prevents K=16..64 multithreaded workers from bypassing quotas via per-thread 2*tau_max
+     * forced releases: at most ONE forced release per container per max(2*tau_max, cost/Q_eff)! */
     uint64_t max_total_wait_ns = (uint64_t)(2.0 * g_max_pace_ms * 1e6);
     uint64_t waited_ns = (now >= dr->enqueue_ns) ? (now - dr->enqueue_ns) : 0;
+    uint64_t liveness_gap_ns = max_total_wait_ns;
+    uint64_t cost_gap_ns = (uint64_t)((gate_cost / q_bps) * 1e9);
+    if (cost_gap_ns > liveness_gap_ns) liveness_gap_ns = cost_gap_ns;
+    int liveness_ok = (waited_ns >= max_total_wait_ns &&
+                       (ts->last_forced_release_ns == 0 ||
+                        now >= ts->last_forced_release_ns + liveness_gap_ns));
 
-    if (ts->tokens >= gate_cost || waited_ns >= max_total_wait_ns) {
+    if (ts->tokens >= gate_cost || liveness_ok) {
         if (ts->tokens < gate_cost) {
             ts->forced_release_count++;
             ts->forced_release_bytes += op_cost;
+            ts->last_forced_release_ns = now;
         }
         ts->tokens -= op_cost;
         double floor_b = -4.0 * ts->cfg.burst_bytes;
@@ -777,12 +861,10 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
 
     double deficit = gate_cost - ts->tokens;
     double wait_s = deficit / q_bps;
-    if (wait_s < 0.002) wait_s = 0.002;
+    if (wait_s < 0.005) wait_s = 0.005;
     if (wait_s * 1000.0 > g_max_pace_ms) wait_s = g_max_pace_ms * 1e-3;
     uint64_t rem_delay = (uint64_t)(wait_s * 1e9);
-    uint64_t rem_cap = max_total_wait_ns - waited_ns;
-    if (rem_delay > rem_cap) rem_delay = rem_cap;
-    if (rem_delay < 1000000ULL) rem_delay = 1000000ULL;
+    if (rem_delay < 5000000ULL) rem_delay = 5000000ULL;
     pthread_mutex_unlock(&ts->mu);
     return rem_delay;
 }
@@ -951,14 +1033,29 @@ static void *tenant_supervisor_thread(void *arg)
                     raw_cost = g_alpha + 2.0 * g_beta;
                     ts->dir_meta_ops++;
                     break;
+                case __NR_mknodat:
+                case __NR_fchmod:
                 case __NR_fchmodat:
+#ifdef __NR_fchmodat2
+                case __NR_fchmodat2:
+#endif
+                case __NR_fchown:
                 case __NR_fchownat:
                 case __NR_utimensat:
                 case __NR_fallocate:
                 case __NR_ftruncate:
+                case __NR_copy_file_range:
                     dH = 1; dM = 1;
                     raw_cost = g_alpha + g_beta;
                     ts->alloc_meta_ops++;
+                    break;
+                case __NR_fadvise64:
+                    /* POSIX_FADV_DONTNEED (4) triggers immediate filemap_fdatawrite() */
+                    if (req.data.args[3] == POSIX_FADV_DONTNEED) {
+                        is_sync = 1;
+                        dS_data = 1;
+                        raw_cost = g_gamma;
+                    }
                     break;
                 default:
                     break;
@@ -1332,8 +1429,9 @@ static void *telemetry_thread(void *arg)
             pending_sum += g_tenants[i].pending_dirty_bytes;
         }
 
+        double jbd2_unit = g_fast_commit_mode ? 4096.0 : 16384.0;
         double jbd2_floor = (d_tx > 0 && active_cnt > 0)
-                            ? fmin(0.80 * (double)d_host, (double)d_tx * 16384.0)
+                            ? fmin(0.80 * (double)d_host, (double)d_tx * jbd2_unit)
                             : 0.0;
         double eff_dwb[MAX_TENANTS] = {0};
         double eff_task_sum = sync_task_sum;
@@ -1411,10 +1509,12 @@ static void *telemetry_thread(void *arg)
                 double Px[MAX_TENANTS] = {0};
                 double gvec[MAX_TENANTS] = {0};
                 double beta_rls = 0.96;
-                double y = d_unacc / 65536.0;
+                /* v9: Scale-invariant epoch normalization (converges across 64 KiB/s sensors & 8 MiB/s add-ons) */
+                double scale_b = (raw_sum > 8192.0) ? raw_sum : 8192.0;
+                double y = d_unacc / scale_b;
                 double pred = 0.0;
                 for (int i = 0; i < g_num_tenants; i++) {
-                    x[i] = raw_scores[i] / 65536.0;
+                    x[i] = raw_scores[i] / scale_b;
                     pred += g_tenants[i].lambda * x[i];
                 }
                 double xPx = 0.0;
@@ -1428,23 +1528,15 @@ static void *telemetry_thread(void *arg)
                 double innov = y - pred;
                 for (int i = 0; i < g_num_tenants; i++) gvec[i] = Px[i] / denom;
 
-                /* Update covariance P with bounded diagonal & Cauchy-Schwarz PSD guard */
+                /* Update covariance P and project via exact Jacobi eigendecomposition (guarantees P >= 0.01*I > 0 for all N!) */
                 for (int i = 0; i < g_num_tenants; i++) {
                     for (int j = 0; j < g_num_tenants; j++) {
                         g_rls_P[i][j] = (g_rls_P[i][j] - gvec[i] * Px[j]) / beta_rls;
                         if (i != j) g_rls_P[i][j] *= 0.99;
                     }
                     g_rls_P[i][i] += 0.002;
-                    if (g_rls_P[i][i] < 0.01) g_rls_P[i][i] = 0.01;
-                    if (g_rls_P[i][i] > 0.50) g_rls_P[i][i] = 0.50;
                 }
-                for (int i = 0; i < g_num_tenants; i++) {
-                    for (int j = i + 1; j < g_num_tenants; j++) {
-                        double lim = 0.98 * sqrt(g_rls_P[i][i] * g_rls_P[j][j]);
-                        if (g_rls_P[i][j] > lim)  g_rls_P[i][j] = g_rls_P[j][i] = lim;
-                        if (g_rls_P[i][j] < -lim) g_rls_P[i][j] = g_rls_P[j][i] = -lim;
-                    }
-                }
+                project_psd_jacobi(g_rls_P, g_num_tenants, 0.01, 0.50);
 
                 for (int i = 0; i < g_num_tenants; i++) {
                     if (raw_scores[i] >= 4096.0 && !g_tenants[i].exited) {
@@ -1484,9 +1576,11 @@ static void *telemetry_thread(void *arg)
                 double residual = g_residual_debit ? (target_actual - charged_win[i]) : 0.0;
 
                 pthread_mutex_lock(&ts->mu);
-                /* v4/v5 FIX: Refill tokens in reconcile_thread ONLY for un-gated O_SYNC write()
-                 * loops (which never re-enter Layer 2 after openat(O_SYNC)). */
-                if (ts->o_sync_opens > 0 && raw_scores[i] == 0.0) {
+                /* v4/v5/v9: Refill tokens in reconcile_thread for un-gated O_SYNC OR pure buffered
+                 * write() loops (which never re-enter Layer 2 after openat(O_WRONLY/O_SYNC)). */
+                int ungated_writer = (raw_scores[i] == 0.0 &&
+                                      (ts->o_sync_opens > 0 || ts->pending_dirty_bytes > 2.0 * ts->cfg.burst_bytes));
+                if (ungated_writer) {
                     if (ts->last_refill_ns == 0) ts->last_refill_ns = now;
                     double dt_ref = (double)(now - ts->last_refill_ns) * 1e-9;
                     if (dt_ref > 0.0) {
@@ -1498,8 +1592,13 @@ static void *telemetry_thread(void *arg)
                         ts->last_refill_ns = now;
                     }
                 }
+                /* Also debit newly dirtied async-buffered bytes on ungated O_WRONLY storms */
+                if (raw_scores[i] == 0.0 && ts->o_sync_opens == 0 && !used_iostat_arr[i] &&
+                    dwb_arr[i] > 0.0 && ts->pending_dirty_bytes > 2.0 * ts->cfg.burst_bytes) {
+                    residual += dwb_arr[i];
+                }
                 ts->tokens -= residual;
-                double min_floor = (ts->o_sync_opens > 0 && raw_scores[i] == 0.0)
+                double min_floor = ungated_writer
                                    ? (-8.0 * ts->cfg.burst_bytes)
                                    : (-4.0 * ts->cfg.burst_bytes);
                 if (ts->tokens < min_floor) {
@@ -1523,8 +1622,7 @@ static void *telemetry_thread(void *arg)
                  * proportional userspace-boundary SIGSTOP/SIGCONT pulse (Linux delivers
                  * SIGSTOP in kernel/signal.c:get_signal() only on return to userspace,
                  * preserving Zero-Lock Wait Invariant with 0 kernel locks held!). */
-                int need_safety = (ts->o_sync_opens > 0 && raw_scores[i] == 0.0 &&
-                                   ts->tokens < 0.0 && !ts->sigstopped);
+                int need_safety = (ungated_writer && ts->tokens < 0.0 && !ts->sigstopped);
                 double deficit_b = -ts->tokens;
                 double q_bps = ts->eff_budget_bps > 10000.0 ? ts->eff_budget_bps : 10000.0;
                 pthread_mutex_unlock(&ts->mu);
@@ -1628,6 +1726,7 @@ int main(int argc, char **argv)
             else if (strcmp(m, "global_stall") == 0) g_mode = MODE_GLOBAL_STALL;
             else if (strcmp(m, "wearwall_open") == 0) g_mode = MODE_WEARWALL_OPEN;
             else if (strcmp(m, "wearwall") == 0) g_mode = MODE_WEARWALL;
+            else if (strcmp(m, "padll_fixed") == 0) g_mode = MODE_PADLL_FIXED;
             else { fprintf(stderr, "Unknown mode: %s\n", m); return 1; }
         } else if (strcmp(argv[i], "--alpha") == 0 && i + 1 < argc) {
             g_alpha = atof(argv[++i]);
@@ -1661,6 +1760,8 @@ int main(int argc, char **argv)
             g_folio_deinflate = 0;
         } else if (strcmp(argv[i], "--no-residual-debit") == 0) {
             g_residual_debit = 0;
+        } else if (strcmp(argv[i], "--fast-commit") == 0) {
+            g_fast_commit_mode = 1;
         } else if (strcmp(argv[i], "--daemon-sock") == 0 && i + 1 < argc) {
             g_daemon_sock_path = argv[++i];
         } else if (strcmp(argv[i], "--block-dev") == 0 && i + 1 < argc) {

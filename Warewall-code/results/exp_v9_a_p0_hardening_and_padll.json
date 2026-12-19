@@ -1,0 +1,242 @@
+{
+  "kernel": "6.18.50+rpt-rpi-2712",
+  "pagesize": 16384,
+  "a1_multithread_liveness": {
+    "K_1": {
+      "none": {
+        "host_kib_s": 3900.3,
+        "forced_releases": 0,
+        "max_heap_depth": 0
+      },
+      "wearwall": {
+        "host_kib_s": 350.7,
+        "forced_releases": 0,
+        "max_heap_depth": 1
+      },
+      "reduction_pct": 91.0
+    },
+    "K_4": {
+      "none": {
+        "host_kib_s": 3566.4,
+        "forced_releases": 0,
+        "max_heap_depth": 0
+      },
+      "wearwall": {
+        "host_kib_s": 348.6,
+        "forced_releases": 3,
+        "max_heap_depth": 4
+      },
+      "reduction_pct": 90.2
+    },
+    "K_16": {
+      "none": {
+        "host_kib_s": 5627.4,
+        "forced_releases": 0,
+        "max_heap_depth": 0
+      },
+      "wearwall": {
+        "host_kib_s": 344.3,
+        "forced_releases": 24,
+        "max_heap_depth": 16
+      },
+      "reduction_pct": 93.9
+    },
+    "K_32": {
+      "none": {
+        "host_kib_s": 6765.4,
+        "forced_releases": 0,
+        "max_heap_depth": 0
+      },
+      "wearwall": {
+        "host_kib_s": 340.5,
+        "forced_releases": 25,
+        "max_heap_depth": 32
+      },
+      "reduction_pct": 95.0
+    }
+  },
+  "a2_bufwrite_and_syscalls": {
+    "buf_write": {
+      "none": {
+        "host_incl_drain_kib_s": 3221.9,
+        "host_in_win_kib_s": 5.5,
+        "safety_pulses": 0,
+        "paced_count": 0
+      },
+      "wearwall": {
+        "host_incl_drain_kib_s": 3234.5,
+        "host_in_win_kib_s": 5.5,
+        "safety_pulses": 0,
+        "paced_count": 0
+      },
+      "reduction_pct": -0.4
+    },
+    "fchmod_storm": {
+      "none": {
+        "host_incl_drain_kib_s": 4022.2,
+        "host_in_win_kib_s": 4012.8,
+        "safety_pulses": 0,
+        "paced_count": 0
+      },
+      "wearwall": {
+        "host_incl_drain_kib_s": 355.5,
+        "host_in_win_kib_s": 350.8,
+        "safety_pulses": 0,
+        "paced_count": 513
+      },
+      "reduction_pct": 91.2
+    },
+    "fadvise_storm": {
+      "none": {
+        "host_incl_drain_kib_s": 7914.1,
+        "host_in_win_kib_s": 7890.6,
+        "safety_pulses": 0,
+        "paced_count": 0
+      },
+      "wearwall": {
+        "host_incl_drain_kib_s": 363.4,
+        "host_in_win_kib_s": 354.4,
+        "safety_pulses": 0,
+        "paced_count": 208
+      },
+      "reduction_pct": 95.4
+    }
+  },
+  "a3_same_gate_padll_3x30s": {
+    "none": {
+      "core_tps_mean": 195.88,
+      "core_tps_ci95": 23.12,
+      "core_p99_mean": 25.5,
+      "core_p99_ci95": 64.45,
+      "host_mib_s_mean": 7.32,
+      "host_mib_s_ci95": 0.81,
+      "indep_addons_kib_s_mean": 5212.37,
+      "indep_addons_kib_s_ci95": 446.39,
+      "trials": [
+        {
+          "core_tps": 197.02,
+          "core_p99_ms": 11.896,
+          "atomic_ops": 976,
+          "mqtt_ops": 977,
+          "sensor_ops": 894,
+          "host_mib_s": 7.373,
+          "indep_addons_kib_s": 5172.9
+        },
+        {
+          "core_tps": 186.06,
+          "core_p99_ms": 55.411,
+          "atomic_ops": 952,
+          "mqtt_ops": 953,
+          "sensor_ops": 917,
+          "host_mib_s": 6.972,
+          "indep_addons_kib_s": 5055.7
+        },
+        {
+          "core_tps": 204.57,
+          "core_p99_ms": 9.185,
+          "atomic_ops": 1019,
+          "mqtt_ops": 1020,
+          "sensor_ops": 977,
+          "host_mib_s": 7.615,
+          "indep_addons_kib_s": 5408.5
+        }
+      ]
+    },
+    "padll_fixed": {
+      "core_tps_mean": 448.22,
+      "core_tps_ci95": 55.81,
+      "core_p99_mean": 7.41,
+      "core_p99_ci95": 0.32,
+      "host_mib_s_mean": 5.78,
+      "host_mib_s_ci95": 0.67,
+      "indep_addons_kib_s_mean": 878.53,
+      "indep_addons_kib_s_ci95": 0.72,
+      "trials": [
+        {
+          "core_tps": 444.49,
+          "core_p99_ms": 7.456,
+          "atomic_ops": 165,
+          "mqtt_ops": 165,
+          "sensor_ops": 1198,
+          "host_mib_s": 5.604,
+          "indep_addons_kib_s": 878.7
+        },
+        {
+          "core_tps": 472.32,
+          "core_p99_ms": 7.261,
+          "atomic_ops": 165,
+          "mqtt_ops": 165,
+          "sensor_ops": 1284,
+          "host_mib_s": 6.091,
+          "indep_addons_kib_s": 878.2
+        },
+        {
+          "core_tps": 427.86,
+          "core_p99_ms": 7.503,
+          "atomic_ops": 165,
+          "mqtt_ops": 165,
+          "sensor_ops": 1162,
+          "host_mib_s": 5.646,
+          "indep_addons_kib_s": 878.7
+        }
+      ]
+    },
+    "wearwall": {
+      "core_tps_mean": 474.43,
+      "core_tps_ci95": 74.7,
+      "core_p99_mean": 7.19,
+      "core_p99_ci95": 0.68,
+      "host_mib_s_mean": 5.72,
+      "host_mib_s_ci95": 0.61,
+      "indep_addons_kib_s_mean": 502.43,
+      "indep_addons_kib_s_ci95": 66.16,
+      "trials": [
+        {
+          "core_tps": 493.32,
+          "core_p99_ms": 7.121,
+          "atomic_ops": 100,
+          "mqtt_ops": 99,
+          "sensor_ops": 1178,
+          "host_mib_s": 5.845,
+          "indep_addons_kib_s": 523.5
+        },
+        {
+          "core_tps": 439.76,
+          "core_p99_ms": 7.49,
+          "atomic_ops": 101,
+          "mqtt_ops": 93,
+          "sensor_ops": 1159,
+          "host_mib_s": 5.432,
+          "indep_addons_kib_s": 511.3
+        },
+        {
+          "core_tps": 490.22,
+          "core_p99_ms": 6.951,
+          "atomic_ops": 90,
+          "mqtt_ops": 89,
+          "sensor_ops": 1249,
+          "host_mib_s": 5.872,
+          "indep_addons_kib_s": 472.5
+        }
+      ]
+    }
+  },
+  "a4_60s_all_tenant_1p5mibs": {
+    "wall_s": 61.29,
+    "nominal_cap_mib_s": 1.5,
+    "host_mib_s": 1.557,
+    "overshoot_pct": 3.8,
+    "drain_pct": 0.383,
+    "core_tps": 72.71,
+    "forced_releases_total": 34,
+    "clipped_debt_kib": 4107.2
+  },
+  "a5_warm_wal_5trial_e2e": {
+    "bare_tps_mean": 625.68,
+    "bare_tps_ci95": 30.84,
+    "bare_p99_ms": 4.62,
+    "wearwall_tps_mean": 620.31,
+    "wearwall_tps_ci95": 28.84,
+    "wearwall_p99_ms": 4.63
+  }
+}

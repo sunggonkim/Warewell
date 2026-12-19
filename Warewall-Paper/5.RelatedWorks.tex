@@ -13,6 +13,7 @@ Our root baselines (\S\ref{sec:eval_docker}) show both FastCommit and four separ
 FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} control SSD placement, Zhang et al.~\cite{zhang2019mobileflash} study mobile wear, and HTBQueue~\cite{bosk2021htbqueue} and Delta Fair Sharing~\cite{griggs2026deltafair} formalize capped borrowing.
 \WEARWALL adapts refill-rate conservation to host-side pacing on commodity microSD/eMMC.
 
-\noindent\textbf{Container escapes and syscall interposition.}
+\noindent\textbf{Container escapes, pre-FS QoS, and syscall interposition.}
+PADLL~\cite{macedo2023padll} paces POSIX data and metadata operations before filesystem entry with dynamic rate sharing, yet meters visible operation rates rather than attributing downstream journal and writeback bytes (compared on our gate in \S\ref{sec:eval_stack}).
 Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} study container escapes, while \texttt{bypass4netns}~\cite{matsumoto2024bypass4netns}, Chronos~\cite{naeem2026chronos}, Nexpoline~\cite{yang2024nexpoline}, and Programmable Seccomp~\cite{jia2023seccomp} explore selective seccomp networking, TOCTOU holding, x86 in-process interposition, and kernel seccomp-eBPF.
-\WEARWALL contributes asynchronous, quota-driven storage admission on stock ARM64 kernels.
+\WEARWALL contributes closed-loop journal-aware storage admission on stock ARM64 kernels.
