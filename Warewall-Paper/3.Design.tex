@@ -12,7 +12,7 @@ Kernel root compromise and direct raw block device access (\texttt{/dev/mmcblk0}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\textwidth]{fig3_arch}
+\includegraphics[width=0.99\textwidth]{fig3_arch}
 \caption{\WEARWALL three-layer architecture. Layer~1 collects 50~ms host block, journal, and socket-immune data telemetry (optional eBPF CO-RE). Layer~2 intercepts metadata/sync syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with FD-holder hot-restart. Layer~3 reconciles host writes via $S_{\text{meta}}$/$S_{\text{data}}$ conservation, delayed-writeback tracking, exact-PSD MAP-RLS, and residual debiting.}
 \label{fig:arch}
 \end{figure*}
