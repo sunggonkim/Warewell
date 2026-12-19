@@ -171,8 +171,9 @@ struct tenant_state {
     uint64_t prev_task_wchar;
     double   charged_window_bytes; /* Pre-charged in Layer 2 during current 50ms window */
 
-    /* v4 Native cgroup v2 io.stat & socket/pipe wchar contamination guard */
+    /* v4/v7 Native cgroup v2 io.stat & Pod-safe netns socket/pipe wchar guard */
     char     cgroup_iostat_path[256];
+    char     netns_id[64];
     int      has_own_netns;
     int      paths_inited;
     uint64_t prev_iostat_wbytes;
@@ -253,6 +254,8 @@ static uint64_t g_page_size = 4096;
 static uint64_t g_fs_bsize = 4096;
 static const char *g_timeseries_path = NULL;
 static const char *g_daemon_sock_path = NULL;
+static const char *g_block_dev = "mmcblk0";
+static const char *g_jbd2_dev  = "mmcblk0p2-8";
 static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
 
 static pthread_mutex_t g_global_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -284,7 +287,9 @@ static void sleep_ns(uint64_t ns)
 
 static int read_mmc_stat(uint64_t *wios, uint64_t *wbytes)
 {
-    FILE *f = fopen("/sys/block/mmcblk0/stat", "r");
+    char path[128];
+    snprintf(path, sizeof(path), "/sys/block/%s/stat", g_block_dev);
+    FILE *f = fopen(path, "r");
     if (!f) return -1;
     unsigned long long vals[11] = {0};
     int n = fscanf(f, "%llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu",
@@ -299,7 +304,9 @@ static int read_mmc_stat(uint64_t *wios, uint64_t *wbytes)
 
 static int read_jbd2_tx(uint64_t *tx_out)
 {
-    FILE *f = fopen("/proc/fs/jbd2/mmcblk0p2-8/info", "r");
+    char path[128];
+    snprintf(path, sizeof(path), "/proc/fs/jbd2/%s/info", g_jbd2_dev);
+    FILE *f = fopen(path, "r");
     if (!f) return -1;
     unsigned long long tx = 0;
     int ok = (fscanf(f, "%llu transactions", &tx) == 1) ? 0 : -1;
@@ -430,16 +437,29 @@ static void init_tenant_telemetry_paths(struct tenant_state *ts)
         fclose(f);
     }
 
-    /* 2. Detect isolated network namespace (Docker/OCI container) for net/dev TX subtraction */
+    /* 2. Detect isolated network namespace (unique to this tenant; avoids double-subtracting
+     *    shared host or Kubernetes Pod netns /proc/<pid>/net/dev counters across sidecars). */
     char self_ns[64] = {0}, pid_ns[64] = {0}, pbuf[64];
     snprintf(pbuf, sizeof(pbuf), "/proc/%d/ns/net", (int)ts->pid);
     ssize_t n1 = readlink("/proc/self/ns/net", self_ns, sizeof(self_ns) - 1);
     ssize_t n2 = readlink(pbuf, pid_ns, sizeof(pid_ns) - 1);
     if (n1 > 0 && n2 > 0 && strcmp(self_ns, pid_ns) != 0) {
-        ts->has_own_netns = 1;
-        uint64_t init_tx = 0;
-        if (read_pid_net_tx_bytes(ts->pid, &init_tx) == 0)
-            ts->prev_net_tx_bytes = init_tx;
+        snprintf(ts->netns_id, sizeof(ts->netns_id), "%s", pid_ns);
+        int shared = 0;
+        for (int j = 0; j < g_num_tenants; j++) {
+            struct tenant_state *ot = &g_tenants[j];
+            if (ot == ts || ot->netns_id[0] == '\0') continue;
+            if (strcmp(ot->netns_id, ts->netns_id) == 0) {
+                ot->has_own_netns = 0;
+                shared = 1;
+            }
+        }
+        if (!shared) {
+            ts->has_own_netns = 1;
+            uint64_t init_tx = 0;
+            if (read_pid_net_tx_bytes(ts->pid, &init_tx) == 0)
+                ts->prev_net_tx_bytes = init_tx;
+        }
     }
 }
 
@@ -1429,11 +1449,17 @@ static void *telemetry_thread(void *arg)
                 for (int i = 0; i < g_num_tenants; i++) {
                     if (raw_scores[i] >= 4096.0 && !g_tenants[i].exited) {
                         pthread_mutex_lock(&g_tenants[i].mu);
-                        double nl = g_tenants[i].lambda + 0.5 * gvec[i] * innov;
-                        double p_norm = (g_rls_P[i][i] - 0.02) / (0.50 - 0.02);
-                        if (p_norm < 0.0) p_norm = 0.0;
-                        double shrink = 0.0005 + 0.006 * p_norm * p_norm;
-                        nl = (1.0 - shrink) * nl + shrink * 1.0;
+                        double nl;
+                        if (g_use_rls == 2) {
+                            /* Plain un-gated RLS (ablation baseline): full step, no prior shrinkage */
+                            nl = g_tenants[i].lambda + gvec[i] * innov;
+                        } else {
+                            nl = g_tenants[i].lambda + 0.5 * gvec[i] * innov;
+                            double p_norm = (g_rls_P[i][i] - 0.02) / (0.50 - 0.02);
+                            if (p_norm < 0.0) p_norm = 0.0;
+                            double shrink = 0.0005 + 0.006 * p_norm * p_norm;
+                            nl = (1.0 - shrink) * nl + shrink * 1.0;
+                        }
                         if (nl < 0.05) nl = 0.05;
                         if (nl > 3.5)  nl = 3.5;
                         g_tenants[i].lambda = nl;
@@ -1627,6 +1653,8 @@ int main(int argc, char **argv)
             if (g_window_ms < 10) g_window_ms = 10;
         } else if (strcmp(argv[i], "--no-rls") == 0) {
             g_use_rls = 0;
+        } else if (strcmp(argv[i], "--plain-rls") == 0) {
+            g_use_rls = 2;
         } else if (strcmp(argv[i], "--no-socket-guard") == 0) {
             g_socket_guard = 0;
         } else if (strcmp(argv[i], "--no-folio-deinflate") == 0) {
@@ -1635,6 +1663,10 @@ int main(int argc, char **argv)
             g_residual_debit = 0;
         } else if (strcmp(argv[i], "--daemon-sock") == 0 && i + 1 < argc) {
             g_daemon_sock_path = argv[++i];
+        } else if (strcmp(argv[i], "--block-dev") == 0 && i + 1 < argc) {
+            g_block_dev = argv[++i];
+        } else if (strcmp(argv[i], "--jbd2-dev") == 0 && i + 1 < argc) {
+            g_jbd2_dev = argv[++i];
         } else if (strcmp(argv[i], "--timeseries") == 0 && i + 1 < argc) {
             g_timeseries_path = argv[++i];
         } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
@@ -1912,6 +1944,7 @@ int main(int argc, char **argv)
 
         fprintf(out, "    {\n");
         fprintf(out, "      \"name\": \"%s\",\n", ts->cfg.name);
+        fprintf(out, "      \"pid\": %d,\n", (int)ts->pid);
         fprintf(out, "      \"exit_code\": %d,\n", ts->exit_code);
         fprintf(out, "      \"wall_s\": %.4f,\n", (double)(ts->end_ns - ts->start_ns) * 1e-9);
         fprintf(out, "      \"wear_budget_bps\": %.1f,\n", ts->cfg.wear_budget_bps);

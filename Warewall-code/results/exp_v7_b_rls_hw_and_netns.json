@@ -1,0 +1,254 @@
+{
+  "b1_hw_4tenant_estimators": {
+    "cov_gated_rls": {
+      "core_tps": 444.54,
+      "core_p99_ms": 7.778,
+      "host_mib_s": 5.585,
+      "mae_pp": 4.21,
+      "overrun": 0,
+      "per_tenant": {
+        "core_sqlite": {
+          "kern_share_pct": 71.86,
+          "ww_share_pct": 63.44,
+          "signed_err_pp": -8.43,
+          "final_lambda": 0.6792,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atomic_json": {
+          "kern_share_pct": 5.11,
+          "ww_share_pct": 6.06,
+          "signed_err_pp": 0.95,
+          "final_lambda": 1.5416,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "mqtt_spool": {
+          "kern_share_pct": 5.27,
+          "ww_share_pct": 5.95,
+          "signed_err_pp": 0.68,
+          "final_lambda": 1.4419,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "sensor_log": {
+          "kern_share_pct": 17.75,
+          "ww_share_pct": 24.55,
+          "signed_err_pp": 6.8,
+          "final_lambda": 2.9769,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        }
+      }
+    },
+    "plain_rls": {
+      "core_tps": 434.4,
+      "core_p99_ms": 7.477,
+      "host_mib_s": 5.629,
+      "mae_pp": 3.97,
+      "overrun": 0,
+      "per_tenant": {
+        "core_sqlite": {
+          "kern_share_pct": 70.91,
+          "ww_share_pct": 62.97,
+          "signed_err_pp": -7.94,
+          "final_lambda": 0.8499,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atomic_json": {
+          "kern_share_pct": 4.42,
+          "ww_share_pct": 6.0,
+          "signed_err_pp": 1.58,
+          "final_lambda": 1.8846,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "mqtt_spool": {
+          "kern_share_pct": 4.63,
+          "ww_share_pct": 6.02,
+          "signed_err_pp": 1.39,
+          "final_lambda": 2.1091,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "sensor_log": {
+          "kern_share_pct": 20.04,
+          "ww_share_pct": 25.01,
+          "signed_err_pp": 4.96,
+          "final_lambda": 2.7711,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        }
+      }
+    },
+    "fixed_prior_residual": {
+      "core_tps": 424.9,
+      "core_p99_ms": 7.429,
+      "host_mib_s": 5.491,
+      "mae_pp": 4.12,
+      "overrun": 0,
+      "per_tenant": {
+        "core_sqlite": {
+          "kern_share_pct": 70.84,
+          "ww_share_pct": 62.6,
+          "signed_err_pp": -8.25,
+          "final_lambda": 1.9279,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 1
+        },
+        "atomic_json": {
+          "kern_share_pct": 4.3,
+          "ww_share_pct": 6.13,
+          "signed_err_pp": 1.83,
+          "final_lambda": 2.5922,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "mqtt_spool": {
+          "kern_share_pct": 4.15,
+          "ww_share_pct": 6.19,
+          "signed_err_pp": 2.04,
+          "final_lambda": 2.5114,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "sensor_log": {
+          "kern_share_pct": 20.71,
+          "ww_share_pct": 25.08,
+          "signed_err_pp": 4.37,
+          "final_lambda": 3.0527,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        }
+      }
+    }
+  },
+  "b1_hw_synchronized_addons": {
+    "cov_gated_rls": {
+      "core_tps": 591.98,
+      "mae_pp": 2.13,
+      "lambda_diff": 0.017,
+      "per_tenant": {
+        "core_sqlite": {
+          "kern_share_pct": 90.88,
+          "ww_share_pct": 87.68,
+          "signed_err_pp": -3.2,
+          "final_lambda": 0.8649,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atom_a": {
+          "kern_share_pct": 4.36,
+          "ww_share_pct": 6.16,
+          "signed_err_pp": 1.8,
+          "final_lambda": 1.8167,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atom_b": {
+          "kern_share_pct": 4.76,
+          "ww_share_pct": 6.16,
+          "signed_err_pp": 1.4,
+          "final_lambda": 1.7997,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        }
+      }
+    },
+    "plain_rls": {
+      "core_tps": 589.74,
+      "mae_pp": 2.0,
+      "lambda_diff": 0.1878,
+      "per_tenant": {
+        "core_sqlite": {
+          "kern_share_pct": 90.6,
+          "ww_share_pct": 87.6,
+          "signed_err_pp": -3.0,
+          "final_lambda": 0.6918,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atom_a": {
+          "kern_share_pct": 4.34,
+          "ww_share_pct": 6.19,
+          "signed_err_pp": 1.86,
+          "final_lambda": 2.2488,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atom_b": {
+          "kern_share_pct": 5.06,
+          "ww_share_pct": 6.21,
+          "signed_err_pp": 1.15,
+          "final_lambda": 2.4366,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        }
+      }
+    },
+    "fixed_prior_residual": {
+      "core_tps": 582.2,
+      "mae_pp": 1.95,
+      "lambda_diff": 0.692,
+      "per_tenant": {
+        "core_sqlite": {
+          "kern_share_pct": 90.2,
+          "ww_share_pct": 87.27,
+          "signed_err_pp": -2.93,
+          "final_lambda": 1.4439,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atom_a": {
+          "kern_share_pct": 5.32,
+          "ww_share_pct": 6.32,
+          "signed_err_pp": 1.0,
+          "final_lambda": 2.5102,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        },
+        "atom_b": {
+          "kern_share_pct": 4.48,
+          "ww_share_pct": 6.41,
+          "signed_err_pp": 1.93,
+          "final_lambda": 3.2022,
+          "net_tx_sub_bytes": 0,
+          "wchar_guarded_epochs": 0
+        }
+      }
+    }
+  },
+  "b2_shared_netns_disk_plus_tcp": {
+    "core_tps": 580.18,
+    "core_p99_ms": 5.911,
+    "host_mib_s": 5.393,
+    "mae_pp": 2.02,
+    "per_tenant": {
+      "core_sqlite_tcp": {
+        "kern_share_pct": 90.42,
+        "ww_share_pct": 87.39,
+        "signed_err_pp": -3.03,
+        "final_lambda": 0.9965,
+        "net_tx_sub_bytes": 0,
+        "wchar_guarded_epochs": 0
+      },
+      "atomic_json": {
+        "kern_share_pct": 4.43,
+        "ww_share_pct": 6.26,
+        "signed_err_pp": 1.82,
+        "final_lambda": 1.9405,
+        "net_tx_sub_bytes": 0,
+        "wchar_guarded_epochs": 0
+      },
+      "mqtt_spool": {
+        "kern_share_pct": 5.14,
+        "ww_share_pct": 6.35,
+        "signed_err_pp": 1.21,
+        "final_lambda": 1.8578,
+        "net_tx_sub_bytes": 0,
+        "wchar_guarded_epochs": 0
+      }
+    }
+  }
+}

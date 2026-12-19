@@ -66,7 +66,7 @@ def main():
     subprocess.run(["mount", "-o", "loop", str(fc_img), str(fc_mnt)], check=True)
     try:
         fc_res = {}
-        for wl in ["atomic_json", "mqtt_spool", "zero_xattr", "sqlite_wal"]:
+        for wl in ["atomic_json", "mqtt_spool", "xattr_zero", "sqlite_wal"]:
             d = fc_mnt / wl
             d.mkdir(exist_ok=True)
             fc_res[wl] = run_wl_on_dir(wl, d, dur=8)
@@ -118,7 +118,7 @@ def main():
     else:
         try:
             f2_res = {"mounted": True, "pagesize": pagesize}
-            for wl in ["atomic_json", "zero_xattr", "sqlite_wal"]:
+            for wl in ["atomic_json", "xattr_zero", "sqlite_wal"]:
                 d = f2_mnt / wl
                 d.mkdir(exist_ok=True)
                 f2_res[wl] = run_wl_on_dir(wl, d, dur=8)

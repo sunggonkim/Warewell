@@ -19,7 +19,7 @@ An atomic state checkpointer (\texttt{AtomicJSON}) writing 20.4~KiB/s of logical
 \centering
 \subfloat[Real-app \texttt{jbd2} accounting leakage.]{\includegraphics[width=0.49\linewidth]{fig1_intro_a}\label{fig:intro_a}}\hfill
 \subfloat[Core \textit{SQLite} TPS (5-trial, 95\% CI).]{\includegraphics[width=0.49\linewidth]{fig1_intro_b}\label{fig:intro_b}}
-\caption{Motivation and headline isolation on a Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL throughput from 645.4 to 194.4~TPS. A data-only \texttt{io.max} cap still leaks 4.79$\times$ past quota, whereas \WEARWALL recovers throughput by 2.27$\times$ (2.42$\times$ over 5~minutes) while capping steady-state wear within 0.3\% of quota.}
+\caption{Motivation and headline isolation on a Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL throughput from 645.4 to 194.4~TPS. Data-only \texttt{io.max} still leaks 4.79$\times$ past quota, whereas \WEARWALL recovers throughput 2.27$\times$ (2.50$\times$ over 5~min), cuts host writes 21.7\%, and lifts DB commit efficiency 3.19$\times$.}
 \label{fig:intro}
 \end{figure}
 
@@ -31,24 +31,24 @@ Third, kernel journal partitioning~\cite{yang2015split,kim2017enlightening,lu201
 
 \begin{table}[t]
 \centering
-\caption{Comparison of storage isolation approaches for multi-container edge flash. Only \WEARWALL isolates shared \texttt{jbd2} metadata costs without kernel modifications or specialized SSD hardware.}
+\caption{Comparison of storage isolation and syscall-mediation approaches for multi-container edge flash.}
 \label{tab:comparison}
-\footnotesize
-\setlength{\tabcolsep}{1.6pt}
-\renewcommand{\arraystretch}{1.05}
-\begin{tabular}{@{}lccccc@{}}
+\scriptsize
+\setlength{\tabcolsep}{1.3pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{System / Mechanism} & \makecell{\textbf{Stock}\\\textbf{Kernel}} & \makecell{\textbf{Edge}\\\textbf{Flash}} & \makecell{\textbf{jbd2}\\\textbf{Attrib.}} & \makecell{\textbf{Closed-}\\\textbf{Loop}} & \makecell{\textbf{No Prio.}\\\textbf{Inv.}} \\
+\textbf{System / Mechanism} & \makecell{\textbf{Kernel}\\\textbf{Mod.}} & \makecell{\textbf{Journal}\\\textbf{Attrib.}} & \makecell{\textbf{Pre-Lock}\\\textbf{Pacing}} & \makecell{\textbf{Stock}\\\textbf{RPi~5}} \\
 \midrule
-\texttt{cgroup v2 io.max}~\cite{linux2026cgroupv2}       & \checkmark & \checkmark & $\times$   & $\times$   & \checkmark \\
-\texttt{IOCost}~\cite{heo2022iocost}                       & \checkmark & \checkmark & $\times$   & $\times$   & \checkmark \\
-\texttt{FastCommit}~\cite{shirwadkar2024fastcommit}        & \checkmark & \checkmark & $\times$   & $\times$   & \checkmark \\
-Split-Level / Enlight.~\cite{yang2015split,kim2017enlightening} & $\times$ & \checkmark & \checkmark & $\times$ & \checkmark \\
-IceFS / CJFS / DJFS~\cite{lu2014icefs,oh2023cjfs,yoo2025djfs} & $\times$ & $\times$ & \checkmark & $\times$ & \checkmark \\
-FlashBlox / DC-Store~\cite{huang2017flashblox,kwon2020dcstore} & $\times$ & $\times$ & $\times$ & $\times$ & \checkmark \\
-eFDP~\cite{moon2026efdp}                                   & \checkmark & $\times$   & $\times$   & \checkmark & \checkmark \\
+\texttt{cgroup v2 io.max} / \texttt{IOCost}~\cite{linux2026cgroupv2,heo2022iocost} & None & Data only & No & \texttt{memcg} off \\
+\texttt{ext4 FastCommit}~\cite{shirwadkar2024fastcommit} & None & None & No & Fallback \\
+Separate \texttt{ext4} per container & None & Per-FS & No & Queue sat. \\
+Split-Level / Enlight.~\cite{yang2015split,kim2017enlightening} & Patch & Exact & No & No \\
+IceFS / CJFS / DJFS~\cite{lu2014icefs,oh2023cjfs,yoo2025djfs} & Patch & Per-FS & No & No \\
+FlashBlox / eFDP~\cite{huang2017flashblox,moon2026efdp} & Patch/BPF & Device & No & No ZNS/FDP \\
+\texttt{bypass4netns} / Chronos~\cite{matsumoto2024bypass4netns,naeem2026chronos} & None & None & Net/Race & Stock \\
 \midrule
-\textbf{\WEARWALL}                                         & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\textbf{\WEARWALL} & \textbf{None} & \textbf{Est.+Rec.} & \textbf{Yes} & \textbf{Yes} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -65,5 +65,5 @@ This paper makes four contributions:
 (1)~characterizing shared \texttt{ext4/jbd2} leakage (79.5\%), three-tier \texttt{io.max} failure (4.8$\times$ to 7.6$\times$ bypass), and ARM64 16~KiB \texttt{/proc/io} 2.51$\times$ overcounting on Raspberry Pi 5 (\S\ref{sec:bg}),
 (2)~closed-loop attribution pairing a globally capped \texttt{fdatasync} estimator, runtime-guarded folio de-inflation, sync-only delayed-writeback tracking, and covariance-gated RLS, plus an optional Linux 6.18 eBPF CO-RE extension (\S\ref{sec:design}),
 (3)~an asynchronous two-phase pre-lock admission gate with exact refill-rate conservation and OCI Docker \texttt{overlay2} integration reducing eight evasion paths by 88.4\% to 99.84\% (\S\ref{sec:design}), and
-(4)~hardware evaluation covering matched-window open/closed asymmetric Shapley, 5$\times$20~s paired-difference oracle parity, five-variant factorial ablation, unified 300~s runs, live Docker \texttt{overlay2}, partial-donor elastic tests, buffered/socket stress, and 1-to-32 loaded tracee RTT scaling (\S\ref{sec:eval}).
+(4)~hardware evaluation covering lossless privileged kernel-tracepoint validation (\texttt{block\_rq\_issue}/\texttt{jbd2\_handle\_stats}), \texttt{ext4 fast\_commit} and four-way separate \texttt{ext4} root baselines, matched-window Shapley, 5$\times$20~s oracle checks, five-variant ablation, 300~s runs, live Docker \texttt{overlay2}, partial-donor elastic tests, shared-\texttt{netns} TCP stress, and 1-to-32 tracee RTT scaling (\S\ref{sec:eval}).
 We will release \WEARWALL and all harnesses as open-source artifacts.

@@ -6,12 +6,12 @@
 *Isolating Shared Filesystem Metadata Costs across Containers on Edge Flash Storage*
 
 [![Platform](https://img.shields.io/badge/Platform-Raspberry%20Pi%205%20%7C%20Linux%206.18-C51A4A?logo=raspberrypi&logoColor=white)](Warewall-code/)
-[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(v6%20Unified%20Best--Effort%20Control%20%2B%20OCI)-2563EB)](Warewall-code/src/wearwall_gate.c)
-[![Paper](https://img.shields.io/badge/Paper-USENIX%20FAST%20Format%20(12.00p%20Body%20%2B%2033%20Refs)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
+[![Kernel Mod](https://img.shields.io/badge/Kernel%20Mod-Zero%20(v7%20Root%20Baselines%20%2B%20ftrace%20GT%20%2B%20OCI)-2563EB)](Warewall-code/src/wearwall_gate.c)
+[![Paper](https://img.shields.io/badge/Paper-USENIX%20FAST%20Format%20(12.00p%20Body%20%2B%2036%20Refs)-EA580C?logo=latex&logoColor=white)](Warewall-Paper/main.pdf)
 [![Style Check](https://img.shields.io/badge/Style%20Checker-0%20Findings-059669)](Warewall-Paper/scripts/check_style.py)
-[![Experiments](https://img.shields.io/badge/v6%20Unified%20Hardware-300s%20%2B%20Docker%20v6%20%2B%205x20s%20Oracle%20%2B%20N%3D32%20RTT-7C3AED)](Warewall-code/results/REPORT.md)
+[![Experiments](https://img.shields.io/badge/v7%20Hardware-fast__commit%20%2B%204x%20ext4%20%2B%20ftrace%20GT%20%2B%20300s%20%2B%20Docker-7C3AED)](Warewall-code/results/REPORT.md)
 
-[📄 논문 PDF 보기 (12.00p 본문 + 33편 참고문헌)](Warewall-Paper/main.pdf) · [📐 v6 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v6 실측 리포트](Warewall-code/results/REPORT.md)
+[📄 논문 PDF 보기 (12.00p 본문 + 36편 참고문헌)](Warewall-Paper/main.pdf) · [📐 아키텍처 문서](Warewall-code/docs/ARCHITECTURE.md) · [💻 구현 코드](Warewall-code/) · [📊 전체 v7 실측 리포트](Warewall-code/results/REPORT.md)
 
 </div>
 
@@ -64,12 +64,15 @@ flowchart LR
 
 ---
 
-## ⚡ 한눈에 보는 v6 통합 최종 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
+## ⚡ 한눈에 보는 v7 통합 최종 실측 성과 (Raspberry Pi 5 · Linux 6.18 · Samsung `EE4S5`)
 
-> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`)를 사용하며, **호스트 가시 블록 쓰기** · **원장 차감($\hat{D}_i$)** · **명목 리필률 보존($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$)** · **단독 비용 추산 프록시(`ops × solo_cost`)**를 엄격히 구분해 보고합니다. 50 TBW 일수는 제조사 호스트 쓰기 정격 및 $\text{WAF}_{\text{FTL}}=1$ 조건부 예시 추정치입니다.
+> 모든 속도는 엄격한 **IEC 이진 단위**(`KiB/s`, `MiB/s`, `GiB/day`)를 사용하며, **실측 호스트 가시 블록 쓰기** · **원장 차감($\hat{D}_i$)** · **명목 리필률 보존($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$)** · **무손실 커널 트레이스포인트 Ground Truth(`/sys/kernel/tracing`)**를 엄격히 구분해 보고합니다. 50 TBW 일수는 제조사 호스트 쓰기 정격 및 $\text{WAF}_{\text{FTL}}=1$ 조건부 예시 추정치입니다.
 
-| 핵심 지표 | Linux 기본 (`none`) | 데이터 `io.max` (`API` / `data_only`) | 절제/비교군 | **🧱 WearWall v6 (통합 최종 바이너리)** | 개선 효과 |
+| 핵심 지표 | Linux 기본 (`none`) | 비교군 (`io.max` / `fast_commit` / `4× ext4`) | 절제/기준 | **🧱 WearWall v7 (통합 최종 바이너리)** | 개선 효과 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
+| **무손실 커널 `ftrace` Ground Truth (`15s`, `ratio=1.0000`)** | `jbd2` `38.2%` + 체크포인트 `34.9%` (`73.1%`), MAE `20.46 pp` | — | `host_bg 0.10%` · `0 overrun` | **체크포인트 `-94.7%` (`2.38%`) · `jbd2` 로그 `-70.7%` · 4-테넌트 MAE `4.22–4.30 pp` · 실제 애드온 `~333 / ~239 KiB/s`** | **Linux 대비 `4.76×` 정확 · 유효 데이터 `2.12×`** |
+| **루트 스토리지 비교 (`fast_commit` · 4× 독립 `ext4` · `F2FS`)** | 공유 `ext4`: `80.0 TPS` (`37.60 ms`) | `fast_commit`: `104.6 TPS` (`6.42 MiB/s`) · 4× `ext4`: `93.1 TPS` (`61.49 ms`, `6.83 MiB/s`) | `F2FS` 16 KiB 마운트 실패 (`rc=32`) | **공유+WW `160.5 TPS` (`14.23 ms`) · `fast_commit`+WW `158.1 TPS` (`2.49 MiB/s` guest)** | **`fast_commit` 단독 대비 `1.51×` · 4× `ext4` 대비 `1.72×` (`P99 -76.9%`)** |
+| **하드웨어 추정기 대칭성 & 공유 `netns` TCP (`10 MiB/s`)** | — | Plain RLS `|Δλ|=0.1878` · EWMA `0.6920` | 공유 `netns` 동시 디스크+TCP | **Cov-Gated RLS `|Δλ|=0.0170` (`592.0 TPS`) · 공유 `netns` `net_sub=0 B` (`580.2 TPS`, MAE `2.02 pp`)** | **Plain RLS 대비 `11.0×` 대칭 · 이중 차감 0** |
 | **통합 v6 300초(5분) 연속 내구성** | SQL `190.2 TPS` (`15.82 ms`) · `2.14 GiB` | — | 단독 추산 애드온 `5,233 KiB/s` | **SQL `474.6 TPS` (`2.50×`, `7.38 ms` P99) · 원장 `699.8 KiB/s` (`0.012%` 점화식) · 추산 `-84.1%` · `1.68 GiB` · RSS `12.25 MiB`** | **`3.19×` tx/GiB (`85.0k`) · `0.025%` 드레인** |
 | **통합 v6 실구동 Docker 26.1.5 `overlay2`** | HA `87.3 TPS` / P99 `62.87 ms` | API `io.max`: `89.4 TPS` (`25.32 ms`, `memcg` off) | — | **HA `182.3 TPS` (`2.09×` 기본 / `2.04×` API) · P99 `11.36 ms` (`-81.9%` / `-55.1%`) · 애드온 ops `-85.6%`** | **Logger `+31.0%` (0 paced) · `copy_up` `-89.6%`** |
 | **5×20초 쌍대차 Oracle & 페이싱 앱 비용** | — | — | 앱내 Oracle `453.4 ± 24.8 TPS` | **WearWall `441.6 ± 21.5 TPS` (쌍대차 `-11.8 ± 33.1 TPS`, `ΔP99 -0.14 ± 0.29 ms`) · 페이싱 앱 `P50 183 ms / P99 433 ms`** | **95% CI 0 포함 · 앱 비용 투명 보고** |

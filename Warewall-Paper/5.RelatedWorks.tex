@@ -1,18 +1,18 @@
 \section{Related Work}
 \label{sec:related}
 
-\noindent\textbf{Linux I/O isolation, attribution, and online estimation.}
-Split-Level I/O Scheduling~\cite{yang2015split} and Enlightening the I/O Path~\cite{kim2017enlightening} propagate causal identity through the kernel stack, \texttt{IOCost}~\cite{heo2022iocost} models SSD latency in \texttt{cgroup v2}~\cite{linux2026cgroupv2}, SchedBlame~\cite{li2026schedblame} uses privileged eBPF for CPU culprit attribution, and GW-RLS~\cite{leung2024gwrls} retains intermittent excitation information in online system identification.
-In contrast, \WEARWALL trades kernel-level attribution fidelity for stock-kernel operation without \texttt{CAP\_BPF}, adapting regularized RLS to delayed, partially observable filesystem residuals.
+\noindent\textbf{Linux I/O isolation and online estimation.}
+Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening} propagate causal identity inside the kernel, \texttt{IOCost}~\cite{heo2022iocost} models SSD latency in \texttt{cgroup v2}~\cite{linux2026cgroupv2}, SchedBlame~\cite{li2026schedblame} attributes CPU culprits via eBPF, and GW-RLS~\cite{leung2024gwrls} retains intermittent excitation.
+\WEARWALL trades kernel attribution fidelity for stock-kernel operation without \texttt{CAP\_BPF}.
 
-\noindent\textbf{Journaling, shared-device contention, and I/O amplification.}
-Mohan et al.~\cite{mohan2017ioamp} separate sync and checkpoint amplification, Sync+Sync~\cite{jiang2024syncsync} shows shared \texttt{fsync} device timing interference across filesystems, BarrierFS~\cite{won2018barrierfs} decouples ordering from durability, and IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} partition or compress journals.
-In contrast, \WEARWALL runs atop stock \texttt{ext4/jbd2} without changing durability semantics and mitigates shared-journal contention before requests enter the kernel (without eliminating residual device-queue timing interference).
+\noindent\textbf{Journaling, shared devices, and I/O amplification.}
+Mohan et al.~\cite{mohan2017ioamp} separate sync and checkpoint writes, LockScope~\cite{anjali2025lockscope} measures shared journal lock contention, Sync+Sync~\cite{jiang2024syncsync} shows cross-FS \texttt{fsync} device interference, BarrierFS~\cite{won2018barrierfs} decouples ordering, and IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} partition or compress journals.
+Our root baselines (\S\ref{sec:eval_docker}) show both FastCommit and four separate \texttt{ext4} journals still saturate microSD queues, whereas \WEARWALL paces sync churn pre-lock and stacks atop FastCommit.
 
-\noindent\textbf{Flash endurance, elastic sharing, and token buckets.}
-FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} control device-side SSD placement, Zhang et al.~\cite{zhang2019mobileflash} study mobile flash wear, and HTBQueue~\cite{bosk2021htbqueue} and Delta Fair Sharing~\cite{griggs2026deltafair} formalize capped credit borrowing and bounded reclamation.
-Because commodity microSD/eMMC devices lack placement interfaces, \WEARWALL adapts strict refill-rate conservation to host-side metadata pacing.
+\noindent\textbf{Flash endurance and elastic sharing.}
+FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} control SSD placement, Zhang et al.~\cite{zhang2019mobileflash} study mobile wear, and HTBQueue~\cite{bosk2021htbqueue} and Delta Fair Sharing~\cite{griggs2026deltafair} formalize capped borrowing.
+\WEARWALL adapts refill-rate conservation to host-side pacing on commodity microSD/eMMC.
 
 \noindent\textbf{Container escapes and syscall interposition.}
-Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} analyze container escapes, while \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp}, Nexpoline~\cite{yang2024nexpoline} (an x86 in-process monitor trading hardware/integration assumptions to avoid external trips), and Programmable Seccomp~\cite{jia2023seccomp} explore syscall interposition.
-\WEARWALL provides external, asynchronous rate pacing for ARM64 containers on stock kernels without application rewriting.
+Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} study container escapes, while \texttt{bypass4netns}~\cite{matsumoto2024bypass4netns} (rootless selective seccomp networking), Chronos~\cite{naeem2026chronos} (syscall holding for TOCTOU testing), Nexpoline~\cite{yang2024nexpoline} (x86 in-process interposition), and Programmable Seccomp~\cite{jia2023seccomp} (kernel seccomp-eBPF) explore syscall mediation.
+\WEARWALL contributes asynchronous, quota-driven storage admission on stock ARM64 kernels.

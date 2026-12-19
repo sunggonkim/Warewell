@@ -144,3 +144,19 @@ Unified clamp `[0.05, 3.5]`; conditional shrinkage $\eta_i = 0.0005 + 0.006 [\ma
 - **Honest Tracee RTT (`/dev/shm` tmpfs):** Fast-path `openat(O_RDONLY)` **zero userspace notification round trips** (`0.99 vs. 1.19 us` bare, within run-to-run variance); Trapped `ftruncate` **`7.28 us` P50** (`10.42 us` mean, supervisor internal `1.64 us`; `0.34%` of `3.05 ms` microSD sync vs `20.8%` of `50 us` NVMe).
 - **5-Trial E2E SQLite WAL:** Bare `316.6 +/- 9.4 TPS` vs WearWall `327.6 +/- 12.2 TPS` (CPU `1.14%`).
 
+## 6. v7 Root Storage Baselines & Lossless Kernel Tracepoint Ground Truth
+
+| Storage Configuration (20s 4-Container Stack, Direct-IO Loopback ext4) | SQLite TPS | P99 (ms) | Guest (MiB/s) | mmcblk0 (MiB/s) |
+| :--- | ---: | ---: | ---: | ---: |
+| Shared ext4 (`none`) | 80.0 | 37.60 | 3.90 | 6.36 |
+| Shared ext4 `-O fast_commit` (`none`) | 104.6 | 20.87 | 3.52 | 6.42 |
+| Separate 4x ext4 (4 `jbd2` threads) | 93.1 | 61.49 | 3.57 | 6.83 |
+| **Shared ext4 + WearWall** | 160.5 | 14.23 | 3.03 | 5.50 |
+| **ext4 `-O fast_commit` + WearWall** | 158.1 | 19.12 | 2.49 | 5.08 |
+
+- **`ext4 fast_commit` `fc_info`:** `ZeroXattr` triggers `985` ineligible fallbacks (`{'Extended attributes changed': 1970}`); `RenameHeavy` triggers `1037` full commits (1 fast commit).
+- **F2FS on stock 16 KiB `kernel_2712.img`:** Mount fails (`rc=32`, `Invalid log_blocksize (12), supports only 14`) despite `CONFIG_F2FS_FS=y`.
+- **Lossless `/sys/kernel/tracing` (`ratio=1.0000`, `overrun=0`):** Under `none`, `jbd2` (38.16%) + `kworker` checkpoint (34.92%) consume 73.08% of `mmcblk0` writes (host bg `0.10%`). Under `WearWall`, checkpoint drops -94.7% to `2.38%`, `jbd2` logged bytes drop -70.7% (`79.50` -> `23.29 MiB`), and useful tenant sync data surges to `73.45%`.
+- **4-Tenant TID-Exact Kernel GT:** WearWall MAE `4.30 pp` (`jbd2`-only `3.37 pp`) vs Linux `20.46 pp` (`none`); under `WearWall`, MAE `4.22 pp` vs Linux `9.34 pp`, with true kernel add-on shares `AtomicJSON 5.3%` (~333 KiB/s) and `MQTTSpool 3.8%` (~239 KiB/s, combined ~572 KiB/s < 700 KiB/s cap).
+- **Hardware Estimator Symmetry & Shared-`netns` TCP:** On synchronized identical add-ons, Cov-Gated RLS achieves `|Δλ|=0.0170` (11.0x tighter than Plain RLS `0.1878`, 40.7x tighter than EWMA `0.6920`). Under shared-`netns` 10 MiB/s TCP + disk writers, `0 B` `net/dev` double-subtraction (`SQLite 580.2 TPS`, `2.02 pp` MAE vs kernel GT).
+

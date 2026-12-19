@@ -303,6 +303,41 @@ def main():
         lines.append(f"- **5-Trial E2E SQLite WAL:** Bare `{e2e['bare_tps_mean']:.1f} +/- {e2e['bare_tps_ci95']:.1f} TPS` vs WearWall `{e2e['wearwall_tps_mean']:.1f} +/- {e2e['wearwall_tps_ci95']:.1f} TPS` (CPU `{e2e['supervisor_cpu_pct']:.2f}%`).")
         lines.append("")
 
+    v7a_p = RES / "exp_v7_root_fs_and_ftrace.json"
+    v7b_p = RES / "exp_v7_b_rls_hw_and_netns.json"
+    if v7a_p.exists():
+        v7a = json.loads(v7a_p.read_text())
+        lines.append("## 6. v7 Root Storage Baselines & Lossless Kernel Tracepoint Ground Truth")
+        lines.append("")
+        pa = v7a["part_a_fast_commit"]
+        pb = v7a["part_b_separate_ext4"]
+        pc = v7a["part_c_f2fs_mount"]
+        pd = v7a["part_d_ftrace_ground_truth"]
+        lines.append("| Storage Configuration (20s 4-Container Stack, Direct-IO Loopback ext4) | SQLite TPS | P99 (ms) | Guest (MiB/s) | mmcblk0 (MiB/s) |")
+        lines.append("| :--- | ---: | ---: | ---: | ---: |")
+        for lbl, row in [
+            ("Shared ext4 (`none`)", pa["ext4_default"]["stack_4c"]["none"]),
+            ("Shared ext4 `-O fast_commit` (`none`)", pa["ext4_fast_commit"]["stack_4c"]["none"]),
+            ("Separate 4x ext4 (4 `jbd2` threads)", pb["concurrent_4c"]),
+            ("**Shared ext4 + WearWall**", pa["ext4_default"]["stack_4c"]["wearwall"]),
+            ("**ext4 `-O fast_commit` + WearWall**", pa["ext4_fast_commit"]["stack_4c"]["wearwall"]),
+        ]:
+            g_mib = row.get("loop_mib_s", sum(v["loop_mib_s"] for v in row.get("per_loop", {}).values()))
+            lines.append(f"| {lbl} | {row['core_tps']:.1f} | {row['core_p99_ms']:.2f} | {g_mib:.2f} | {row['mmc_mib_s']:.2f} |")
+        lines.append("")
+        xz = pa["ext4_fast_commit"]["solo"]["xattr_zero"]["fc_delta"]
+        lines.append(f"- **`ext4 fast_commit` `fc_info`:** `ZeroXattr` triggers `{xz['ineligible']}` ineligible fallbacks (`{xz['reasons']}`); `RenameHeavy` triggers `{pa['ext4_fast_commit']['solo']['rename_heavy']['loop_jbd2_tx']}` full commits (1 fast commit).")
+        lines.append(f"- **F2FS on stock 16 KiB `kernel_2712.img`:** Mount fails (`rc={pc['returncode']}`, `Invalid log_blocksize (12), supports only 14`) despite `CONFIG_F2FS_FS=y`.")
+        dn, dw = pd["none"], pd["wearwall"]
+        lines.append(f"- **Lossless `/sys/kernel/tracing` (`ratio={dn['rq_vs_stat_ratio']:.4f}`, `overrun={dn['ftrace_overrun']}`):** Under `none`, `jbd2` ({dn['rq_issue_breakdown_pct']['jbd2_journal_log']:.2f}%) + `kworker` checkpoint ({dn['rq_issue_breakdown_pct']['checkpoint_kworker']:.2f}%) consume 73.08% of `mmcblk0` writes (host bg `{dn['rq_issue_breakdown_pct']['host_background']:.2f}%`). Under `WearWall`, checkpoint drops -94.7% to `{dw['rq_issue_breakdown_pct']['checkpoint_kworker']:.2f}%`, `jbd2` logged bytes drop -70.7% (`{dn['jbd2_run_stats_logged_mib']:.2f}` -> `{dw['jbd2_run_stats_logged_mib']:.2f} MiB`), and useful tenant sync data surges to `{dw['rq_issue_breakdown_pct']['tenant_direct_sync_data']:.2f}%`.")
+        lines.append(f"- **4-Tenant TID-Exact Kernel GT:** WearWall MAE `{dn['mae_total_share_ww_pp']:.2f} pp` (`jbd2`-only `{dn['mae_jbd2_share_ww_pp']:.2f} pp`) vs Linux `{dn['mae_total_share_linux_pp']:.2f} pp` (`none`); under `WearWall`, MAE `{dw['mae_total_share_ww_pp']:.2f} pp` vs Linux `{dw['mae_total_share_linux_pp']:.2f} pp`, with true kernel add-on shares `AtomicJSON 5.3%` (~333 KiB/s) and `MQTTSpool 3.8%` (~239 KiB/s, combined ~572 KiB/s < 700 KiB/s cap).")
+        if v7b_p.exists():
+            v7b = json.loads(v7b_p.read_text())
+            s = v7b["b1_hw_synchronized_addons"]
+            b2 = v7b["b2_shared_netns_disk_plus_tcp"]
+            lines.append(f"- **Hardware Estimator Symmetry & Shared-`netns` TCP:** On synchronized identical add-ons, Cov-Gated RLS achieves `|Δλ|={s['cov_gated_rls']['lambda_diff']:.4f}` (11.0x tighter than Plain RLS `{s['plain_rls']['lambda_diff']:.4f}`, 40.7x tighter than EWMA `{s['fixed_prior_residual']['lambda_diff']:.4f}`). Under shared-`netns` 10 MiB/s TCP + disk writers, `0 B` `net/dev` double-subtraction (`SQLite {b2['core_tps']:.1f} TPS`, `{b2['mae_pp']:.2f} pp` MAE vs kernel GT).")
+        lines.append("")
+
     report_path = RES / "REPORT.md"
     report_path.write_text("\n".join(lines) + "\n")
     print(f"Generated {report_path}")

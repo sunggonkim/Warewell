@@ -1,0 +1,452 @@
+{
+  "kernel": "6.18.50+rpt-rpi-2712",
+  "pagesize": 16384,
+  "stock_kernel_constraints": {
+    "btf_vmlinux_exists": false,
+    "cmdline_has_cgroup_disable_memory": true,
+    "cgroup_controllers": "cpuset cpu io pids"
+  },
+  "part_a_fast_commit": {
+    "ext4_default": {
+      "journal_size_mib": 0.0,
+      "solo": {
+        "atomic_json": {
+          "wall_s": 8.002,
+          "ops": 386,
+          "tps": 48.2,
+          "p99_ms": 34.031,
+          "loop_mib_s": 3.015,
+          "mmc_mib_s": 6.241,
+          "loop_jbd2_tx": 772,
+          "host_root_jbd2_tx": 1521
+        },
+        "mqtt_spool": {
+          "wall_s": 8.007,
+          "ops": 404,
+          "tps": 50.5,
+          "p99_ms": 30.546,
+          "loop_mib_s": 3.157,
+          "mmc_mib_s": 6.022,
+          "loop_jbd2_tx": 808,
+          "host_root_jbd2_tx": 1544
+        },
+        "xattr_zero": {
+          "wall_s": 8.024,
+          "ops": 1097,
+          "tps": 136.7,
+          "p99_ms": 12.785,
+          "loop_mib_s": 1.609,
+          "mmc_mib_s": 4.207,
+          "loop_jbd2_tx": 1098,
+          "host_root_jbd2_tx": 1774
+        },
+        "rename_heavy": {
+          "wall_s": 8.018,
+          "ops": 1109,
+          "tps": 138.3,
+          "p99_ms": 16.526,
+          "loop_mib_s": 2.168,
+          "mmc_mib_s": 4.632,
+          "loop_jbd2_tx": 1110,
+          "host_root_jbd2_tx": 1681
+        },
+        "sqlite_wal": {
+          "wall_s": 8.184,
+          "ops": 1942,
+          "tps": 242.6,
+          "p99_ms": 9.479,
+          "loop_mib_s": 2.435,
+          "mmc_mib_s": 4.719,
+          "loop_jbd2_tx": 8,
+          "host_root_jbd2_tx": 1580
+        }
+      },
+      "stack_4c": {
+        "none": {
+          "wall_s": 20.5,
+          "core_tps": 80.04,
+          "core_p50_ms": 11.881,
+          "core_p99_ms": 37.6,
+          "atomic_ops": 395,
+          "atomic_p99_ms": 105.518,
+          "mqtt_ops": 394,
+          "mqtt_p99_ms": 104.424,
+          "sensor_ops": 514,
+          "loop_mib_s": 3.897,
+          "mmc_mib_s": 6.361,
+          "loop_jbd2_tx": 1554,
+          "host_root_jbd2_tx": 3166,
+          "ledger_addons_kib_s": 2735.3,
+          "ledger_atom_kib_s": 1370.2,
+          "ledger_mqtt_kib_s": 1365.0
+        },
+        "wearwall": {
+          "wall_s": 20.7,
+          "core_tps": 160.47,
+          "core_p50_ms": 5.44,
+          "core_p99_ms": 14.23,
+          "atomic_ops": 88,
+          "atomic_p99_ms": 507.366,
+          "mqtt_ops": 105,
+          "mqtt_p99_ms": 353.909,
+          "sensor_ops": 622,
+          "loop_mib_s": 3.033,
+          "mmc_mib_s": 5.5,
+          "loop_jbd2_tx": 967,
+          "host_root_jbd2_tx": 3722,
+          "ledger_addons_kib_s": 691.1,
+          "ledger_atom_kib_s": 349.3,
+          "ledger_mqtt_kib_s": 341.8
+        }
+      }
+    },
+    "ext4_fast_commit": {
+      "journal_size_mib": 0.0,
+      "solo": {
+        "atomic_json": {
+          "wall_s": 8.002,
+          "ops": 410,
+          "tps": 51.2,
+          "p99_ms": 69.266,
+          "loop_mib_s": 2.002,
+          "mmc_mib_s": 5.353,
+          "loop_jbd2_tx": 410,
+          "host_root_jbd2_tx": 1587,
+          "fc_delta": {
+            "commits": 410,
+            "ineligible": 0,
+            "numblks": 410,
+            "reasons": {}
+          }
+        },
+        "mqtt_spool": {
+          "wall_s": 8.005,
+          "ops": 423,
+          "tps": 52.8,
+          "p99_ms": 70.223,
+          "loop_mib_s": 2.065,
+          "mmc_mib_s": 5.088,
+          "loop_jbd2_tx": 423,
+          "host_root_jbd2_tx": 1562,
+          "fc_delta": {
+            "commits": 423,
+            "ineligible": 0,
+            "numblks": 423,
+            "reasons": {}
+          }
+        },
+        "xattr_zero": {
+          "wall_s": 8.014,
+          "ops": 985,
+          "tps": 122.9,
+          "p99_ms": 59.32,
+          "loop_mib_s": 1.447,
+          "mmc_mib_s": 3.969,
+          "loop_jbd2_tx": 985,
+          "host_root_jbd2_tx": 1687,
+          "fc_delta": {
+            "commits": 1,
+            "ineligible": 985,
+            "numblks": 1,
+            "reasons": {
+              "Extended attributes changed": 1970
+            }
+          }
+        },
+        "rename_heavy": {
+          "wall_s": 8.015,
+          "ops": 1037,
+          "tps": 129.4,
+          "p99_ms": 15.963,
+          "loop_mib_s": 2.027,
+          "mmc_mib_s": 4.579,
+          "loop_jbd2_tx": 1037,
+          "host_root_jbd2_tx": 1716,
+          "fc_delta": {
+            "commits": 1,
+            "ineligible": 0,
+            "numblks": 1,
+            "reasons": {}
+          }
+        },
+        "sqlite_wal": {
+          "wall_s": 8.21,
+          "ops": 2039,
+          "tps": 254.8,
+          "p99_ms": 9.296,
+          "loop_mib_s": 2.56,
+          "mmc_mib_s": 5.086,
+          "loop_jbd2_tx": 4,
+          "host_root_jbd2_tx": 1730,
+          "fc_delta": {
+            "commits": 69,
+            "ineligible": 1,
+            "numblks": 69,
+            "reasons": {}
+          }
+        }
+      },
+      "stack_4c": {
+        "none": {
+          "wall_s": 20.49,
+          "core_tps": 104.6,
+          "core_p50_ms": 8.088,
+          "core_p99_ms": 20.874,
+          "atomic_ops": 703,
+          "atomic_p99_ms": 44.986,
+          "mqtt_ops": 703,
+          "mqtt_p99_ms": 45.005,
+          "sensor_ops": 687,
+          "loop_mib_s": 3.52,
+          "mmc_mib_s": 6.425,
+          "loop_jbd2_tx": 739,
+          "host_root_jbd2_tx": 3389,
+          "ledger_addons_kib_s": 2237.1,
+          "ledger_atom_kib_s": 1119.0,
+          "ledger_mqtt_kib_s": 1118.2,
+          "fc_delta": {
+            "commits": 707,
+            "ineligible": 0,
+            "numblks": 707,
+            "reasons": {}
+          }
+        },
+        "wearwall": {
+          "wall_s": 20.54,
+          "core_tps": 158.08,
+          "core_p50_ms": 4.801,
+          "core_p99_ms": 19.121,
+          "atomic_ops": 119,
+          "atomic_p99_ms": 398.213,
+          "mqtt_ops": 126,
+          "mqtt_p99_ms": 325.447,
+          "sensor_ops": 709,
+          "loop_mib_s": 2.489,
+          "mmc_mib_s": 5.078,
+          "loop_jbd2_tx": 233,
+          "host_root_jbd2_tx": 3875,
+          "ledger_addons_kib_s": 694.2,
+          "ledger_atom_kib_s": 348.6,
+          "ledger_mqtt_kib_s": 345.6,
+          "fc_delta": {
+            "commits": 780,
+            "ineligible": 0,
+            "numblks": 780,
+            "reasons": {}
+          }
+        }
+      }
+    }
+  },
+  "part_b_separate_ext4": {
+    "num_filesystems": 4,
+    "num_jbd2_threads": 4,
+    "total_static_journal_mib": 0.0,
+    "solo_sqlite": {
+      "wall_s": 15.203,
+      "ops": 3967,
+      "tps": 264.5,
+      "p99_ms": 7.566,
+      "loop_mib_s": 2.378,
+      "mmc_mib_s": 4.869,
+      "loop_jbd2_tx": 9,
+      "host_root_jbd2_tx": 3210
+    },
+    "concurrent_4c": {
+      "wall_s": 20.34,
+      "core_tps": 93.1,
+      "core_p50_ms": 10.062,
+      "core_p99_ms": 61.49,
+      "atomic_ops": 310,
+      "atomic_p99_ms": 118.871,
+      "mqtt_ops": 312,
+      "mqtt_p99_ms": 120.0,
+      "sensor_ops": 370,
+      "mmc_mib_s": 6.826,
+      "mmc_write_iops": 601.8,
+      "host_root_jbd2_tx": 3047,
+      "per_loop": {
+        "core": {
+          "loop_mib_s": 0.951,
+          "jbd2_tx": 11
+        },
+        "atom": {
+          "loop_mib_s": 0.953,
+          "jbd2_tx": 620
+        },
+        "mqtt": {
+          "loop_mib_s": 0.96,
+          "jbd2_tx": 624
+        },
+        "log": {
+          "loop_mib_s": 0.709,
+          "jbd2_tx": 370
+        }
+      }
+    }
+  },
+  "part_c_f2fs_mount": {
+    "pagesize": 16384,
+    "mounted": false,
+    "returncode": 32,
+    "stderr": "mount: /home/bigdatalab/skim/Test/Warewall-code/.work_v7_root/mnt_f2fs: wrong fs type, bad option, bad superblock on /dev/loop1, missing codepage or helper program, or other error.\n       dmesg(1) may have more information after failed mount system call.",
+    "dmesg_tail": [
+      "[2478449.990992] F2FS-fs (loop1): Invalid log_blocksize (12), supports only 14",
+      "[2478449.991017] F2FS-fs (loop1): Can't find valid F2FS filesystem in 1th superblock",
+      "[2478449.991022] F2FS-fs (loop1): Magic Mismatch, valid(0xf2f52010) - read(0x0)",
+      "[2478449.991026] F2FS-fs (loop1): Can't find valid F2FS filesystem in 2th superblock"
+    ]
+  },
+  "part_d_ftrace_ground_truth": {
+    "none": {
+      "wall_s": 15.47,
+      "ftrace_overrun": 0,
+      "ftrace_dropped": 0,
+      "mmc_stat_bytes": 124493824,
+      "rq_issue_total_bytes": 124493824,
+      "rq_vs_stat_ratio": 1.0,
+      "rq_issue_events": 9367,
+      "rq_issue_breakdown_bytes": {
+        "checkpoint_kworker": 43474944,
+        "jbd2_journal_log": 47505408,
+        "host_background": 126976,
+        "tenant_direct_sync_data": 33386496
+      },
+      "rq_issue_breakdown_pct": {
+        "checkpoint_kworker": 34.92,
+        "jbd2_journal_log": 38.16,
+        "host_background": 0.1,
+        "tenant_direct_sync_data": 26.82
+      },
+      "bio_queue_breakdown_bytes": {
+        "checkpoint_kworker": 225280,
+        "jbd2_journal_log": 83361792,
+        "host_background": 126976,
+        "tenant_direct_sync_data": 40779776
+      },
+      "jbd2_run_stats_tx_count": 2313,
+      "jbd2_run_stats_logged_mib": 79.5,
+      "jbd2_host_bg_share_pct": 12.59,
+      "per_tenant_validation": {
+        "core_sqlite": {
+          "kern_dirtied_blocks": 655,
+          "kern_jbd2_kib_s": 221.9,
+          "kern_direct_bio_kib_s": 1944.9,
+          "kern_jbd2_share_pct": 4.83,
+          "ww_jbd2_share_pct": 2.0,
+          "kern_total_share_pct": 30.21,
+          "ww_total_share_pct": 24.32,
+          "linux_task_share_pct": 71.12
+        },
+        "atomic_json": {
+          "kern_dirtied_blocks": 6435,
+          "kern_jbd2_kib_s": 2047.1,
+          "kern_direct_bio_kib_s": 133.9,
+          "kern_jbd2_share_pct": 44.52,
+          "ww_jbd2_share_pct": 45.63,
+          "kern_total_share_pct": 30.41,
+          "ww_total_share_pct": 33.26,
+          "linux_task_share_pct": 8.59
+        },
+        "mqtt_spool": {
+          "kern_dirtied_blocks": 5651,
+          "kern_jbd2_kib_s": 1837.5,
+          "kern_direct_bio_kib_s": 133.6,
+          "kern_jbd2_share_pct": 39.96,
+          "ww_jbd2_share_pct": 45.58,
+          "kern_total_share_pct": 27.48,
+          "ww_total_share_pct": 33.23,
+          "linux_task_share_pct": 8.63
+        },
+        "sensor_log": {
+          "kern_dirtied_blocks": 1537,
+          "kern_jbd2_kib_s": 492.0,
+          "kern_direct_bio_kib_s": 361.1,
+          "kern_jbd2_share_pct": 10.7,
+          "ww_jbd2_share_pct": 6.79,
+          "kern_total_share_pct": 11.9,
+          "ww_total_share_pct": 9.19,
+          "linux_task_share_pct": 11.66
+        }
+      },
+      "mae_jbd2_share_ww_pp": 3.37,
+      "mae_total_share_ww_pp": 4.3,
+      "mae_total_share_linux_pp": 20.46
+    },
+    "wearwall": {
+      "wall_s": 15.32,
+      "ftrace_overrun": 0,
+      "ftrace_dropped": 0,
+      "mmc_stat_bytes": 96522240,
+      "rq_issue_total_bytes": 96522240,
+      "rq_vs_stat_ratio": 1.0,
+      "rq_issue_events": 9507,
+      "rq_issue_breakdown_bytes": {
+        "checkpoint_kworker": 2297856,
+        "jbd2_journal_log": 23232512,
+        "host_background": 94208,
+        "tenant_direct_sync_data": 70897664
+      },
+      "rq_issue_breakdown_pct": {
+        "checkpoint_kworker": 2.38,
+        "jbd2_journal_log": 24.07,
+        "host_background": 0.1,
+        "tenant_direct_sync_data": 73.45
+      },
+      "bio_queue_breakdown_bytes": {
+        "checkpoint_kworker": 163840,
+        "jbd2_journal_log": 24420352,
+        "host_background": 94208,
+        "tenant_direct_sync_data": 71843840
+      },
+      "jbd2_run_stats_tx_count": 758,
+      "jbd2_run_stats_logged_mib": 23.29,
+      "jbd2_host_bg_share_pct": 3.2,
+      "per_tenant_validation": {
+        "core_sqlite": {
+          "kern_dirtied_blocks": 683,
+          "kern_jbd2_kib_s": 274.2,
+          "kern_direct_bio_kib_s": 4151.2,
+          "kern_jbd2_share_pct": 18.2,
+          "ww_jbd2_share_pct": 4.53,
+          "kern_total_share_pct": 72.72,
+          "ww_total_share_pct": 64.28,
+          "linux_task_share_pct": 91.39
+        },
+        "atomic_json": {
+          "kern_dirtied_blocks": 936,
+          "kern_jbd2_kib_s": 306.4,
+          "kern_direct_bio_kib_s": 19.3,
+          "kern_jbd2_share_pct": 20.34,
+          "ww_jbd2_share_pct": 17.76,
+          "kern_total_share_pct": 5.35,
+          "ww_total_share_pct": 5.71,
+          "linux_task_share_pct": 0.72
+        },
+        "mqtt_spool": {
+          "kern_dirtied_blocks": 652,
+          "kern_jbd2_kib_s": 215.7,
+          "kern_direct_bio_kib_s": 16.2,
+          "kern_jbd2_share_pct": 14.31,
+          "ww_jbd2_share_pct": 17.91,
+          "kern_total_share_pct": 3.81,
+          "ww_total_share_pct": 5.7,
+          "linux_task_share_pct": 0.6
+        },
+        "sensor_log": {
+          "kern_dirtied_blocks": 2048,
+          "kern_jbd2_kib_s": 710.4,
+          "kern_direct_bio_kib_s": 392.4,
+          "kern_jbd2_share_pct": 47.15,
+          "ww_jbd2_share_pct": 59.8,
+          "kern_total_share_pct": 18.12,
+          "ww_total_share_pct": 24.31,
+          "linux_task_share_pct": 7.29
+        }
+      },
+      "mae_jbd2_share_ww_pp": 8.12,
+      "mae_total_share_ww_pp": 4.22,
+      "mae_total_share_linux_pp": 9.34
+    }
+  }
+}

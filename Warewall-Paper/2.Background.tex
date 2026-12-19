@@ -25,7 +25,7 @@ In contrast, structural filesystem modifications, including file creation (\text
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.49\textwidth]{fig2_unseparated}
+\includegraphics[width=0.45\textwidth]{fig2_unseparated}
 \caption{Logically separated edge containers converge inside the shared \texttt{ext4/jbd2} journal. Buffered data pages pass through \texttt{cgroup v2 io.max}, whereas \texttt{jbd2} metadata commits execute in the root cgroup to prevent priority inversion, leaking up to 79.5\% of host-visible block writes and inducing cross-container P99 tail spikes.}
 \label{fig:unseparated}
 \end{figure*}
