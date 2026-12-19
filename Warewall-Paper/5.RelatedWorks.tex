@@ -14,6 +14,6 @@ FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc
 \WEARWALL adapts refill-rate conservation to host-side pacing on commodity microSD/eMMC.
 
 \noindent\textbf{Container escapes, pre-FS QoS, and syscall interposition.}
-PADLL~\cite{macedo2023padll} paces POSIX data and metadata operations before filesystem entry with dynamic rate sharing, yet meters visible operation rates rather than attributing downstream journal and writeback bytes (compared on our gate in \S\ref{sec:eval_stack}).
-Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} study container escapes, while \texttt{bypass4netns}~\cite{matsumoto2024bypass4netns}, Chronos~\cite{naeem2026chronos}, Nexpoline~\cite{yang2024nexpoline}, and Programmable Seccomp~\cite{jia2023seccomp} explore selective seccomp networking, TOCTOU holding, x86 in-process interposition, and kernel seccomp-eBPF.
+PADLL~\cite{macedo2023padll} paces POSIX operations pre-FS with dynamic sharing, yet meters visible ops rather than downstream journal/writeback bytes (\S\ref{sec:eval_stack}).
+Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} study container escapes, while \texttt{bypass4netns}~\cite{matsumoto2024bypass4netns}, Chronos~\cite{naeem2026chronos}, Nexpoline~\cite{yang2024nexpoline}, and Programmable Seccomp~\cite{jia2023seccomp} explore seccomp networking, TOCTOU holding, x86 interposition, and kernel seccomp-eBPF.
 \WEARWALL contributes closed-loop journal-aware storage admission on stock ARM64 kernels.

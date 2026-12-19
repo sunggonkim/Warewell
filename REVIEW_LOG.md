@@ -14,6 +14,7 @@ This document consolidates **all** external and internal reviews (USENIX FAST 5-
 | **v5–v6** | SOSP (`paperreview.ai`) | Weak Reject | Unified 300s (`2.50×`), Docker `2.09×`, 5×20s oracle, partial-donor conservation, `N=32` tracee RTT | Refill-rate algebra vs physical write bound conflation, no native `memcg` `io.max`, no `fast_commit`/separate `ext4`, no kernel tracepoint validation |
 | **v7–v8** | SOSP (`paperreview.ai`) + FAST 5-PC | SOSP Weak Reject / FAST 2.4/6.0 | Native rebooted `memcg` `io.max` (`12.5–17.9×` leak, `2.32×` SQLite), lossless `ftrace` GT (`4.22–4.30 pp`), `fast_commit` `fc_info` (`99.9%` fallback) | Multithread `K=32` `2τ_max` bypass, non-PSD pairwise clipping ($N \ge 3$), missing ARM64 syscalls, no `PADLL` baseline, 397w abstract, 4 bib errors, arithmetic inconsistencies |
 | **v9** | FAST 5-PC + OSDI (`paperreview.ai`) | FAST 3.4/6.0 (Borderline) / OSDI Weak Reject | `K=32` multithread blocked (`-95.0%`), exact Jacobi PSD + normalized RLS, `4 KiB kernel8.img` (`11.7–19.9×` leak, `2.22×` zero retuning), 60s all-tenant cap (`+3.8%`), 205w abstract, bib fixed | **6 Root Issues targeted in `v10` below** |
+| **v10** | FAST 5-PC + SOSP (`paperreview.ai`) | **FAST 4.0/6.0 (Weak Accept / Champion 5!)** / SOSP Weak Reject | `R1`–`R6` all resolved (`0.60 ms` FD-holder hot-restart, Hybrid `-86%`, `PADLL` 3-point sweep, `4 KiB` `3×60s` `2.34×`, 60s 3-rule `ftrace` `2.38–6.23 pp`); **0 Reject votes in FAST PC!** | `v6` vs `v10` 300s binary reconciliation, explicit host-write contract + unprivileged syscall-to-feature mapping, `3×20s` vs `3×60s` trial-length labeling, `PADLL` durable ops comparison, `F2FS` QoS-only framing, `NOTIF_RECV`-to-`/dev/shm` micro-window, **per-panel plot legends & semantic colors (`Fig 1, 4, 6, 7, 8`)** |
 
 ---
 
@@ -30,6 +31,18 @@ This document consolidates **all** external and internal reviews (USENIX FAST 5-
 
 ---
 
-## 3. Known Hardware Scope Boundaries (Explicitly Scoped in §5 Discussion)
+## 3. `v11` Final Polish & Reproducibility Sync (FAST 4.0 → Shepherded Accept + SOSP Revision)
+
+| ID | Source Reviewer | Issue | `v11` Fix | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **V11-1** | FAST Rev B/C (Top Priority) | §4.2 300s run (`832.4 KiB/s`) was from `v6` binary while `R3/R5` (`496.6 / 437–492 KiB/s`) are from `v10` | Re-ran full 300s (`none` + `WearWall`) on final unified binary (`exp_v11_300s_unified.json`): **`470.1 TPS` (`2.47×`), `7.44 ms` P99 (`-55.1%`), `1.652 GiB` (`-22.7%`), `511.4 KiB/s` solo-inferred (`249.7`/`261.7`, `-89.9%`), `696.5 KiB/s` ledger (`99.5%`), `3` forced releases, `3.20×` tx/GiB** — 100% consistent with `R3`/`R5`! | **DONE (v11)** |
+| **V11-2** | SOSP (`paperreview.ai`) + FAST Rev C/D | Explicit host-write control contract + unprivileged syscall-to-feature mapping (`ΔH, ΔM, S_meta, S_data`) + `8 KiB` floor + Eq. (4) vs damped update | Added explicit control contract in §3.1, syscall-to-feature mapping & Eq. (4) qualification in §3.2, Hybrid vs standalone scope in Abstract/§3.1 | **DONE (v11)** |
+| **V11-3** | SOSP (`paperreview.ai`) | Abstract/Conclusion lumped `3×20s` (16 KiB) and `3×60s` (4 KiB) as "60s CIs"; `F2FS` backing traffic `4.1→4.4 MiB/s` | Distinguished `3×20s` (16 KiB) vs `3×60s` (4 KiB) CIs; framed loopback `F2FS` explicitly as QoS gain (not write savings); added durable add-on ops (`183/191` vs `220/220` at `+37.9%` SQLite TPS) to `PADLL` comparison | **DONE (v11)** |
+| **V11-4** | FAST Rev D | Microsecond `NOTIF_RECV`-to-`/dev/shm` non-atomic window + R1 2-container warm-reset state | Documented 2-container R1 setup + warm-reset in §4.4 and `NOTIF_RECV`-to-`/dev/shm` window in §5 | **DONE (v11)** |
+| **V11-5** | User Visual Audit | Mismatched shared legends (`Fig 4, 7, 8`) & unexplained 6-color rainbow bars (`Fig 1b`, `Fig 7b`) | Rebuilt `Fig 1b, 4, 6, 7, 8` with per-panel top legends matching exact panel series, single swatches, grayscale-safe hatching, and semantic colors (`Solo Ref / Baselines / WearWall`, `Partial Batch / Full Coalescing`); rebuilt `Fig 2, 3` in `HITO` 1:1 TikZ style | **DONE (v11)** |
+
+---
+
+## 4. Known Hardware Scope Boundaries (Explicitly Scoped in §5 Discussion)
 - Single physical board (Raspberry Pi 5) and single microSD card (`Samsung EE4S5` 256 GB); raw-partition separate `ext4` (without resizing live `/`), industrial eMMC hardware, and multi-terabyte FTL GC aging remain explicitly scoped in §5.
 - Adversarial RLS poisoning under unmediated hidden writes correlated with Core DB is explicitly scoped in §5 (mitigated in practice by closing buffered writes via hybrid `memcg io.max` + syscall coverage).

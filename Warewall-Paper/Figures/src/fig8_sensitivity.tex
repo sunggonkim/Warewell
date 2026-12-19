@@ -25,7 +25,6 @@
     enlarge x limits=0.22,
 ]
 \draw[cGreen, densely dashed, line width=0.85pt] (axis cs:B16,350) -- (axis cs:B1024,350);
-\node[font=\scriptsize\bfseries, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt, anchor=south] at (axis cs:B64,368) {350~KiB/s cap};
 
 \addplot+[barWW]
     coordinates {(B16,301.1) (B64,308.0) (B256,339.1) (B1024,454.2)};
@@ -60,6 +59,13 @@
 \node[font=\scriptsize\bfseries, text=cBlue, anchor=south] at (axis cs:B256, 8.2) {7};
 \node[font=\scriptsize\bfseries, text=cBlue, anchor=south] at (axis cs:B1024, 0.8) {0};
 \end{axis}
+
+% Panel (a) dedicated top legend centered directly over ax1
+\node[anchor=south, font=\scriptsize, text=ink] at ($(ax1.north) + (0,0.50cm)$) {%
+  \tikz[baseline=-0.5ex]{\draw[fill=cWW, draw=ink, line width=0.45pt] (0,-0.08) rectangle (0.26,0.10);}~AtomicJSON\hspace{6pt}%
+  \tikz[baseline=-0.5ex]{\draw[cBlue, line width=1.1pt] (0,0) -- (0.32,0); \fill[cBlue] (0.16,0) circle (1.7pt);}~OTA Paces\hspace{6pt}%
+  \tikz[baseline=-0.5ex]{\draw[cGreen, densely dashed, line width=0.9pt] (0,0) -- (0.30,0);}~350~KiB/s Cap%
+};
 
 % Right: (b) Maximum Sleep Slice tau_max Sweep (Core TPS + Add-on Rate)
 \begin{axis}[
@@ -119,13 +125,11 @@
 \node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T400, 358) {317};
 \end{axis}
 
-% Shared clean top dual-axis legend above ENTIRE Figure 8 (FAST/STATOR standard!)
-\node[anchor=south, font=\scriptsize, text=ink] at ($(ax1.north west)!0.5!(ax2.north east) + (0,0.56cm)$) {%
-  \tikz[baseline=-0.5ex]{\draw[fill=cWW, draw=ink, line width=0.45pt] (0,-0.08) rectangle (0.28,0.10);}~AtomicJSON Wear (a)\hspace{9pt}%
-  \tikz[baseline=-0.5ex]{\draw[cBlue, line width=1.1pt] (0,0) -- (0.36,0); \fill[cBlue] (0.18,0) circle (1.8pt);}~OTA Paces (a)\hspace{9pt}%
-  \tikz[baseline=-0.5ex]{\draw[fill=cTeal!75, draw=ink, line width=0.45pt, postaction={pattern=dots, pattern color=white}] (0,-0.08) rectangle (0.28,0.10);}~SQLite TPS (b)\hspace{9pt}%
-  \tikz[baseline=-0.5ex]{\draw[cWW, line width=1.15pt] (0,0) -- (0.36,0); \fill[cWW] (0.14,-0.04) rectangle (0.22,0.04);}~Add-on Wear (b)\hspace{9pt}%
-  \tikz[baseline=-0.5ex]{\draw[cGreen, densely dashed, line width=0.9pt] (0,0) -- (0.36,0);}~350~KiB/s Cap%
+% Panel (b) dedicated top legend centered directly over ax2
+\node[anchor=south, font=\scriptsize, text=ink] at ($(ax2.north) + (0,0.50cm)$) {%
+  \tikz[baseline=-0.5ex]{\draw[fill=cTeal!75, draw=ink, line width=0.45pt, postaction={pattern=dots, pattern color=white}] (0,-0.08) rectangle (0.26,0.10);}~SQLite TPS\hspace{6pt}%
+  \tikz[baseline=-0.5ex]{\draw[cWW, line width=1.15pt] (0,0) -- (0.32,0); \fill[cWW] (0.12,-0.04) rectangle (0.20,0.04);}~Add-on Wear\hspace{6pt}%
+  \tikz[baseline=-0.5ex]{\draw[cGreen, densely dashed, line width=0.9pt] (0,0) -- (0.30,0);}~350~KiB/s Cap%
 };
 \end{tikzpicture}
 \end{document}

@@ -5,6 +5,7 @@
 \begin{axis}[
     fastaxis,
     ybar,
+    area legend,
     bar width=9.5pt,
     bar shift=0pt,
     width=5.6cm,
@@ -19,24 +20,22 @@
     ytick={0,200,400,600},
     yticklabel style={font=\tiny},
     enlarge x limits=0.14,
-    % Invisible matching top spacer so (a) and (b) x-axes align pixel-perfectly!
-    title={\phantom{Task/cgroup Visible}},
-    title style={font=\tiny, yshift=-3pt},
+    legend style={
+        at={(0.5,1.03)}, anchor=south,
+        legend columns=3,
+        font=\tiny, /tikz/every even column/.append style={column sep=4pt}
+    },
 ]
 \addplot+[barGreen, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
     coordinates {(Alone, 645.4) +- (0, 11.4)};
 \addplot+[barNone, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(None, 194.4) +- (0, 1.5)};
-\addplot+[barIOMax, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(IOMax, 257.6) +- (0, 7.1)};
-\addplot+[barNaive, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(Naive, 39.8) +- (0, 0.1)};
-\addplot+[barGlob, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(Global, 199.0) +- (0, 2.2)};
+    coordinates {(None, 194.4) +- (0, 1.5) (IOMax, 257.6) +- (0, 7.1) (Naive, 39.8) +- (0, 0.1) (Global, 199.0) +- (0, 2.2)};
 \addplot+[barWW, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
     coordinates {(WW, 442.2) +- (0, 12.5)};
 
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 710) {645};
+\legend{Solo Ref., Baselines, \textbf{WearWall}}
+
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 712) {645};
 \node[font=\tiny\bfseries, text=ink] at (axis cs:None, 240) {194};
 \node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 310) {258};
 \node[font=\tiny\bfseries, text=ink] at (axis cs:Naive, 85) {40};

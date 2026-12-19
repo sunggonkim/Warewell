@@ -1,0 +1,80 @@
+{
+  "none": {
+    "wall_s": 300.49,
+    "core_tps": 190.25,
+    "core_ops": 57076,
+    "core_p50_ms": 4.609,
+    "core_p99_ms": 16.579,
+    "atomic_ops": 9451,
+    "atomic_p50_ms": 29.912,
+    "atomic_p99_ms": 83.833,
+    "mqtt_ops": 9468,
+    "mqtt_p50_ms": 29.816,
+    "mqtt_p99_ms": 83.854,
+    "logger_ops": 8727,
+    "logger_paced": 0,
+    "indep_atom_kib_s": 2524.8,
+    "indep_mqtt_kib_s": 2560.0,
+    "indep_addons_kib_s": 5084.8,
+    "ledger_atom_kib_s": 2569.3,
+    "ledger_mqtt_kib_s": 2584.0,
+    "ledger_addons_kib_s": 5153.3,
+    "host_gib": 2.138,
+    "host_mib_s": 7.286,
+    "peak_1s_host_mib_s": 10.563,
+    "post_sync_drain_kib": 320.0,
+    "post_sync_drain_pct": 0.014,
+    "forced_releases_total": 0,
+    "clipped_debt_kib": 0.0,
+    "ledger_identity_atom_kib": {
+      "lhs_attrib": 772036.6,
+      "rhs_recurrence": 0.0
+    },
+    "ledger_identity_mqtt_kib": {
+      "lhs_attrib": 776479.3,
+      "rhs_recurrence": 0.0
+    },
+    "supervisor_cpu_pct": 2.47,
+    "supervisor_rss_mib": 12.77,
+    "tx_per_gib": 26693.6
+  },
+  "wearwall": {
+    "wall_s": 300.89,
+    "core_tps": 470.12,
+    "core_ops": 141035,
+    "core_p50_ms": 1.512,
+    "core_p99_ms": 7.441,
+    "atomic_ops": 936,
+    "atomic_p50_ms": 300.98,
+    "atomic_p99_ms": 633.629,
+    "mqtt_ops": 969,
+    "mqtt_p50_ms": 291.033,
+    "mqtt_p99_ms": 666.618,
+    "logger_ops": 12082,
+    "logger_paced": 369,
+    "indep_atom_kib_s": 249.7,
+    "indep_mqtt_kib_s": 261.7,
+    "indep_addons_kib_s": 511.4,
+    "ledger_atom_kib_s": 348.6,
+    "ledger_mqtt_kib_s": 347.9,
+    "ledger_addons_kib_s": 696.5,
+    "host_gib": 1.652,
+    "host_mib_s": 5.623,
+    "peak_1s_host_mib_s": 7.946,
+    "post_sync_drain_kib": 244.0,
+    "post_sync_drain_pct": 0.014,
+    "forced_releases_total": 3,
+    "clipped_debt_kib": 0.0,
+    "ledger_identity_atom_kib": {
+      "lhs_attrib": 104885.8,
+      "rhs_recurrence": 104936.5
+    },
+    "ledger_identity_mqtt_kib": {
+      "lhs_attrib": 104680.2,
+      "rhs_recurrence": 104712.9
+    },
+    "supervisor_cpu_pct": 2.25,
+    "supervisor_rss_mib": 12.77,
+    "tx_per_gib": 85357.5
+  }
+}

@@ -21,7 +21,7 @@
     xticklabel style={align=center},
     ytick={0,2,4,6,8},
     enlarge x limits=0.08,
-    legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, /tikz/every even column/.append style={column sep=6pt}},
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, /tikz/every even column/.append style={column sep=7pt}},
 ]
 \draw[cGreen, densely dashed, line width=0.85pt] (axis cs:SQLite,1.67) -- (axis cs:Xattr,1.67);
 \node[font=\scriptsize\bfseries, text=cGreen, anchor=south west, inner sep=1pt] at (axis cs:SQLite,1.92) {1.67 MiB/s ceiling};
@@ -45,7 +45,7 @@
     fastaxis,
     name=ax2,
     at={(ax1.east)}, anchor=west, xshift=1.45cm,
-    width=6.8cm,
+    width=6.9cm,
     height=3.8cm,
     xmin=0, xmax=30,
     ymin=0, ymax=4.5,
@@ -56,9 +56,9 @@
     ylabel style={yshift=-2pt},
     xtick={0,5,10,15,20,25,30},
     ytick={0,1,2,3,4},
-    legend style={at={(0.5,1.18)}, anchor=south, legend columns=2, /tikz/every even column/.append style={column sep=4pt}},
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=3pt}},
     legend image code/.code={
-      \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.20cm,0cm) (0.40cm,0cm)};
+      \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.16cm,0cm) (0.32cm,0cm)};
     },
 ]
 \fill[cTealL, opacity=0.35] (axis cs:10,0) rectangle (axis cs:20,4.5);
@@ -71,7 +71,7 @@
 
 \node[font=\scriptsize\bfseries, text=cWW, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:25.0, 4.05) {+45.7\% TPS};
 \node[font=\scriptsize, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:5.2, 4.05) {$\sum Q_i^{\text{eff}}\!\le\!3.0$};
-\legend{\textbf{Elastic SQLite}, Phased Add-on, SQLite $Q^{\text{eff}}$, Add-on $Q^{\text{eff}}$}
+\legend{\textbf{SQLite}, Add-on, $Q_{\text{DB}}^{\text{eff}}$, $Q_{\text{add}}^{\text{eff}}$}
 \end{axis}
 \end{tikzpicture}
 \end{document}

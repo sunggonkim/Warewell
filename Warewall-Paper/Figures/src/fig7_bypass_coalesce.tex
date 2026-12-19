@@ -21,9 +21,7 @@
     xticklabel style={align=center},
     ytick={0,2000,4000,6000,8000},
     enlarge x limits=0.12,
-    legend to name=fig7leg,
-    legend columns=3,
-    legend style={draw=none, fill=none, font=\scriptsize, /tikz/every even column/.append style={column sep=8pt}},
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, /tikz/every even column/.append style={column sep=7pt}},
 ]
 \draw[cGreen, densely dashed, line width=0.9pt] (axis cs:OSYNC,350) -- (axis cs:Fork4,350);
 
@@ -49,6 +47,7 @@
     name=ax2,
     at={(ax1.east)}, anchor=west, xshift=1.45cm,
     ybar,
+    area legend,
     bar width=16pt,
     bar shift=0pt,
     ymode=log,
@@ -67,19 +66,17 @@
     ytick={50,100,500,1000,5000,10000},
     yticklabels={50,100,500,1k,5k,10k},
     enlarge x limits=0.22,
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=2, /tikz/every even column/.append style={column sep=6pt}},
 ]
-\addplot+[barNaive]  coordinates {(B1, 6468)};
-\addplot+[barAmber]  coordinates {(B10, 708)};
-\addplot+[barHandle] coordinates {(B100, 116)};
-\addplot+[barWW]     coordinates {(B400, 76)};
+\addplot+[barNone] coordinates {(B1, 6468) (B10, 708) (B100, 116)};
+\addplot+[barWW]   coordinates {(B400, 76)};
 
-\node[font=\scriptsize\bfseries, text=cNaive] at (axis cs:B1, 12200) {6,468};
+\legend{Partial Batch, \textbf{Full Coalescing (85$\times$)}}
+
+\node[font=\scriptsize\bfseries, text=ink] at (axis cs:B1, 12200) {6,468};
 \node[font=\scriptsize\bfseries, text=ink] at (axis cs:B10, 1300) {708};
 \node[font=\scriptsize\bfseries, text=ink] at (axis cs:B100, 220) {116};
 \node[font=\scriptsize\bfseries, text=cWW] at (axis cs:B400, 145) {76 (85$\times$)};
 \end{axis}
-
-% Shared centered top legend above ENTIRE two-panel figure!
-\node[anchor=south] at ($(ax1.north west)!0.5!(ax2.north east) + (0,0.44cm)$) {\pgfplotslegendfromname{fig7leg}};
 \end{tikzpicture}
 \end{document}

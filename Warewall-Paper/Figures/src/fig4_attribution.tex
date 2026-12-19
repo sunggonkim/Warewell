@@ -7,6 +7,7 @@
     fastaxis,
     name=ax1,
     ybar,
+    area legend,
     bar width=16pt,
     bar shift=0pt,
     width=6.9cm,
@@ -21,6 +22,7 @@
     xticklabel style={align=center},
     ytick={0,20,40,60},
     enlarge x limits=0.22,
+    legend style={at={(0.5,1.20)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=3pt}},
 ]
 \addplot+[barNone, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.7pt}]
     coordinates {(Linux, 51.70) +- (0, 16.24)};
@@ -30,6 +32,8 @@
     coordinates {(OpenWW, 4.36) +- (0, 3.17)};
 \addplot+[barWW, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.7pt}]
     coordinates {(ClosedWW, 4.53) +- (0, 3.16)};
+
+\legend{Linux, Handle, WW Open, \textbf{WW Closed}}
 
 \node[font=\scriptsize\bfseries, text=ink] at (axis cs:Linux, 73.0) {51.7};
 \node[font=\scriptsize\bfseries, text=ink] at (axis cs:Handle, 14.5) {7.6};
@@ -57,9 +61,7 @@
     xticklabel style={align=center},
     ytick={0,25,50,75,100},
     enlarge x limits=0.18,
-    legend to name=fig4leg,
-    legend columns=5,
-    legend style={draw=none, fill=none, font=\scriptsize, /tikz/every even column/.append style={column sep=8pt}},
+    legend style={at={(0.5,1.20)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=4pt}},
 ]
 \addplot+[barGreen]  coordinates {(OOS1,75.3) (OOS2,75.0) (OOS3,59.3) (OOS4,81.8)};
 \addplot+[barNone]   coordinates {(OOS1,15.9) (OOS2,16.1) (OOS3,66.2) (OOS4,0.1)};
@@ -67,8 +69,5 @@
 \addplot+[barWW]     coordinates {(OOS1,77.1) (OOS2,77.0) (OOS3,73.0) (OOS4,82.3)};
 \legend{Phys. Diff. GT, Linux Default, Handle-Only, \textbf{WearWall}}
 \end{axis}
-
-% Shared centered top legend above ENTIRE two-panel figure (FAST/STATOR standard!)
-\node[anchor=south] at ($(ax1.north west)!0.5!(ax2.north east) + (0,0.46cm)$) {\pgfplotslegendfromname{fig4leg}};
 \end{tikzpicture}
 \end{document}
