@@ -1,0 +1,235 @@
+{
+  "kernel": "6.18.50+rpt-rpi-v8",
+  "pagesize": 4096,
+  "part1_4k_3x60s": {
+    "none": {
+      "core_tps_mean": 195.7,
+      "core_tps_ci95": 7.17,
+      "core_p99_mean": 13.73,
+      "core_p99_ci95": 6.65,
+      "host_mib_s_mean": 7.37,
+      "host_mib_s_ci95": 0.26,
+      "trials": [
+        {
+          "core_tps": 193.11,
+          "core_p99_ms": 14.466,
+          "atomic_ops": 1889,
+          "mqtt_ops": 1892,
+          "host_mib_s": 7.33
+        },
+        {
+          "core_tps": 198.81,
+          "core_p99_ms": 10.765,
+          "atomic_ops": 1931,
+          "mqtt_ops": 1932,
+          "host_mib_s": 7.49
+        },
+        {
+          "core_tps": 195.18,
+          "core_p99_ms": 15.962,
+          "atomic_ops": 1957,
+          "mqtt_ops": 1952,
+          "host_mib_s": 7.293
+        }
+      ]
+    },
+    "native_memcg_iomax": {
+      "core_tps_mean": 196.05,
+      "core_tps_ci95": 12.73,
+      "core_p99_mean": 13.45,
+      "core_p99_ci95": 9.9,
+      "host_mib_s_mean": 7.41,
+      "host_mib_s_ci95": 0.48,
+      "trials": [
+        {
+          "core_tps": 190.93,
+          "core_p99_ms": 17.396,
+          "atomic_ops": 1844,
+          "mqtt_ops": 1846,
+          "host_mib_s": 7.478
+        },
+        {
+          "core_tps": 196.05,
+          "core_p99_ms": 13.53,
+          "atomic_ops": 1916,
+          "mqtt_ops": 1919,
+          "host_mib_s": 7.192
+        },
+        {
+          "core_tps": 201.18,
+          "core_p99_ms": 9.426,
+          "atomic_ops": 2023,
+          "mqtt_ops": 2025,
+          "host_mib_s": 7.556
+        }
+      ]
+    },
+    "wearwall": {
+      "core_tps_mean": 458.97,
+      "core_tps_ci95": 7.43,
+      "core_p99_mean": 7.43,
+      "core_p99_ci95": 0.11,
+      "host_mib_s_mean": 5.72,
+      "host_mib_s_ci95": 0.08,
+      "trials": [
+        {
+          "core_tps": 457.48,
+          "core_p99_ms": 7.39,
+          "atomic_ops": 193,
+          "mqtt_ops": 184,
+          "host_mib_s": 5.708
+        },
+        {
+          "core_tps": 457.01,
+          "core_p99_ms": 7.428,
+          "atomic_ops": 195,
+          "mqtt_ops": 193,
+          "host_mib_s": 5.749
+        },
+        {
+          "core_tps": 462.41,
+          "core_p99_ms": 7.481,
+          "atomic_ops": 203,
+          "mqtt_ops": 201,
+          "host_mib_s": 5.69
+        }
+      ]
+    }
+  },
+  "part2_60s_ftrace_sensitivity": {
+    "wall_s": 60.6,
+    "ftrace_overrun": 0,
+    "ftrace_dropped": 0,
+    "tx_count": 3218,
+    "allocation_sensitivity": {
+      "dirtied_block_prop": {
+        "ww_mae_pp": 2.38,
+        "linux_mae_pp": 8.38,
+        "per_tenant": {
+          "core_sqlite": {
+            "kern_kib_s": 4052.1,
+            "ww_kib_s": 3805.6,
+            "kern_share_pct": 71.17,
+            "ww_share_pct": 66.41
+          },
+          "atomic_json": {
+            "kern_kib_s": 231.6,
+            "ww_kib_s": 348.4,
+            "kern_share_pct": 4.07,
+            "ww_share_pct": 6.08
+          },
+          "mqtt_spool": {
+            "kern_kib_s": 220.9,
+            "ww_kib_s": 349.2,
+            "kern_share_pct": 3.88,
+            "ww_share_pct": 6.09
+          },
+          "sensor_log": {
+            "kern_kib_s": 1188.7,
+            "ww_kib_s": 1227.1,
+            "kern_share_pct": 20.88,
+            "ww_share_pct": 21.41
+          }
+        }
+      },
+      "handle_count_prop": {
+        "ww_mae_pp": 6.23,
+        "linux_mae_pp": 4.53,
+        "per_tenant": {
+          "core_sqlite": {
+            "kern_kib_s": 4390.8,
+            "ww_kib_s": 3805.6,
+            "kern_share_pct": 78.87,
+            "ww_share_pct": 66.41
+          },
+          "atomic_json": {
+            "kern_kib_s": 79.9,
+            "ww_kib_s": 348.4,
+            "kern_share_pct": 1.43,
+            "ww_share_pct": 6.08
+          },
+          "mqtt_spool": {
+            "kern_kib_s": 77.9,
+            "ww_kib_s": 349.2,
+            "kern_share_pct": 1.4,
+            "ww_share_pct": 6.09
+          },
+          "sensor_log": {
+            "kern_kib_s": 1018.7,
+            "ww_kib_s": 1227.1,
+            "kern_share_pct": 18.3,
+            "ww_share_pct": 21.41
+          }
+        }
+      },
+      "equal_overhead_split": {
+        "ww_mae_pp": 3.45,
+        "linux_mae_pp": 7.31,
+        "per_tenant": {
+          "core_sqlite": {
+            "kern_kib_s": 4096.1,
+            "ww_kib_s": 3805.6,
+            "kern_share_pct": 73.31,
+            "ww_share_pct": 66.41
+          },
+          "atomic_json": {
+            "kern_kib_s": 208.3,
+            "ww_kib_s": 348.4,
+            "kern_share_pct": 3.73,
+            "ww_share_pct": 6.08
+          },
+          "mqtt_spool": {
+            "kern_kib_s": 199.0,
+            "ww_kib_s": 349.2,
+            "kern_share_pct": 3.56,
+            "ww_share_pct": 6.09
+          },
+          "sensor_log": {
+            "kern_kib_s": 1083.7,
+            "ww_kib_s": 1227.1,
+            "kern_share_pct": 19.4,
+            "ww_share_pct": 21.41
+          }
+        }
+      }
+    },
+    "windowed_10s_addons": [
+      {
+        "window_s": "0-10",
+        "kern_atom_kib_s": 239.7,
+        "kern_mqtt_kib_s": 231.6,
+        "kern_addons_sum_kib_s": 471.3
+      },
+      {
+        "window_s": "10-20",
+        "kern_atom_kib_s": 254.7,
+        "kern_mqtt_kib_s": 237.7,
+        "kern_addons_sum_kib_s": 492.4
+      },
+      {
+        "window_s": "20-30",
+        "kern_atom_kib_s": 233.3,
+        "kern_mqtt_kib_s": 209.1,
+        "kern_addons_sum_kib_s": 442.4
+      },
+      {
+        "window_s": "30-40",
+        "kern_atom_kib_s": 217.0,
+        "kern_mqtt_kib_s": 220.5,
+        "kern_addons_sum_kib_s": 437.5
+      },
+      {
+        "window_s": "40-50",
+        "kern_atom_kib_s": 228.6,
+        "kern_mqtt_kib_s": 214.8,
+        "kern_addons_sum_kib_s": 443.4
+      },
+      {
+        "window_s": "50-60",
+        "kern_atom_kib_s": 230.0,
+        "kern_mqtt_kib_s": 225.3,
+        "kern_addons_sum_kib_s": 455.3
+      }
+    ]
+  }
+}

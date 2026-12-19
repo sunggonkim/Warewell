@@ -6,16 +6,20 @@ BIN_GATE        = bin/wearwall_gate
 BIN_WORK        = bin/workloads
 BIN_SHIM        = bin/wearwall_shim
 BIN_WORK_STATIC = bin/workloads_static
+BIN_FDHOLDER    = bin/wearwall_fdholder
 
 .PHONY: all clean bpf
 
-all: $(BIN_GATE) $(BIN_WORK) $(BIN_SHIM) $(BIN_WORK_STATIC)
+all: $(BIN_GATE) $(BIN_WORK) $(BIN_SHIM) $(BIN_WORK_STATIC) $(BIN_FDHOLDER)
 
 bin:
 	mkdir -p bin
 
 $(BIN_GATE): src/wearwall_gate.c | bin
 	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
+
+$(BIN_FDHOLDER): src/wearwall_fdholder.c | bin
+	$(CC) $(CFLAGS) $< -o $@
 
 $(BIN_WORK): src/workloads.c | bin
 	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)

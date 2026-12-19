@@ -215,6 +215,7 @@ struct tenant_state {
     uint64_t safety_net_pulses;
 
     /* Pacing & overhead telemetry */
+    uint64_t *inflight_ids; /* v10: /dev/shm mmap'd ring of in-flight notif IDs for SIGKILL recovery */
     uint64_t notif_count;
     uint64_t paced_count;
     uint64_t re_deferred_count;
@@ -256,9 +257,11 @@ static uint64_t g_page_size = 4096;
 static uint64_t g_fs_bsize = 4096;
 static const char *g_timeseries_path = NULL;
 static const char *g_daemon_sock_path = NULL;
+static const char *g_fdholder_sock_path = NULL; /* v10: Hot-restart FD-holder socket */
 static const char *g_block_dev = "mmcblk0";
 static const char *g_jbd2_dev  = "mmcblk0p2-8";
 static int g_fast_commit_mode  = 0; /* v9: 1 = 4 KiB/tx floor for ext4 fast_commit */
+static double g_padll_cost_bytes = 16384.0; /* v10: configurable fixed-cost sweep for padll_fixed */
 static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
 
 /* v9: Exact Cyclic Jacobi Eigendecomposition PSD Projection for N x N symmetric covariance P.
@@ -770,7 +773,7 @@ static uint64_t compute_admission_delay_ns(struct tenant_state *ts, int is_sync,
      *   handler re-checks token eligibility and reserves op_cost strictly at release! */
     pthread_mutex_lock(&ts->mu);
     double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-    double op_cost = (g_mode == MODE_PADLL_FIXED) ? 16384.0 : (raw_op_cost * scale);
+    double op_cost = (g_mode == MODE_PADLL_FIXED) ? g_padll_cost_bytes : (raw_op_cost * scale);
     double q_bps = ts->eff_budget_bps;
     if (q_bps < 10000.0) q_bps = 10000.0;
 
@@ -815,7 +818,7 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
     }
     pthread_mutex_lock(&ts->mu);
     double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-    double op_cost = (g_mode == MODE_PADLL_FIXED) ? 16384.0 : (dr->raw_cost * scale);
+    double op_cost = (g_mode == MODE_PADLL_FIXED) ? g_padll_cost_bytes : (dr->raw_cost * scale);
     double gate_cost = (op_cost > 0.0) ? op_cost : (dr->is_sync ? 4096.0 : 0.0);
     double q_bps = ts->eff_budget_bps;
     if (q_bps < 10000.0) q_bps = 10000.0;
@@ -930,6 +933,11 @@ static void *tenant_supervisor_thread(void *arg)
                     resp.id = dr.id;
                     resp.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
                     (void)ioctl(ts->listener_fd, SECCOMP_IOCTL_NOTIF_SEND, &resp);
+                    if (ts->inflight_ids) {
+                        for (int s = 0; s < 64; s++) {
+                            if (ts->inflight_ids[s] == dr.id) { ts->inflight_ids[s] = 0; break; }
+                        }
+                    }
                     uint64_t t_e = mono_ns();
                     record_ovhd_sample(ts, t_e - t_s);
                 }
@@ -946,6 +954,11 @@ static void *tenant_supervisor_thread(void *arg)
                     if (errno == EINTR || errno == ENOENT || errno == EAGAIN) continue;
                     got_hup = 1;
                     continue;
+                }
+                if (ts->inflight_ids) {
+                    for (int s = 0; s < 64; s++) {
+                        if (ts->inflight_ids[s] == 0) { ts->inflight_ids[s] = req.id; break; }
+                    }
                 }
 
                 uint64_t t0 = mono_ns();
@@ -1080,6 +1093,11 @@ static void *tenant_supervisor_thread(void *arg)
                     resp.id = req.id;
                     resp.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
                     (void)ioctl(ts->listener_fd, SECCOMP_IOCTL_NOTIF_SEND, &resp);
+                    if (ts->inflight_ids) {
+                        for (int s = 0; s < 64; s++) {
+                            if (ts->inflight_ids[s] == req.id) { ts->inflight_ids[s] = 0; break; }
+                        }
+                    }
                     uint64_t t_done = mono_ns();
                     record_ovhd_sample(ts, t_done - t0);
                 } else {
@@ -1576,10 +1594,10 @@ static void *telemetry_thread(void *arg)
                 double residual = g_residual_debit ? (target_actual - charged_win[i]) : 0.0;
 
                 pthread_mutex_lock(&ts->mu);
-                /* v4/v5/v9: Refill tokens in reconcile_thread for un-gated O_SYNC OR pure buffered
+                /* v4/v5/v9/v10: Refill & debit tokens for un-gated O_SYNC OR pure buffered
                  * write() loops (which never re-enter Layer 2 after openat(O_WRONLY/O_SYNC)). */
                 int ungated_writer = (raw_scores[i] == 0.0 &&
-                                      (ts->o_sync_opens > 0 || ts->pending_dirty_bytes > 2.0 * ts->cfg.burst_bytes));
+                                      (ts->o_sync_opens > 0 || ts->pending_dirty_bytes > ts->cfg.burst_bytes));
                 if (ungated_writer) {
                     if (ts->last_refill_ns == 0) ts->last_refill_ns = now;
                     double dt_ref = (double)(now - ts->last_refill_ns) * 1e-9;
@@ -1592,9 +1610,9 @@ static void *telemetry_thread(void *arg)
                         ts->last_refill_ns = now;
                     }
                 }
-                /* Also debit newly dirtied async-buffered bytes on ungated O_WRONLY storms */
-                if (raw_scores[i] == 0.0 && ts->o_sync_opens == 0 && !used_iostat_arr[i] &&
-                    dwb_arr[i] > 0.0 && ts->pending_dirty_bytes > 2.0 * ts->cfg.burst_bytes) {
+                /* Debit newly dirtied async-buffered bytes on ungated O_WRONLY storms */
+                if (raw_scores[i] == 0.0 && ts->o_sync_opens == 0 &&
+                    dwb_arr[i] > 0.0 && ts->pending_dirty_bytes > ts->cfg.burst_bytes) {
                     residual += dwb_arr[i];
                 }
                 ts->tokens -= residual;
@@ -1714,6 +1732,92 @@ static int parse_tenant_spec(const char *spec, struct tenant_cfg *cfg)
     return (argc > 0) ? 0 : -1;
 }
 
+struct fdh_msg { uint32_t op; int32_t slot; int32_t pid; };
+
+static int fdh_connect(const char *path)
+{
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    struct sockaddr_un a = {0};
+    a.sun_family = AF_UNIX;
+    snprintf(a.sun_path, sizeof(a.sun_path), "%s", path);
+    if (connect(s, (struct sockaddr *)&a, sizeof(a)) < 0) { close(s); return -1; }
+    return s;
+}
+
+static void fdh_store(const char *path, int slot, pid_t pid, int fd)
+{
+    int s = fdh_connect(path);
+    if (s < 0) return;
+    struct fdh_msg m = { .op = 1, .slot = slot, .pid = (int32_t)pid };
+    struct msghdr msg = {0};
+    struct iovec iov = { .iov_base = &m, .iov_len = sizeof(m) };
+    char cbuf[CMSG_SPACE(sizeof(int))];
+    memset(cbuf, 0, sizeof(cbuf));
+    msg.msg_iov = &iov; msg.msg_iovlen = 1;
+    msg.msg_control = cbuf; msg.msg_controllen = sizeof(cbuf);
+    struct cmsghdr *cm = CMSG_FIRSTHDR(&msg);
+    cm->cmsg_level = SOL_SOCKET; cm->cmsg_type = SCM_RIGHTS; cm->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(cm), &fd, sizeof(int));
+    (void)sendmsg(s, &msg, MSG_NOSIGNAL);
+    close(s);
+}
+
+static int fdh_restore(const char *path)
+{
+    int s = fdh_connect(path);
+    if (s < 0) return 0;
+    struct fdh_msg req = { .op = 2, .slot = 0, .pid = 0 };
+    if (send(s, &req, sizeof(req), MSG_NOSIGNAL) != (ssize_t)sizeof(req)) { close(s); return 0; }
+    int count = 0;
+    while (1) {
+        struct fdh_msg rep;
+        struct msghdr msg = {0};
+        struct iovec iov = { .iov_base = &rep, .iov_len = sizeof(rep) };
+        char cbuf[CMSG_SPACE(sizeof(int))];
+        msg.msg_iov = &iov; msg.msg_iovlen = 1;
+        msg.msg_control = cbuf; msg.msg_controllen = sizeof(cbuf);
+        ssize_t n = recvmsg(s, &msg, 0);
+        if (n != (ssize_t)sizeof(rep) || rep.slot < 0) break;
+        int rfd = -1;
+        struct cmsghdr *cm = CMSG_FIRSTHDR(&msg);
+        if (cm && cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS)
+            memcpy(&rfd, CMSG_DATA(cm), sizeof(int));
+        if (rfd >= 0 && rep.slot < g_num_tenants && g_tenants[rep.slot].listener_fd < 0) {
+            g_tenants[rep.slot].pid = (pid_t)rep.pid;
+            g_tenants[rep.slot].listener_fd = rfd;
+            /* v10: Sweep any in-flight notif IDs interrupted by SIGKILL so zero tracees hang! */
+            char shmp[64];
+            snprintf(shmp, sizeof(shmp), "/dev/shm/ww_inflight_%d", rep.slot);
+            int sfd = open(shmp, O_RDWR | O_CREAT, 0666);
+            if (sfd >= 0) {
+                if (ftruncate(sfd, 64 * sizeof(uint64_t)) == 0) {
+                    uint64_t *arr = mmap(NULL, 64 * sizeof(uint64_t), PROT_READ | PROT_WRITE, MAP_SHARED, sfd, 0);
+                    if (arr != MAP_FAILED) {
+                        g_tenants[rep.slot].inflight_ids = arr;
+                        for (int s = 0; s < 64; s++) {
+                            if (arr[s] != 0) {
+                                struct seccomp_notif_resp rp = {0};
+                                rp.id = arr[s];
+                                rp.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
+                                (void)ioctl(rfd, SECCOMP_IOCTL_NOTIF_SEND, &rp);
+                                arr[s] = 0;
+                            }
+                        }
+                    }
+                }
+                close(sfd);
+            }
+            pthread_create(&g_tenants[rep.slot].thread, NULL, tenant_supervisor_thread, &g_tenants[rep.slot]);
+            count++;
+        } else if (rfd >= 0) {
+            close(rfd);
+        }
+    }
+    close(s);
+    return count;
+}
+
 int main(int argc, char **argv)
 {
     const char *out_path = NULL;
@@ -1762,6 +1866,10 @@ int main(int argc, char **argv)
             g_residual_debit = 0;
         } else if (strcmp(argv[i], "--fast-commit") == 0) {
             g_fast_commit_mode = 1;
+        } else if (strcmp(argv[i], "--padll-cost-bytes") == 0 && i + 1 < argc) {
+            g_padll_cost_bytes = atof(argv[++i]);
+        } else if (strcmp(argv[i], "--fdholder-sock") == 0 && i + 1 < argc) {
+            g_fdholder_sock_path = argv[++i];
         } else if (strcmp(argv[i], "--daemon-sock") == 0 && i + 1 < argc) {
             g_daemon_sock_path = argv[++i];
         } else if (strcmp(argv[i], "--block-dev") == 0 && i + 1 < argc) {
@@ -1826,7 +1934,8 @@ int main(int argc, char **argv)
 
         int client_fds[MAX_TENANTS];
         int attached = 0;
-        while (attached < g_num_tenants) {
+        int restored = g_fdholder_sock_path ? fdh_restore(g_fdholder_sock_path) : 0;
+        while ((attached + restored) < g_num_tenants) {
             int cfd = accept(lsock, NULL, NULL);
             if (cfd < 0) { if (errno == EINTR) continue; perror("accept"); return 1; }
 
@@ -1866,6 +1975,19 @@ int main(int argc, char **argv)
             }
             g_tenants[matched].pid = cred.pid;
             g_tenants[matched].listener_fd = nfd;
+            if (g_fdholder_sock_path) {
+                char shmp[64];
+                snprintf(shmp, sizeof(shmp), "/dev/shm/ww_inflight_%d", matched);
+                int sfd = open(shmp, O_RDWR | O_CREAT | O_TRUNC, 0666);
+                if (sfd >= 0) {
+                    if (ftruncate(sfd, 64 * sizeof(uint64_t)) == 0) {
+                        uint64_t *arr = mmap(NULL, 64 * sizeof(uint64_t), PROT_READ | PROT_WRITE, MAP_SHARED, sfd, 0);
+                        if (arr != MAP_FAILED) g_tenants[matched].inflight_ids = arr;
+                    }
+                    close(sfd);
+                }
+                fdh_store(g_fdholder_sock_path, matched, cred.pid, nfd);
+            }
             pthread_create(&g_tenants[matched].thread, NULL, tenant_supervisor_thread, &g_tenants[matched]);
             client_fds[attached++] = cfd;
         }

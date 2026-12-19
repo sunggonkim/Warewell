@@ -5,12 +5,12 @@
 Stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and disables \texttt{CONFIG\_BPF\_LSM}, preventing CO-RE eBPF attachment without recompiling (though legacy non-BTF \texttt{BPF\_PROG\_TYPE\_TRACEPOINT} remains possible with \texttt{CAP\_BPF}).
 \WEARWALL's unprivileged 50~ms backend and BPF \texttt{io\_uring\_setup -EPERM} run out-of-the-box, while \texttt{/sys/kernel/tracing} acts as a validation oracle (\S\ref{sec:eval_attrib}).
 Procfs scanning scales as $O(\text{total\_pids})$ (12.68\% of one core at $N=32$), whereas \texttt{cgroup v2 io.stat} reduces polling to $O(N)$.
-To tolerate supervisor restarts without \texttt{-ENOSYS} on trapped syscalls, production setups can persist listener FDs via \texttt{systemd FDStore} (\texttt{sd\_pid\_notify\_with\_fds}), while Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} enables selective \texttt{IORING\_OP\_FSYNC} pacing.
+\texttt{wearwall\_fdholder} prevents \texttt{-ENOSYS} across supervisor \texttt{SIGKILL} restarts (\S\ref{sec:eval_docker}), while Linux 7.0 \texttt{io\_uring\_register\_\allowbreak bpf\_filter\_task} enables selective \texttt{IORING\_OP\_FSYNC} pacing.
 
 \noindent\textbf{NVMe scoping, media diversity, and endurance framing.}
-Tracee RTT averages 10.42~$\mu$s (7.28~$\mu$s P50 unloaded, 23.0~$\mu$s at $N = 32$), adding $<$0.8\% on microSD/eMMC (1.5 to 7.2~ms syncs) vs.\ 20.8\% on 50~$\mu$s NVMe flushes.
-While \S\ref{sec:eval_docker} validates both 16~KiB and 4~KiB kernels, native \texttt{memcg} \texttt{io.max}, \texttt{fast\_commit}, and native 4~KiB \texttt{F2FS}, evaluating raw-partition separate \texttt{ext4}, industrial eMMC hardware, and multi-terabyte FTL GC aging remains open.
-Therefore, our primary claims center on directly measured host-write reduction and service isolation, with 50~TBW day figures presented strictly as conditional host-write projections ($\text{WAF}_{\text{FTL}}=1$).
+Tracee RTT averages 10.42~$\mu$s (7.28~$\mu$s P50 unloaded, 23.0~$\mu$s P50 / 94.0~$\mu$s P99 at $N = 32$), adding $<$0.8\% P50 (3.1\% P99) on 3.05~ms microSD syncs vs.\ 20.8\% on 50~$\mu$s NVMe flushes.
+While \S\ref{sec:eval_docker} validates native 16~KiB and 4~KiB kernels, native \texttt{memcg} \texttt{io.max}, and loopback \texttt{fast\_commit}/\texttt{F2FS}, evaluating raw-partition separate \texttt{ext4}, industrial eMMC hardware, adversarial hidden-write RLS poisoning, and multi-terabyte FTL GC aging remains open.
+Therefore, we distinguish QoS isolation mode (8.0~MiB/s Core DB) from endurance-cap mode (1.50~MiB/s aggregate cap, +3.8\% over 60~s) and present 50~TBW day figures strictly as conditional host-write projections ($\text{WAF}_{\text{FTL}}=1$).
 
 \noindent\textbf{Intra-tenant locks and paced-app trade-offs.}
 Pre-syscall deferral retains zero filesystem locks from the deferred call, yet pausing at \texttt{fsync()} shifts latency onto paced add-ons (173 to 184~ms P50, 430 to 499~ms P99) and delays sibling connections inside that container if it retains an advisory lock (\textit{SQLite} \texttt{WAL\_WRITE\_LOCK}), so core DBs receive generous quotas (8.0~MiB/s).

@@ -1,0 +1,95 @@
+{
+  "kernel": "6.18.50+rpt-rpi-2712",
+  "pagesize": 16384,
+  "part1_fdholder_hot_restart": {
+    "sigkill_injected_at_s": 5.0,
+    "supervisor_respawn_ms": 0.6,
+    "core_exit_code": 0,
+    "atom_exit_code": 0,
+    "enosys_errors": 0,
+    "core_tps_across_sigkill": 552.18,
+    "core_ops_completed": 8843,
+    "core_p99_ms": 8.348,
+    "atom_ops_completed": 88,
+    "post_restart_host_mib_s": 4.629
+  },
+  "part2_buffered_write": {
+    "none": {
+      "wall_s": 15.02,
+      "host_incl_drain_kib_s": 2356.6,
+      "safety_pulses": 0
+    },
+    "hybrid_memcg_iomax_plus_ww": {
+      "wall_s": 109.26,
+      "host_incl_drain_kib_s": 329.7,
+      "safety_pulses": 1
+    },
+    "wearwall_standalone_guard": {
+      "wall_s": 16.58,
+      "host_incl_drain_kib_s": 2013.3,
+      "safety_pulses": 1
+    }
+  },
+  "part3_padll_sweep_60s": {
+    "padll_16k": {
+      "core_tps": 452.41,
+      "core_p99_ms": 7.452,
+      "core_paced": 101,
+      "sensor_ops": 2463,
+      "sensor_paced": 0,
+      "atomic_ops": 329,
+      "mqtt_ops": 329,
+      "indep_addons_kib_s": 879.7,
+      "ledger_addons_kib_s": 1127.7,
+      "host_mib_s": 5.742
+    },
+    "padll_24k": {
+      "core_tps": 339.47,
+      "core_p99_ms": 7.502,
+      "core_paced": 10497,
+      "sensor_ops": 2549,
+      "sensor_paced": 0,
+      "atomic_ops": 220,
+      "mqtt_ops": 220,
+      "indep_addons_kib_s": 586.2,
+      "ledger_addons_kib_s": 760.9,
+      "host_mib_s": 4.668
+    },
+    "padll_80k": {
+      "core_tps": 101.98,
+      "core_p99_ms": 13.913,
+      "core_paced": 6100,
+      "sensor_ops": 1153,
+      "sensor_paced": 1148,
+      "atomic_ops": 37,
+      "mqtt_ops": 37,
+      "indep_addons_kib_s": 95.1,
+      "ledger_addons_kib_s": 95.1,
+      "host_mib_s": 1.589
+    },
+    "wearwall_open": {
+      "core_tps": 416.18,
+      "core_p99_ms": 7.94,
+      "core_paced": 0,
+      "sensor_ops": 2336,
+      "sensor_paced": 0,
+      "atomic_ops": 579,
+      "mqtt_ops": 579,
+      "indep_addons_kib_s": 1549.9,
+      "ledger_addons_kib_s": 1605.1,
+      "host_mib_s": 5.782
+    },
+    "wearwall_closed": {
+      "core_tps": 468.26,
+      "core_p99_ms": 7.368,
+      "core_paced": 2,
+      "sensor_ops": 2419,
+      "sensor_paced": 63,
+      "atomic_ops": 183,
+      "mqtt_ops": 191,
+      "indep_addons_kib_s": 496.6,
+      "ledger_addons_kib_s": 693.3,
+      "host_mib_s": 5.628
+    }
+  }
+}

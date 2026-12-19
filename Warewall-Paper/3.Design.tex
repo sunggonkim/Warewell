@@ -13,7 +13,7 @@ Kernel root compromise and direct raw block device access (\texttt{/dev/mmcblk0}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.41\textwidth]{fig3_arch}
+\includegraphics[width=0.39\textwidth]{fig3_arch}
 \caption{\WEARWALL three-layer architecture. Layer~1 collects 50~ms host block, journal, and socket-immune data telemetry (with optional privileged eBPF CO-RE). Layer~2 intercepts metadata and sync syscalls at userspace entry via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with two-phase wakeup re-checking before any kernel journal lock is acquired. Layer~3 reconciles host writes via $S_{\text{meta}}$/$S_{\text{data}}$ conservation, delayed-writeback tracking, covariance-gated MAP-RLS ($\lambda_i \in [0.05, 3.5]$), and residual debiting.}
 \label{fig:arch}
 \end{figure*}
@@ -120,8 +120,9 @@ When a syscall arrives and $T_i \ge c_{\text{gate}}$ (where $c_{\text{gate}} = \
 When $T_i < c_{\text{gate}}$, Layer~2 defers the entry without deducting tokens, computes wake delay $\Delta t = \min(\tau_{\max}, (c_{\text{gate}} - T_i)/Q_i^{\text{eff}})$ (default $\tau_{\max} = 200$~ms), pushes it onto the min-heap, arms \texttt{timerfd}, and returns to \texttt{epoll\_wait()}.
 Upon timer expiration, Layer~2 executes a strict two-phase wakeup re-check by refilling $T_i$, verifying $T_i \ge c_{\text{gate}}$ or a per-container serialized single liveness token (permitting at most one forced release per container per $\max(2\tau_{\max}, c_{\text{gate}}/Q_i^{\text{eff}})$ interval, preventing $K$-thread bypasses, \S\ref{sec:eval_docker}), re-deferring if depleted, and deducting tokens upon release.
 Because every admitted or forced release subtracts cost from $T_i$ (or enters clipped debt $\Delta_{\text{clip}, i}$ at $-4 B_i$), Layer~2 satisfies the per-tenant ledger-debit recurrence $\sum_t \hat{D}_i(t) \equiv B_i + R_{i,\text{net}} - T_i(T) + \Delta_{\text{clip}, i}$ (verified per add-on to 0.012\% to 0.015\% over 300~s in \S\ref{sec:eval_stack}).
-For pure asynchronous buffered writers (\texttt{openat(O\_WRONLY)} without \texttt{fsync}), \WEARWALL composes with native \texttt{memcg} \texttt{io.max} (data throttled by \texttt{io.max}, metadata/journal paced by \WEARWALL) and adds a fallback \texttt{pending\_dirty} pulse guard when \texttt{memcg} is disabled.
-Under supervisor crash, Linux returns \texttt{-ENOSYS} on trapped syscalls unless listener FDs are persisted externally (e.g., via \texttt{systemd FDStore}, \S\ref{sec:discussion}).
+For pure asynchronous buffered writers (\texttt{openat(O\_WRONLY)} without \texttt{fsync}), \WEARWALL composes with native \texttt{memcg} \texttt{io.max} (data throttled by \texttt{io.max}, metadata/journal paced by \WEARWALL, \S\ref{sec:eval_docker}).
+To prevent permanent \texttt{-ENOSYS} on trapped syscalls if the supervisor crashes, a 138-line FD-holder daemon (\texttt{wearwall\_fdholder}) retains open duplicates of every listener FD via \texttt{SCM\_RIGHTS} while \WEARWALL mirrors in-flight notification IDs in a \texttt{/dev/shm} ring.
+On hot-restart (\texttt{-{}-fdholder-sock}), the restarted gate restores all FDs and sweeps interrupted IDs with \texttt{CONTINUE} in $<$1~ms (\S\ref{sec:eval_docker}).
 Other threads in the same or sibling containers continue receiving low-latency responses with zero head-of-line blocking.
 
 \noindent\textbf{Killable wait semantics and signal safety.}
@@ -140,7 +141,7 @@ Although a paced container retains zero kernel VFS/\texttt{jbd2} locks and canno
 \subsection{Implementation and OCI Runtime Integration}
 \label{sec:design_impl}
 
-We implement \WEARWALL in 2,004 lines of C (\texttt{src/wearwall\_gate.c}, up to 40 containers, configurable \texttt{-{}-block-dev}/\texttt{-{}-jbd2-dev}), 145 lines of static C (\texttt{src/wearwall\_shim.c}), and 1,175 lines of C (\texttt{src/workloads.c}), plus an optional 296-line privileged eBPF CO-RE extension (\texttt{bpf/wearwall\_attrib.bpf.c}), compiling cleanly with \texttt{gcc -O2 -Wall -Wextra} on ARM64 Linux 6.18.
+We implement \WEARWALL in 2,180 lines of C (\texttt{src/wearwall\_gate.c}, up to 40 containers), 138 lines of C (\texttt{src/wearwall\_fdholder.c}), 145 lines of static C (\texttt{src/wearwall\_shim.c}), and 1,175 lines of C (\texttt{src/workloads.c}), plus an optional 296-line privileged eBPF CO-RE extension (\texttt{bpf/wearwall\_attrib.bpf.c}), compiling cleanly with \texttt{gcc -O2 -Wall -Wextra} on ARM64 Linux 6.18.
 For real Docker/OCI \texttt{overlay2} containers without kernel or image changes, \texttt{wearwall\_gate -{}-daemon-sock} listens on a bind-mounted Unix socket matching OCI \texttt{listenerPath} semantics~\cite{linux2026seccomp}, while \texttt{wearwall\_shim} stacks beneath \texttt{oci\_stackable\_seccomp.json}, transfers listener FDs via \texttt{SCM\_RIGHTS}, and maps host PIDs via \texttt{SO\_PEERCRED} (\S\ref{sec:eval_docker}).
 Although \WEARWALL requires no kernel patches, \texttt{CAP\_BPF}, or \texttt{UID~0}, supervising containers is not privilege-free.
 The daemon requires host read visibility into \texttt{/sys/block/<dev>/stat}, \texttt{/proc/fs/jbd2/*/info}, and supervised \texttt{/proc/<pid>/io} (matching container UID or \texttt{hidepid=0}), write access to the listener socket directory, matching-UID \texttt{SIGSTOP} permission for \texttt{O\_SYNC}, and OCI seccomp stacking.
