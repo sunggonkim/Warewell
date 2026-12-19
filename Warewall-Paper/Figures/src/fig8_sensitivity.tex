@@ -2,34 +2,32 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: Burst Allowance B_i Sweep (AtomicJSON Host Write + OTA Paced Count)
+% Left: (a) Burst Allowance B_i Sweep (AtomicJSON Host Write + OTA Paced Count)
 \begin{axis}[
+    fastaxis,
     name=ax1,
     ybar,
     bar width=16pt,
     bar shift=0pt,
-    width=7.3cm,
-    height=3.65cm,
-    ymin=0, ymax=560,
+    width=7.4cm,
+    height=3.55cm,
+    ymin=0, ymax=565,
     axis y line*=left,
+    title={(a) Burst Allowance $B_i$ Sweep},
     xlabel={Burst Allowance $B_i$ (KiB)},
-    ylabel={AtomicJSON Wear (KiB/s)},
-    xlabel style={font=\footnotesize, yshift=1pt},
-    ylabel style={font=\footnotesize, yshift=-2pt},
+    ylabel={AtomicJSON (KiB/s)},
+    xlabel style={yshift=1pt},
+    ylabel style={yshift=-2pt},
     symbolic x coords={B16, B64, B256, B1024},
     xtick={B16, B64, B256, B1024},
     xticklabels={16, \textbf{64}, 256, 1024},
-    xticklabel style={font=\scriptsize},
     ytick={0,100,200,300,400,500},
-    yticklabel style={font=\scriptsize},
-    ymajorgrids=true,
-    grid style={gridc},
     enlarge x limits=0.22,
 ]
-\draw[cGreen, densely dashed, line width=0.8pt] (axis cs:B16,350) -- (axis cs:B1024,350);
-\node[font=\scriptsize\bfseries, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt, anchor=south] at (axis cs:B64,365) {350 KiB/s quota};
+\draw[cGreen, densely dashed, line width=0.85pt] (axis cs:B16,350) -- (axis cs:B1024,350);
+\node[font=\scriptsize\bfseries, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt, anchor=south] at (axis cs:B64,368) {350~KiB/s cap};
 
-\addplot+[fill=cWW!80, draw=ink, line width=0.4pt]
+\addplot+[barWW]
     coordinates {(B16,301.1) (B64,308.0) (B256,339.1) (B1024,454.2)};
 \node[font=\scriptsize\bfseries, text=white] at (axis cs:B16, 150) {301};
 \node[font=\scriptsize\bfseries, text=white] at (axis cs:B64, 150) {308};
@@ -39,19 +37,23 @@
 
 \begin{axis}[
     at={(ax1.south west)}, anchor=south west,
-    width=7.3cm,
-    height=3.65cm,
-    ymin=-1.2, ymax=14.0,
+    width=7.4cm,
+    height=3.55cm,
+    ymin=-1.2, ymax=14.2,
     axis y line*=right,
     axis x line=none,
-    ylabel={OTA Paced Events},
-    ylabel style={font=\footnotesize, text=cBlue, yshift=2pt},
+    axis line style={ink, line width=0.6pt},
+    tick style={ink, line width=0.5pt},
+    tick align=outside,
+    major tick length=2.2pt,
+    ylabel={OTA Paces},
+    ylabel style={font=\footnotesize\bfseries, text=cBlue, yshift=2pt},
     symbolic x coords={B16, B64, B256, B1024},
     ytick={0,3,6,9,12},
     yticklabel style={font=\scriptsize, text=cBlue},
     enlarge x limits=0.22,
 ]
-\addplot[cBlue, mark=*, mark size=2.1pt, line width=1.05pt]
+\addplot[cBlue, mark=*, mark size=2.1pt, line width=1.1pt]
     coordinates {(B16,10) (B64,1) (B256,7) (B1024,0)};
 \node[font=\scriptsize\bfseries, text=cBlue, anchor=south] at (axis cs:B16, 10.6) {10};
 \node[font=\scriptsize\bfseries, text=cBlue, anchor=north] at (axis cs:B64, 0.5) {1};
@@ -59,60 +61,71 @@
 \node[font=\scriptsize\bfseries, text=cBlue, anchor=south] at (axis cs:B1024, 0.8) {0};
 \end{axis}
 
-% Right: Maximum Sleep Slice tau_max Sweep (Core TPS + Add-on Rate)
+% Right: (b) Maximum Sleep Slice tau_max Sweep (Core TPS + Add-on Rate)
 \begin{axis}[
+    fastaxis,
     name=ax2,
     at={(ax1.east)}, anchor=west, xshift=2.25cm,
     ybar,
     bar width=16pt,
     bar shift=0pt,
-    width=7.3cm,
-    height=3.65cm,
+    width=7.4cm,
+    height=3.55cm,
     ymin=0, ymax=425,
     axis y line*=left,
+    title={(b) Max Sleep Slice $\tau_{\max}$ Sweep},
     xlabel={Max Sleep Slice $\tau_{\max}$ (ms)},
     ylabel={Core SQLite (TPS)},
-    xlabel style={font=\footnotesize, yshift=1pt},
-    ylabel style={font=\footnotesize, yshift=-2pt},
+    xlabel style={yshift=1pt},
+    ylabel style={yshift=-2pt},
     symbolic x coords={T50, T100, T200, T400},
     xtick={T50, T100, T200, T400},
     xticklabels={50, 100, \textbf{200}, 400},
-    xticklabel style={font=\scriptsize},
     ytick={0,100,200,300,400},
-    yticklabel style={font=\scriptsize},
-    ymajorgrids=true,
-    grid style={gridc},
     enlarge x limits=0.22,
 ]
-\addplot+[fill=cTeal!80, draw=ink, line width=0.4pt]
+\addplot+[barHandle]
     coordinates {(T50,294.0) (T100,286.2) (T200,286.2) (T400,291.3)};
-\node[font=\scriptsize\bfseries, text=white] at (axis cs:T50, 145) {294};
-\node[font=\scriptsize\bfseries, text=white] at (axis cs:T100, 145) {286};
-\node[font=\scriptsize\bfseries, text=white] at (axis cs:T200, 145) {286};
-\node[font=\scriptsize\bfseries, text=white] at (axis cs:T400, 145) {291};
+\node[font=\scriptsize\bfseries, text=white, fill=cTeal!90, inner sep=1.2pt, rounded corners=1pt] at (axis cs:T50, 145) {294};
+\node[font=\scriptsize\bfseries, text=white, fill=cTeal!90, inner sep=1.2pt, rounded corners=1pt] at (axis cs:T100, 145) {286};
+\node[font=\scriptsize\bfseries, text=white, fill=cTeal!90, inner sep=1.2pt, rounded corners=1pt] at (axis cs:T200, 145) {286};
+\node[font=\scriptsize\bfseries, text=white, fill=cTeal!90, inner sep=1.2pt, rounded corners=1pt] at (axis cs:T400, 145) {291};
 \end{axis}
 
 \begin{axis}[
     at={(ax2.south west)}, anchor=south west,
-    width=7.3cm,
-    height=3.65cm,
+    width=7.4cm,
+    height=3.55cm,
     ymin=0, ymax=425,
     axis y line*=right,
     axis x line=none,
-    ylabel={Add-on Wear (KiB/s)},
-    ylabel style={font=\footnotesize, text=cWW, yshift=2pt},
+    axis line style={ink, line width=0.6pt},
+    tick style={ink, line width=0.5pt},
+    tick align=outside,
+    major tick length=2.2pt,
+    ylabel={Add-on (KiB/s)},
+    ylabel style={font=\footnotesize\bfseries, text=cWW, yshift=2pt},
     symbolic x coords={T50, T100, T200, T400},
     ytick={0,100,200,300,400},
     yticklabel style={font=\scriptsize, text=cWW},
     enlarge x limits=0.22,
 ]
-\draw[cGreen, densely dashed, line width=0.8pt] (axis cs:T50,350) -- (axis cs:T400,350);
-\addplot[cWW, mark=square*, mark size=2.1pt, line width=1.1pt]
+\draw[cGreen, densely dashed, line width=0.85pt] (axis cs:T50,350) -- (axis cs:T400,350);
+\addplot[cWW, mark=square*, mark size=2.1pt, line width=1.15pt]
     coordinates {(T50,353.4) (T100,328.6) (T200,339.8) (T400,317.2)};
-\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T50, 364) {353};
-\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T100, 356) {329};
-\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T200, 356) {340};
-\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T400, 356) {317};
+\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T50, 366) {353};
+\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T100, 358) {329};
+\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T200, 358) {340};
+\node[font=\scriptsize\bfseries, text=cWW, anchor=south] at (axis cs:T400, 358) {317};
 \end{axis}
+
+% Shared clean top dual-axis legend above ENTIRE Figure 8 (FAST/STATOR standard!)
+\node[anchor=south, font=\scriptsize, text=ink] at ($(ax1.north west)!0.5!(ax2.north east) + (0,0.56cm)$) {%
+  \tikz[baseline=-0.5ex]{\draw[fill=cWW, draw=ink, line width=0.45pt] (0,-0.08) rectangle (0.28,0.10);}~AtomicJSON Wear (a)\hspace{9pt}%
+  \tikz[baseline=-0.5ex]{\draw[cBlue, line width=1.1pt] (0,0) -- (0.36,0); \fill[cBlue] (0.18,0) circle (1.8pt);}~OTA Paces (a)\hspace{9pt}%
+  \tikz[baseline=-0.5ex]{\draw[fill=cTeal!75, draw=ink, line width=0.45pt, postaction={pattern=dots, pattern color=white}] (0,-0.08) rectangle (0.28,0.10);}~SQLite TPS (b)\hspace{9pt}%
+  \tikz[baseline=-0.5ex]{\draw[cWW, line width=1.15pt] (0,0) -- (0.36,0); \fill[cWW] (0.14,-0.04) rectangle (0.22,0.04);}~Add-on Wear (b)\hspace{9pt}%
+  \tikz[baseline=-0.5ex]{\draw[cGreen, densely dashed, line width=0.9pt] (0,0) -- (0.36,0);}~350~KiB/s Cap%
+};
 \end{tikzpicture}
 \end{document}

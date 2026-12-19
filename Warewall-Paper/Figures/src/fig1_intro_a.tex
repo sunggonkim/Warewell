@@ -3,39 +3,35 @@
 \begin{document}
 \begin{tikzpicture}
 \begin{axis}[
+    fastaxis,
     ybar stacked,
     bar width=11pt,
-    width=5.5cm,
-    height=4.0cm,
-    ymin=0, ymax=9.9,
-    ylabel={Host Write Rate (MiB/s)},
-    ylabel style={font=\scriptsize, yshift=-3pt},
+    width=5.6cm,
+    height=3.85cm,
+    ymin=0, ymax=10.2,
+    ylabel={Host Write (MiB/s)},
+    ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
     symbolic x coords={AtomicJSON, MQTTSpool, CrashLog, SQLiteDEL, SQLiteWAL},
     xtick=data,
     xticklabels={Atomic\\JSON, MQTT\\Spool, Crash\\Log, SQLite\\DEL, SQLite\\WAL},
     xticklabel style={font=\tiny, align=center, yshift=1pt},
     ytick={0,2,4,6,8},
     yticklabel style={font=\tiny},
-    ymajorgrids=true,
-    grid style={gridc},
-    axis line style={ink, line width=0.5pt},
-    tick style={ink, line width=0.4pt},
     enlarge x limits=0.14,
     legend style={
-        at={(0.5,1.04)}, anchor=south,
+        at={(0.5,1.03)}, anchor=south,
         legend columns=2,
-        draw=none, fill=none,
-        font=\tiny, /tikz/every even column/.append style={column sep=4pt}
+        font=\tiny, /tikz/every even column/.append style={column sep=5pt}
     },
 ]
-\addplot+[fill=cTeal, draw=ink, line width=0.35pt] coordinates {
+\addplot+[fill=cTeal!85, draw=ink, line width=0.4pt] coordinates {
     (AtomicJSON, 1.67)
     (MQTTSpool,  1.72)
     (CrashLog,   3.89)
     (SQLiteDEL,  6.41)
     (SQLiteWAL,  5.11)
 };
-\addplot+[fill=cNaive!85, draw=ink, line width=0.35pt, postaction={pattern=north east lines, pattern color=white}] coordinates {
+\addplot+[barNaive] coordinates {
     (AtomicJSON, 6.47)
     (MQTTSpool,  6.04)
     (CrashLog,   0.08)
@@ -44,11 +40,11 @@
 };
 \legend{Task/cgroup Visible, Leaked via \texttt{jbd2}}
 
-\node[font=\tiny\bfseries, text=cNaive] at (axis cs:AtomicJSON,8.8) {79.5\%};
-\node[font=\tiny\bfseries, text=cNaive] at (axis cs:MQTTSpool,8.4) {77.9\%};
-\node[font=\tiny, text=mute] at (axis cs:CrashLog,4.6) {2.0\%};
-\node[font=\tiny, text=mute] at (axis cs:SQLiteDEL,7.05) {0\%};
-\node[font=\tiny\bfseries, text=cAmber] at (axis cs:SQLiteWAL,7.15) {21.0\%};
+\node[font=\tiny\bfseries, text=cNaive] at (axis cs:AtomicJSON,8.9) {79.5\%};
+\node[font=\tiny\bfseries, text=cNaive] at (axis cs:MQTTSpool,8.5) {77.9\%};
+\node[font=\tiny, text=mute] at (axis cs:CrashLog,4.7) {2.0\%};
+\node[font=\tiny, text=mute] at (axis cs:SQLiteDEL,7.1) {0\%};
+\node[font=\tiny\bfseries, text=cAmber] at (axis cs:SQLiteWAL,7.2) {21.0\%};
 \end{axis}
 \end{tikzpicture}
 \end{document}

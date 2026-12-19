@@ -1,6 +1,6 @@
-% WearWall figure palette & TikZ/PGFPlots styles
-% Publication-grade USENIX FAST/OSDI styling: crisp sans-serif, subtle shadows,
-% high-contrast accessible palette, designed for 1:1 native scale (full \textwidth).
+% WearWall shared plot style (USENIX FAST / STATOR OSDI / HITO VLDB standard)
+% Clean sans-serif, no top/right ticks, dashed horizontal grid, single-swatch
+% area legends, grayscale-safe baseline hatching, vivid solid orange for WearWall.
 \usepackage[scaled=0.92]{helvet}
 \renewcommand{\familydefault}{\sfdefault}
 \usepackage[T1]{fontenc}
@@ -9,49 +9,64 @@
 \usepackage{tikz}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
-\usetikzlibrary{arrows.meta, positioning, fit, calc, patterns, shapes.geometric, backgrounds, shadows.blur}
+\usetikzlibrary{arrows.meta, positioning, fit, calc, patterns, patterns.meta, shapes.geometric, backgrounds}
 
 \definecolor{ink}{HTML}{1E293B}
 \definecolor{mute}{HTML}{64748B}
-\definecolor{gridc}{HTML}{E2E8F0}
+\definecolor{gridc}{HTML}{CBD5E1}
 \definecolor{bgsoft}{HTML}{F8FAFC}
 
-% High-contrast distinct series palette
-\definecolor{cWW}{HTML}{EA580C}      % WearWall (vivid orange)
-\definecolor{cWWL}{HTML}{FFF7ED}     % WearWall soft tint
-\definecolor{cWWM}{HTML}{FFEDD5}     % WearWall medium tint
-\definecolor{cNone}{HTML}{64748B}    % Unprotected / Linux default (slate)
-\definecolor{cNoneL}{HTML}{F1F5F9}
+% High-contrast accessible palette (STATOR/HITO editorial tones + vivid orange WearWall)
+\definecolor{cWW}{HTML}{EA580C}      % WearWall (solid vivid orange — hero series)
+\definecolor{cWWL}{HTML}{FFF7ED}
+\definecolor{cNone}{HTML}{475569}    % Unprotected / Linux default (slate)
+\definecolor{cNoneL}{HTML}{CBD5E1}
+\definecolor{cBlue}{HTML}{2563EB}    % Data-only io.max / Open-loop (royal blue)
+\definecolor{cBlueL}{HTML}{93C5FD}
+\definecolor{cTeal}{HTML}{0D9488}    % Accounted / Handle-only / Phased (teal)
+\definecolor{cTealL}{HTML}{99F6E4}
+\definecolor{cGreen}{HTML}{059669}   % Ground truth / Safe / Cap (emerald)
+\definecolor{cGreenL}{HTML}{A7F3D0}
 \definecolor{cNaive}{HTML}{DC2626}   % Crimson / Alert
-\definecolor{cNaiveL}{HTML}{FEF2F2}
-\definecolor{cNaiveM}{HTML}{FEE2E2}
-\definecolor{cGlob}{HTML}{7C3AED}    % Violet / Control
-\definecolor{cGlobL}{HTML}{F5F3FF}
-\definecolor{cGlobM}{HTML}{EDE9FE}
-\definecolor{cTeal}{HTML}{0D9488}    % Teal / Telemetry / Accounted
-\definecolor{cTealL}{HTML}{F0FDFA}
-\definecolor{cTealM}{HTML}{CCFBF1}
-\definecolor{cGreen}{HTML}{059669}   % Emerald / Safe / Quota
-\definecolor{cGreenL}{HTML}{ECFDF5}
-\definecolor{cGreenM}{HTML}{D1FAE5}
-\definecolor{cBlue}{HTML}{2563EB}    % Blue / Kernel / Flash
-\definecolor{cBlueL}{HTML}{EFF6FF}
-\definecolor{cBlueM}{HTML}{DBEAFE}
-\definecolor{cAmber}{HTML}{D97706}   % Amber / Chatty Add-on
-\definecolor{cAmberL}{HTML}{FFFBEB}
-\definecolor{cAmberM}{HTML}{FEF3C7}
+\definecolor{cNaiveL}{HTML}{FCA5A5}
+\definecolor{cGlob}{HTML}{7C3AED}    % Violet
+\definecolor{cGlobL}{HTML}{DDD6FE}
+\definecolor{cAmber}{HTML}{D97706}   % Amber
+\definecolor{cAmberL}{HTML}{FDE68A}
 
-\tikzset{
-  box/.style={draw=ink, line width=0.65pt, rounded corners=3pt, fill=white,
-              align=center, inner xsep=5pt, inner ysep=3.5pt, font=\footnotesize,
-              blur shadow={shadow blur steps=4, shadow xshift=0.5pt, shadow yshift=-0.8pt, shadow opacity=14}},
-  flatbox/.style={draw=ink, line width=0.6pt, rounded corners=2.5pt, fill=white,
-              align=center, inner xsep=4pt, inner ysep=2.5pt, font=\scriptsize},
-  pill/.style={rounded corners=2pt, inner xsep=3.5pt, inner ysep=1.2pt, font=\scriptsize\bfseries, text=white},
-  panel/.style={draw=mute, line width=0.65pt, rounded corners=4pt, dashed},
-  arr/.style={-{Stealth[length=2.1mm,width=1.5mm]}, line width=0.8pt, draw=ink},
-  redarr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, line width=0.95pt, draw=cNaive},
-  wwarr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, line width=0.95pt, draw=cWW},
-  tealarr/.style={-{Stealth[length=2.1mm,width=1.5mm]}, line width=0.85pt, draw=cTeal},
-  darr/.style={arr, dash pattern=on 2.5pt off 1.8pt},
+% Global USENIX FAST / STATOR pgfplots axis preset
+\pgfplotsset{
+  fastaxis/.style={
+    xtick pos=bottom,
+    ytick pos=left,
+    ymajorgrids=true,
+    grid style={densely dashed, draw=gridc, line width=0.45pt},
+    axis line style={ink, line width=0.6pt},
+    tick style={ink, line width=0.5pt},
+    tick align=outside,
+    major tick length=2.2pt,
+    label style={font=\footnotesize\bfseries, text=ink},
+    tick label style={font=\scriptsize, text=ink},
+    title style={font=\footnotesize\bfseries, text=ink, yshift=-2pt},
+    legend style={draw=none, fill=none, font=\scriptsize, text=ink},
+    area legend,
+    legend image code/.code={
+      \draw[#1] (0cm,-0.08cm) rectangle (0.28cm,0.10cm);
+    },
+  },
+  % Grayscale-safe STATOR-inspired bar fills
+  barNone/.style={fill=cNone!75, draw=ink, line width=0.45pt,
+    postaction={pattern=north east lines, pattern color=white}},
+  barIOMax/.style={fill=cBlue!70, draw=ink, line width=0.45pt,
+    postaction={pattern=horizontal lines, pattern color=white}},
+  barHandle/.style={fill=cTeal!75, draw=ink, line width=0.45pt,
+    postaction={pattern=dots, pattern color=white}},
+  barAmber/.style={fill=cAmber!80, draw=ink, line width=0.45pt,
+    postaction={pattern=crosshatch dots, pattern color=white}},
+  barGreen/.style={fill=cGreen!80, draw=ink, line width=0.45pt},
+  barNaive/.style={fill=cNaive!85, draw=ink, line width=0.45pt,
+    postaction={pattern=north west lines, pattern color=white}},
+  barGlob/.style={fill=cGlob!75, draw=ink, line width=0.45pt,
+    postaction={pattern=vertical lines, pattern color=white}},
+  barWW/.style={fill=cWW, draw=ink, line width=0.5pt},
 }
