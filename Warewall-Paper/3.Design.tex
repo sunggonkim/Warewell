@@ -1,27 +1,26 @@
 \section{\WEARWALL Design}
 \label{sec:design}
 
-\WEARWALL transforms shared \texttt{ext4/jbd2} metadata writes into a best-effort, closed-loop isolated per-container resource on stock Linux 6.18 without kernel modifications or specialized flash hardware.
-This section presents \WEARWALL's three-layer architecture, its closed-loop attribution heuristics, its rate-conserving elastic quota allocator, its hardened asynchronous pre-lock admission gate with exact ledger recurrence accounting, and its OCI integration path.
+\WEARWALL transforms shared \texttt{ext4/jbd2} metadata writes into a closed-loop isolated per-container resource on stock Linux 6.18 without kernel patches or specialized flash hardware.
 
 \subsection{Architecture Overview and Failure Model}
 \label{sec:design_overview}
 
-\WEARWALL targets managed multi-container edge hosts where stateful core services (such as \textit{SQLite} WAL or \texttt{etcd}) share a single \texttt{ext4} flash partition with third-party add-ons, spoolers, and loggers.
-Our failure model covers both benign chatty applications (atomic JSON checkpointers, message spools, crash-looping services) and misbehaving multi-process tenants attempting to evade simple \texttt{fsync} throttles via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{sync\_file\_range}, short-lived \texttt{fork()} storms, or \texttt{io\_uring}.
-Kernel root compromise and direct raw block device access (\texttt{/dev/mmcblk0}) remain outside our scope, as standard container capabilities block raw device mounts.
+\WEARWALL targets managed multi-container edge hosts where stateful core services (\textit{SQLite} WAL, \texttt{etcd}) share an \texttt{ext4} flash partition with third-party add-ons, spoolers, and loggers.
+Our failure model covers both benign chatty applications (atomic JSON checkpointers, message spools, crash-looping loggers) and misbehaving multi-process tenants attempting to evade \texttt{fsync} throttles via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{sync\_file\_range}, short-lived \texttt{fork()} storms, or \texttt{io\_uring}.
+Kernel root compromise and direct raw block device access (\texttt{/dev/mmcblk0}) remain outside scope.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.39\textwidth]{fig3_arch}
-\caption{\WEARWALL three-layer architecture. Layer~1 collects 50~ms host block, journal, and socket-immune data telemetry (with optional privileged eBPF CO-RE). Layer~2 intercepts metadata and sync syscalls at userspace entry via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with two-phase wakeup re-checking before any kernel journal lock is acquired. Layer~3 reconciles host writes via $S_{\text{meta}}$/$S_{\text{data}}$ conservation, delayed-writeback tracking, covariance-gated MAP-RLS ($\lambda_i \in [0.05, 3.5]$), and residual debiting.}
+\includegraphics[width=0.96\textwidth]{fig3_arch}
+\caption{\WEARWALL three-layer architecture. Layer~1 collects 50~ms host block, journal, and socket-immune data telemetry (optional eBPF CO-RE). Layer~2 intercepts metadata/sync syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with FD-holder hot-restart. Layer~3 reconciles host writes via $S_{\text{meta}}$/$S_{\text{data}}$ conservation, delayed-writeback tracking, exact-PSD MAP-RLS, and residual debiting.}
 \label{fig:arch}
 \end{figure*}
 
-Figure~\ref{fig:arch} depicts \WEARWALL's three decoupled layers separating observation from enforcement because eBPF tracepoints cannot sleep safely and block-layer throttling on \texttt{jbd2} induces priority inversion.
-\bding{182}~\textbf{Layer~1 (50~ms Telemetry)} reads host-visible block writes ($\Delta B_{\text{host}}$) from \texttt{/sys/block/<dev>/stat}, journal commits from \texttt{/proc/fs/jbd2/*/info}, and per-container data writes via \texttt{cgroup v2 io.stat} when populated or socket-guarded \texttt{/proc/<pid>/io} (all evaluations in \S\ref{sec:eval} run without kernel patches, \texttt{CAP\_BPF}, or \texttt{UID~0}, optional eBPF CO-RE in \S\ref{sec:design_impl} and \S\ref{sec:discussion}).
-\bding{183}~\textbf{Layer~2 (Async Pre-Lock Gate)} installs a seccomp BPF filter per container and delegates selected metadata/sync syscalls to an asynchronous \texttt{epoll+timerfd} supervisor via \texttt{SECCOMP\_RET\_USER\_NOTIF}.
-\bding{184}~\textbf{Layer~3 (Attribution and Elastic Controller)} splits unaccounted \texttt{jbd2} writes every 50~ms, reconciles open-loop estimates via covariance-gated MAP-RLS and residual debiting, and updates token buckets and strict-conservation slack shares.
+Figure~\ref{fig:arch} decouples observation from enforcement because eBPF tracepoints cannot sleep safely and block-layer throttling on \texttt{jbd2} induces priority inversion.
+\bding{182}~\textbf{Layer~1 (50~ms Telemetry)} reads host block writes ($\Delta B_{\text{host}}$) from \texttt{/sys/block/<dev>/stat}, journal commits from \texttt{/proc/fs/jbd2/*/info}, and per-container data writes via \texttt{cgroup v2 io.stat} or socket-guarded \texttt{/proc/<pid>/io} (unprivileged by default, optional eBPF CO-RE in \S\ref{sec:design_impl}, \S\ref{sec:discussion}).
+\bding{183}~\textbf{Layer~2 (Async Pre-Lock Gate)} delegates selected metadata/sync syscalls via per-container seccomp BPF to an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} supervisor.
+\bding{184}~\textbf{Layer~3 (Attribution \& Elastic Controller)} attributes unaccounted \texttt{jbd2} writes every 50~ms via exact-PSD MAP-RLS and residual debiting, updating token buckets and strict-conservation slack shares.
 
 \subsection{Closed-Loop Causality-Aware Attribution}
 \label{sec:design_attrib}
@@ -104,14 +103,11 @@ Enforcing quotas without triggering priority inversion requires satisfying one s
 \WEARWALL realizes this invariant in Layer~2 through \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp} with five hardening mechanisms that close every bypass and concurrency flaw found in naive seccomp wrappers.
 
 \noindent\textbf{Strict ABI verification and BPF flag bitmask filtering.}
-The installed BPF filter first verifies \texttt{seccomp\_data.arch == AUDIT\_ARCH\_AARCH64}, eliminating 32-bit compatibility syscall-number confusion on ARM64 kernels.
-Rather than unconditionally allowing \texttt{openat} (which misses file creation and \texttt{O\_SYNC}) or trapping every read-only open (which degrades hot paths), the kernel cBPF program inspects \texttt{openat} register flags directly inside the kernel before issuing any notification.
-Read-only \texttt{openat} calls return \texttt{SECCOMP\_RET\_ALLOW} inside the kernel with zero userspace notification round trips.
-Only \texttt{openat} calls whose flags set \texttt{O\_CREAT}, \texttt{O\_TRUNC}, \texttt{O\_SYNC}, or \texttt{O\_DSYNC} trap to the supervisor.
-In contrast, \texttt{openat2} passes a pointer to \texttt{struct open\_how}, which classic seccomp cBPF cannot dereference, so \WEARWALL traps \texttt{openat2} conservatively in Layer~2.
-In addition, \texttt{pwritev2} traps exclusively when \texttt{RWF\_SYNC} or \texttt{RWF\_DSYNC} is set, and \texttt{msync} traps exclusively when \texttt{MS\_SYNC} is set.
-All direct metadata-mutating and range-sync syscalls (\texttt{fsync}, \texttt{fdatasync}, \texttt{syncfs}, \texttt{sync}, \texttt{sync\_file\_range}, \texttt{openat2}, \texttt{renameat}, \texttt{renameat2}, \texttt{unlinkat}, \texttt{mkdirat}, \texttt{linkat}, \texttt{symlinkat}, \texttt{mknodat}, \texttt{fchmod}, \texttt{fchmodat}, \texttt{fchmodat2}, \texttt{fchown}, \texttt{fchownat}, \texttt{utimensat}, \texttt{setxattr} family, \texttt{truncate}, \texttt{ftruncate}, \texttt{fallocate}, \texttt{copy\_file\_range}, and \texttt{fadvise64(POSIX\_FADV\_DONTNEED)}) trap to Layer~2.
-For \texttt{io\_uring\_setup}, stock Linux 6.18 setups return \texttt{-EPERM} directly from BPF (matching Android, ChromeOS, and Docker Desktop practice) so applications fall back to synchronous POSIX syscalls, whereas privileged hosts with \texttt{CONFIG\_BPF\_LSM=y} can enforce equivalent per-cgroup ring denial via \texttt{SEC("lsm/uring\_allowed")}.
+The BPF filter first checks \texttt{seccomp\_data.arch == AUDIT\_ARCH\_AARCH64}, preventing 32-bit syscall-number confusion on ARM64.
+In-kernel cBPF inspects \texttt{openat} flags directly. Read-only opens return \texttt{SECCOMP\_RET\_ALLOW} with zero notification round trips, while only \texttt{O\_CREAT}, \texttt{O\_TRUNC}, \texttt{O\_SYNC}, or \texttt{O\_DSYNC} trap (\texttt{openat2} traps conservatively since cBPF cannot dereference \texttt{struct open\_how}).
+In addition, \texttt{pwritev2} traps only on \texttt{RWF\_SYNC}/\texttt{RWF\_DSYNC}, and \texttt{msync} only on \texttt{MS\_SYNC}.
+All metadata-mutating and range-sync syscalls (\texttt{fsync}, \texttt{fdatasync}, \texttt{syncfs}, \texttt{sync}, \texttt{sync\_file\_range}, \texttt{openat2}, \texttt{renameat}/\texttt{2}, \texttt{unlinkat}, \texttt{mkdirat}, \texttt{linkat}, \texttt{symlinkat}, \texttt{mknodat}, \texttt{fchmod}/\texttt{at}/\texttt{at2}, \texttt{fchown}/\texttt{at}, \texttt{utimensat}, \texttt{setxattr} family, \texttt{truncate}/\texttt{ftruncate}, \texttt{fallocate}, \texttt{copy\_file\_range}, \texttt{fadvise64(POSIX\_FADV\_DONTNEED)}) trap to Layer~2.
+For \texttt{io\_uring\_setup}, stock Linux 6.18 returns \texttt{-EPERM} from BPF (matching Android/ChromeOS/Docker Desktop) for POSIX fallback, while \texttt{CONFIG\_BPF\_LSM=y} hosts can enforce per-cgroup denial via \texttt{SEC("lsm/uring\_allowed")}.
 
 \noindent\textbf{Two-phase wakeup re-checking and cumulative charge bound.}
 A naive supervisor thread that sleeps directly between \texttt{SECCOMP\_IOCTL\_NOTIF\_RECV} and \texttt{NOTIF\_SEND} blocks all other threads in the same container behind a single 200~ms sleep (head-of-line blocking), whereas releasing deferred timers blindly without re-checking tokens permits simultaneous wakeups to exceed burst limits.

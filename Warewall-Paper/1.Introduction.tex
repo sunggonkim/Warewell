@@ -1,19 +1,16 @@
 \section{Introduction}
 \label{sec:intro}
 
-Managed edge gateways and IoT appliances consolidate multiple stateful services onto a single Linux host backed by one consumer microSD card or industrial eMMC module.
-Platforms including Home Assistant, lightweight \texttt{k3s} clusters, balenaOS devices, and industrial PLC hubs co-locate a latency-sensitive core database alongside third-party add-ons, configuration checkpointers, MQTT message spools, and telemetry loggers inside separate containers~\cite{homeassistant2025recorder}.
-To protect finite flash program-erase (P/E) endurance and bound noisy-neighbor contention, operators place each container in its own mount namespace, directory tree, and \texttt{cgroup v2} I/O control group (\texttt{io.max} or \texttt{io.cost})~\cite{linux2026cgroupv2,heo2022iocost}.
-In practice, this logical separation fails silently in production.
-Excessive small synchronous writes and logging have caused widespread microSD wear-out in home-automation gateways~\cite{homeassistant2025recorder} and triggered the 2021 Tesla MCU1 recall of 134,951 vehicles after eMMC flash exhaustion disabled onboard infotainment and defrost controls~\cite{nhtsa2021tesla}.
+Managed edge gateways and IoT appliances consolidate multiple stateful services onto a single Linux host backed by one consumer microSD card or eMMC module.
+Platforms such as Home Assistant, \texttt{k3s}, balenaOS, and industrial PLC hubs co-locate a latency-sensitive core database alongside third-party add-ons, configuration checkpointers, MQTT message spools, and telemetry loggers inside separate containers~\cite{homeassistant2025recorder}.
+To protect finite flash program-erase (P/E) endurance and bound noisy-neighbor contention, operators isolate each container with its own mount namespace, directory tree, and \texttt{cgroup v2} I/O limit (\texttt{io.max} or \texttt{io.cost})~\cite{linux2026cgroupv2,heo2022iocost}.
+In practice, this logical separation fails silently. Excessive small synchronous writes exhaust home-automation microSD cards in months~\cite{homeassistant2025recorder} and triggered the 2021 Tesla MCU1 recall of 134,951 vehicles after eMMC wear-out disabled infotainment and defrost controls~\cite{nhtsa2021tesla}.
 
 The root cause is a structural split between logical container boundaries and physical journal execution in Linux.
-Although buffered data pages inherit the issuing container's cgroup identity through cgroup writeback, filesystem metadata updates from every container on the partition converge into a single shared journaling daemon (\texttt{ext4/jbd2})~\cite{linux2026ext4}.
-Linux executes \texttt{jbd2} commits in the root cgroup so that a throttled tenant cannot stall a global transaction lock and block unrelated containers via priority inversion~\cite{linux2026cgroupv2}.
-Consequently, \texttt{jbd2} block writes bypass per-container \texttt{io.max} limits and disappear from \texttt{io.stat} and \texttt{/proc/<pid>/io}.
-This accounting gap requires no malicious adversary.
-Standard POSIX crash-consistency idioms in benign edge software trigger severe metadata leakage (Figure~\ref{fig:intro}(a) on Raspberry Pi 5, Linux 6.18, Samsung \texttt{EE4S5} microSD).
-An atomic state checkpointer (\texttt{AtomicJSON}) writing 20.4~KiB/s of logical JSON via \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ directory \texttt{fsync} generates 8.14~MiB/s (687~GiB/day) of host-visible writes, yet 79.5\% (6.47~MiB/s) leaks into \texttt{jbd2}, and \texttt{MQTTSpool} (55.0~KiB/s logical) leaks 77.9\% of its 7.79~MiB/s physical load.
+While buffered data pages inherit the issuing container's cgroup via cgroup writeback, metadata updates from every container on the partition converge into a single shared journaling daemon (\texttt{ext4/jbd2})~\cite{linux2026ext4}.
+Linux runs \texttt{jbd2} in the root cgroup so a throttled tenant cannot stall a global transaction lock and block unrelated containers via priority inversion~\cite{linux2026cgroupv2}.
+Thus, \texttt{jbd2} block writes bypass \texttt{io.max} and disappear from \texttt{io.stat} and \texttt{/proc/<pid>/io}, even under benign software.
+On Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD, Figure~\ref{fig:intro}(a)), an atomic state checkpointer (\texttt{AtomicJSON}, 20.4~KiB/s logical JSON via \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ dir \texttt{fsync}) drives 8.14~MiB/s (687~GiB/day) of host-visible writes with 79.5\% (6.47~MiB/s) leaking into \texttt{jbd2}, while \texttt{MQTTSpool} (55.0~KiB/s logical) leaks 77.9\% of its 7.79~MiB/s physical load.
 
 \begin{figure}[t]
 \centering
@@ -54,17 +51,15 @@ FlashBlox / eFDP~\cite{huang2017flashblox,moon2026efdp} & Patch/BPF & Device & N
 \end{tabular}
 \end{table}
 
-We design and implement \WEARWALL, a zero-kernel-modification isolation framework providing best-effort closed-loop control of shared filesystem metadata wear on stock Linux 6.18, resolving three core systems challenges.
-First, static open-loop metadata cost models leak up to +119.5\% past quota under solo-inferred verification, whereas naive scalar EWMA suffers multi-tenant unidentifiability under concurrency.
-On ARM64 16~KiB-page kernels over 4~KiB \texttt{ext4} blocks, Linux \texttt{/proc/<pid>/io} also overcounts warm 4~KiB WAL overwrites by 2.51$\times$, sums socket and pipe writes into \texttt{wchar}, and increments at page-cache dirty time seconds before \texttt{kworker} writeback arrives at the device.
-\WEARWALL combines a primitive-only causality prior and globally capped \texttt{ext4} \texttt{fdatasync} estimator with runtime-guarded folio de-inflation, sync-only delayed-writeback reconciliation, a covariance-gated regularized RLS heuristic ($\lambda_i \in [0.05, 3.5]$), and 50~ms residual debiting.
-Second, \WEARWALL derives endurance-oriented caps ($R_{\text{dev}} = \text{TBW} / T_{\text{life}}$) and redistributes unused slack via disjoint donor-borrower allocation conserving nominal refill rate identically ($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$).
-Third, naive blocking \texttt{SECCOMP\_RET\_USER\_NOTIF} wrappers suffer head-of-line (HoL) stalls, blind wakeup bursts, \texttt{EINTR} corruption under Go \texttt{SIGURG}, and bypass via \texttt{openat(O\_CREAT|O\_SYNC)}, \texttt{pwritev2(RWF\_SYNC)}, \texttt{msync(MS\_SYNC)}, \texttt{sync\_file\_range}, short-lived \texttt{fork} storms, or \texttt{io\_uring}.
-\WEARWALL defers syscalls prior to kernel filesystem entry via an asynchronous \texttt{epoll+timerfd} min-heap supervisor with two-phase wakeup re-checking and exact ledger recurrence accounting (deployable as an OCI daemon over \texttt{SCM\_RIGHTS}), kernel cBPF flag filtering, \texttt{AUDIT\_ARCH\_AARCH64} checks, \texttt{WAIT\_KILLABLE\_RECV}, and a userspace-boundary \texttt{O\_SYNC} safety net.
+We present \WEARWALL, a zero-kernel-modification framework providing closed-loop control of shared metadata wear on stock Linux 6.18 by resolving three challenges.
+First, static open-loop cost models leak up to +119.5\% past quota, naive scalar EWMA is unidentifiable under concurrency, and ARM64 16~KiB kernels over 4~KiB \texttt{ext4} blocks overcount \texttt{/proc/<pid>/io} by 2.51$\times$ while mixing socket/pipe \texttt{wchar} and delayed page-cache writes.
+\WEARWALL pairs a primitive-only causality prior and globally capped \texttt{fdatasync} estimator with runtime-guarded folio de-inflation, sync-only delayed-writeback tracking, exact-PSD scale-invariant RLS ($\lambda_i \in [0.05, 3.5]$), and 50~ms residual debiting.
+Second, \WEARWALL derives endurance caps ($R_{\text{dev}} = \text{TBW} / T_{\text{life}}$) and redistributes slack via disjoint donor-borrower allocation conserving nominal refill rate identically ($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$).
+Third, to avoid head-of-line (HoL) stalls, wakeup bursts, Go \texttt{SIGURG} \texttt{EINTR} corruption, supervisor-crash \texttt{-ENOSYS}, and sync-syscall bypasses, \WEARWALL defers syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with two-phase re-checking, FD-holder hot-restart, cBPF flag filtering, \texttt{WAIT\_KILLABLE\_RECV}, and an \texttt{O\_SYNC} safety net.
 
-This paper makes four contributions:
-(1)~characterizing shared \texttt{ext4/jbd2} leakage (79.5\%), three-tier \texttt{io.max} failure (4.8$\times$ to 7.6$\times$ bypass), and ARM64 16~KiB \texttt{/proc/io} 2.51$\times$ overcounting on Raspberry Pi 5 (\S\ref{sec:bg}),
-(2)~closed-loop attribution pairing a globally capped \texttt{fdatasync} estimator, runtime-guarded folio de-inflation, sync-only delayed-writeback tracking, and covariance-gated RLS, plus an optional Linux 6.18 eBPF CO-RE extension (\S\ref{sec:design}),
-(3)~an asynchronous two-phase pre-lock admission gate with exact refill-rate conservation and OCI Docker \texttt{overlay2} integration reducing eight evasion paths by 88.4\% to 99.84\% (\S\ref{sec:design}), and
-(4)~hardware evaluation covering lossless privileged kernel-tracepoint validation (\texttt{block\_rq\_issue}/\texttt{jbd2\_handle\_stats}), \texttt{ext4 fast\_commit} and four-way separate \texttt{ext4} root baselines, matched-window Shapley, 5$\times$20~s oracle checks, five-variant ablation, 300~s runs, live Docker \texttt{overlay2}, partial-donor elastic tests, shared-\texttt{netns} TCP stress, and 1-to-32 tracee RTT scaling (\S\ref{sec:eval}).
+Our contributions are fourfold:
+(1)~characterizing shared \texttt{ext4/jbd2} leakage (79.5\%), three-tier \texttt{io.max} failure (4.8$\times$ to 19.9$\times$), and ARM64 16~KiB \texttt{/proc/io} 2.51$\times$ overcounting (\S\ref{sec:bg}),
+(2)~closed-loop attribution combining a globally capped \texttt{fdatasync} estimator, guarded folio de-inflation, sync-only writeback reconciliation, and exact-PSD RLS, plus an optional eBPF CO-RE extension (\S\ref{sec:design}),
+(3)~an asynchronous pre-lock admission gate with refill-rate conservation, FD-holder hot-restart, and OCI Docker \texttt{overlay2} integration blocking eight evasion paths by 88.4\% to 99.84\% (\S\ref{sec:design}), and
+(4)~hardware evaluation across 16~KiB and 4~KiB kernels covering lossless kernel-tracepoint validation, \texttt{fast\_commit}/separate-\texttt{ext4}/\texttt{F2FS} baselines, \texttt{PADLL}-style sweeps, Shapley/oracle checks, 300~s runs, live Docker \texttt{overlay2}, and 1-to-32 scaling (\S\ref{sec:eval}).
 We will release \WEARWALL and all harnesses as open-source artifacts.

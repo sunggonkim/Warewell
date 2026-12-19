@@ -1,5 +1,6 @@
-% WearWall figure palette & TikZ/PGFPlots styles (inspired by HITO figstyle_tikz.tex & STATOR)
-% Clean sans-serif, high-contrast distinct hues, thin crisp lines, readable labels.
+% WearWall figure palette & TikZ/PGFPlots styles
+% Publication-grade USENIX FAST/OSDI styling: crisp sans-serif, subtle shadows,
+% high-contrast accessible palette, designed for 1:1 native scale (full \textwidth).
 \usepackage[scaled=0.92]{helvet}
 \renewcommand{\familydefault}{\sfdefault}
 \usepackage[T1]{fontenc}
@@ -8,36 +9,49 @@
 \usepackage{tikz}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
-\usetikzlibrary{arrows.meta, positioning, fit, calc, patterns, shapes.geometric, backgrounds}
+\usetikzlibrary{arrows.meta, positioning, fit, calc, patterns, shapes.geometric, backgrounds, shadows.blur}
 
-\definecolor{ink}{HTML}{1F2937}
-\definecolor{mute}{HTML}{6B7280}
-\definecolor{gridc}{HTML}{E5E7EB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{mute}{HTML}{64748B}
+\definecolor{gridc}{HTML}{E2E8F0}
+\definecolor{bgsoft}{HTML}{F8FAFC}
 
-% High-contrast distinct series palette (no clashing blue shades)
+% High-contrast distinct series palette
 \definecolor{cWW}{HTML}{EA580C}      % WearWall (vivid orange)
-\definecolor{cWWL}{HTML}{FFEDD5}     % WearWall light tint
+\definecolor{cWWL}{HTML}{FFF7ED}     % WearWall soft tint
+\definecolor{cWWM}{HTML}{FFEDD5}     % WearWall medium tint
 \definecolor{cNone}{HTML}{64748B}    % Unprotected / Linux default (slate)
 \definecolor{cNoneL}{HTML}{F1F5F9}
-\definecolor{cNaive}{HTML}{DC2626}   % Naive fsync cap (crimson)
-\definecolor{cNaiveL}{HTML}{FEE2E2}
-\definecolor{cGlob}{HTML}{7C3AED}    % Global jbd2 stall (violet)
-\definecolor{cGlobL}{HTML}{EDE9FE}
-\definecolor{cTeal}{HTML}{0D9488}    % Task/cgroup or Handle-only (teal)
-\definecolor{cTealL}{HTML}{CCFBF1}
-\definecolor{cGreen}{HTML}{059669}   % Reference / Benign safe (emerald)
-\definecolor{cGreenL}{HTML}{D1FAE5}
-\definecolor{cBlue}{HTML}{2563EB}    % Actual host / Kernel (blue)
-\definecolor{cBlueL}{HTML}{DBEAFE}
-\definecolor{cAmber}{HTML}{D97706}   % Warning / Leak (amber)
-\definecolor{cAmberL}{HTML}{FEF3C7}
+\definecolor{cNaive}{HTML}{DC2626}   % Crimson / Alert
+\definecolor{cNaiveL}{HTML}{FEF2F2}
+\definecolor{cNaiveM}{HTML}{FEE2E2}
+\definecolor{cGlob}{HTML}{7C3AED}    % Violet / Control
+\definecolor{cGlobL}{HTML}{F5F3FF}
+\definecolor{cGlobM}{HTML}{EDE9FE}
+\definecolor{cTeal}{HTML}{0D9488}    % Teal / Telemetry / Accounted
+\definecolor{cTealL}{HTML}{F0FDFA}
+\definecolor{cTealM}{HTML}{CCFBF1}
+\definecolor{cGreen}{HTML}{059669}   % Emerald / Safe / Quota
+\definecolor{cGreenL}{HTML}{ECFDF5}
+\definecolor{cGreenM}{HTML}{D1FAE5}
+\definecolor{cBlue}{HTML}{2563EB}    % Blue / Kernel / Flash
+\definecolor{cBlueL}{HTML}{EFF6FF}
+\definecolor{cBlueM}{HTML}{DBEAFE}
+\definecolor{cAmber}{HTML}{D97706}   % Amber / Chatty Add-on
+\definecolor{cAmberL}{HTML}{FFFBEB}
+\definecolor{cAmberM}{HTML}{FEF3C7}
 
 \tikzset{
-  box/.style={draw=ink, line width=0.55pt, rounded corners=2pt, fill=white,
-              align=center, inner xsep=3.5pt, inner ysep=2.5pt, font=\scriptsize},
-  panel/.style={draw=mute, line width=0.55pt, rounded corners=3pt, dashed},
-  arr/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.65pt, draw=ink},
-  redarr/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.8pt, draw=cNaive},
-  wwarr/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.8pt, draw=cWW},
-  darr/.style={arr, dash pattern=on 2.2pt off 1.5pt},
+  box/.style={draw=ink, line width=0.65pt, rounded corners=3pt, fill=white,
+              align=center, inner xsep=5pt, inner ysep=3.5pt, font=\footnotesize,
+              blur shadow={shadow blur steps=4, shadow xshift=0.5pt, shadow yshift=-0.8pt, shadow opacity=14}},
+  flatbox/.style={draw=ink, line width=0.6pt, rounded corners=2.5pt, fill=white,
+              align=center, inner xsep=4pt, inner ysep=2.5pt, font=\scriptsize},
+  pill/.style={rounded corners=2pt, inner xsep=3.5pt, inner ysep=1.2pt, font=\scriptsize\bfseries, text=white},
+  panel/.style={draw=mute, line width=0.65pt, rounded corners=4pt, dashed},
+  arr/.style={-{Stealth[length=2.1mm,width=1.5mm]}, line width=0.8pt, draw=ink},
+  redarr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, line width=0.95pt, draw=cNaive},
+  wwarr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, line width=0.95pt, draw=cWW},
+  tealarr/.style={-{Stealth[length=2.1mm,width=1.5mm]}, line width=0.85pt, draw=cTeal},
+  darr/.style={arr, dash pattern=on 2.5pt off 1.8pt},
 }

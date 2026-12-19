@@ -1,51 +1,70 @@
-\documentclass[tikz,border=3pt]{standalone}
+\documentclass[tikz,border=4pt]{standalone}
 \input{figstyle_tikz}
 \begin{document}
-\begin{tikzpicture}[node distance=4mm and 5mm]
+\begin{tikzpicture}[>=Stealth]
 
-\node[box, fill=cGreenL, draw=cGreen, minimum width=2.2cm, minimum height=0.68cm] (t1) at (0, 2.65)
-  {\textbf{Core SQLite DB}\\{\tiny Within wear quota}};
-\node[box, fill=cAmberL, draw=cAmber, minimum width=2.2cm, minimum height=0.68cm] (t2) at (2.8, 2.65)
-  {\textbf{Chatty Add-on}\\{\tiny Exceeds wear quota}};
-\node[box, fill=cGreenL, draw=cGreen, minimum width=2.2cm, minimum height=0.68cm] (t3) at (5.6, 2.65)
-  {\textbf{Sensor Logger}\\{\tiny Absorbed by burst}};
+% --- Top Row: Co-located Edge Containers ---
+\node[box, fill=cGreenL, draw=cGreen, minimum width=3.1cm, minimum height=0.84cm] (t1) at (0, 2.98)
+  {\textbf{Core SQLite DB}\\[-1pt]{\scriptsize Within wear quota}};
+\node[box, fill=cAmberL, draw=cAmber, minimum width=3.1cm, minimum height=0.84cm] (t2) at (3.85, 2.98)
+  {\textbf{Chatty Add-on}\\[-1pt]{\scriptsize Exceeds wear quota}};
+\node[box, fill=cGreenL, draw=cGreen, minimum width=3.1cm, minimum height=0.84cm] (t3) at (7.70, 2.98)
+  {\textbf{Sensor Logger}\\[-1pt]{\scriptsize Absorbed by burst}};
 
-\node[box, fill=cWWL, draw=cWW, line width=0.8pt, minimum width=8.0cm, minimum height=1.12cm] (gate) at (2.8, 1.18) {};
-\node[font=\scriptsize\bfseries, text=cWW, anchor=north west] at ([xshift=4pt,yshift=-2pt]gate.north west)
-  {Layer 2: Async Pre-Lock Gate (\texttt{USER\_NOTIF}, \texttt{epoll+timerfd})};
-\node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.1cm] (g1) at (0, 0.90)   {\ding{182} Fast pass (7.3~$\mu$s P50)};
-\node[box, fill=cNaiveL, draw=cNaive, font=\tiny, minimum width=2.25cm] (g2) at (2.8, 0.90) {\ding{183} 2-Phase Recheck (0 locks)};
-\node[box, fill=cGreenL, draw=cGreen, font=\tiny, minimum width=2.25cm] (g3) at (5.6, 0.90) {\ding{182} BPF Flags (\texttt{openat}/\texttt{RWF})};
+% --- Layer 2: Async Pre-Lock Gate ---
+\node[box, fill=cWWL, draw=cWW, line width=0.95pt, minimum width=11.1cm, minimum height=1.34cm] (gate) at (3.85, 1.38) {};
+\node[font=\footnotesize\bfseries, text=cWW, anchor=north west] at ([xshift=6pt,yshift=-3.5pt]gate.north west)
+  {Layer 2: Async Pre-Lock Gate (\texttt{USER\_NOTIF}, \texttt{epoll+timerfd}, FD-Holder)};
 
-\draw[dashed, mute, line width=0.6pt] (-1.35, 0.38) -- (11.1, 0.38);
-\node[font=\tiny\itshape, text=mute, anchor=south east] at (7.95, 0.40) {Userspace};
-\node[font=\tiny\itshape, text=mute, anchor=north east] at (7.95, 0.36) {Stock Linux 6.18 Kernel (Zero Mod.)};
+\node[flatbox, fill=cGreenM!65, draw=cGreen, minimum width=3.15cm, minimum height=0.50cm] (g1) at (0, 1.03)
+  {\ding{182} Fast pass (7.3~$\mu$s P50)};
+\node[flatbox, fill=cNaiveM!75, draw=cNaive, minimum width=3.35cm, minimum height=0.50cm] (g2) at (3.85, 1.03)
+  {\ding{183} 2-Phase Recheck (0 locks)};
+\node[flatbox, fill=cGreenM!65, draw=cGreen, minimum width=3.15cm, minimum height=0.50cm] (g3) at (7.70, 1.03)
+  {cBPF Flags (\texttt{openat}/\texttt{RWF})};
 
-\node[box, fill=cBlueL, draw=cBlue, minimum width=3.55cm, minimum height=0.84cm] (kern) at (1.35, -0.46)
-  {\textbf{VFS / \texttt{ext4} / Shared \texttt{jbd2}}\\{\tiny Zero journal lock held while paced}\\{\tiny \texttt{openat(O\_RDONLY)}: 0 notif RTT (BPF)}};
-\node[box, fill=cTealL, draw=cTeal, minimum width=3.55cm, minimum height=0.84cm] (ebpf) at (6.05, -0.46)
-  {\textbf{Layer 1: Telemetry (50~ms)}\\{\tiny \texttt{mmcblk0}+\texttt{jbd2}+\texttt{io.stat}/socket guard}\\{\tiny Opt. priv: eBPF + \texttt{lsm/uring\_allowed}}};
+% --- Userspace / Kernel Boundary ---
+\draw[dashed, mute, line width=0.75pt] (-1.85, 0.28) -- (15.15, 0.28);
+\node[font=\scriptsize\itshape, text=mute, anchor=south west] at (8.05, 0.30) {Userspace (Unprivileged)};
+\node[font=\scriptsize\itshape, text=mute, anchor=north west] at (8.05, 0.24) {Stock Linux 6.18 Kernel (Zero Mod.)};
 
-\node[box, fill=cGlobL, draw=cGlob, line width=0.8pt, minimum width=2.95cm, minimum height=2.68cm] (ctrl) at (9.55, 1.82)
-  {\textbf{Layer 3: Closed-Loop}\\[2pt]
-   {\tiny \ding{184} Causality + Delay-WB}\\
-   {\tiny $S_{\text{meta}}$/$S_{\text{data}}$ + Folio Guard}\\[2pt]
-   {\tiny Cov-Gated MAP-RLS}\\
-   {\tiny $\lambda_i\in[0.05,3.5]$ + Debit}\\[2pt]
-   {\tiny \ding{185} Wear Token Bucket}\\
-   {\tiny Strict Elastic $\sum Q_i\!\le\!R_{\text{dev}}$}\\
-   {\tiny + \texttt{O\_SYNC} \texttt{SIGSTOP} Net}};
+% --- Kernel Row: VFS/ext4/jbd2 + Layer 1 Telemetry ---
+\node[box, fill=cBlueL, draw=cBlue, minimum width=4.95cm, minimum height=1.08cm] (kern) at (1.55, -0.64)
+  {\textbf{VFS / \texttt{ext4} / Shared \texttt{jbd2}}\\[-0.5pt]{\scriptsize Zero journal lock held while paced}\\{\scriptsize \texttt{openat(O\_RDONLY)}: 0 notif RTT (cBPF)}};
 
+\node[box, fill=cTealL, draw=cTeal, minimum width=4.85cm, minimum height=1.08cm] (ebpf) at (7.85, -0.64)
+  {\textbf{Layer 1: Telemetry (50~ms)}\\[-0.5pt]{\scriptsize \texttt{mmcblk0} + \texttt{jbd2} + \texttt{io.stat} / socket guard}\\{\scriptsize Opt. priv: eBPF CO-RE + \texttt{lsm/uring\_allowed}}};
+
+% --- Right Column: Layer 3 Closed-Loop Controller ---
+\node[box, fill=cGlobL, draw=cGlob, line width=0.95pt, minimum width=4.05cm, minimum height=3.02cm] (ctrl) at (13.05, 1.98)
+  {\textbf{Layer 3: Closed-Loop}\\[3pt]
+   {\scriptsize \ding{184} Causality + Delay-WB}\\
+   {\scriptsize $S_{\text{meta}}$/$S_{\text{data}}$ + Folio Guard}\\[3pt]
+   {\scriptsize Exact-PSD MAP-RLS}\\
+   {\scriptsize $\lambda_i \in [0.05, 3.5]$ + Debit}\\[3pt]
+   {\scriptsize \ding{185} Wear Token Bucket}\\
+   {\scriptsize Strict Elastic $\sum Q_i^{\text{eff}} \le R_{\text{dev}}$}\\
+   {\scriptsize + \texttt{O\_SYNC} \texttt{SIGSTOP} Net}};
+
+% --- Clean Non-Crossing Arrows ---
 \draw[arr, draw=cGreen] (t1.south) -- (t1.south |- gate.north);
 \draw[redarr]           (t2.south) -- (t2.south |- gate.north);
 \draw[arr, draw=cGreen] (t3.south) -- (t3.south |- gate.north);
 
-\draw[arr] (g1.south) -- ++(0,-0.25) -| ([xshift=-0.8cm]kern.north);
-\draw[wwarr] (g2.south) -- ++(0,-0.25) -| (kern.north);
-\draw[arr] (g3.south) -- ++(0,-0.25) -| ([xshift=0.8cm]kern.north);
+% Gate -> Kernel (clean stepped lanes, zero crossings)
+\draw[arr, draw=cGreen] (g1.south) -- (0, 0.16) -- (0.35, 0.16) -- (0.35, -0.09);
+\draw[wwarr]            (g2.south) -- (3.85, 0.16) -- (1.55, 0.16) -- (1.55, -0.09);
+\draw[arr, draw=cGreen] (g3.south) -- (7.70, 0.02) -- (2.75, 0.02) -- (2.75, -0.09);
 
-\draw[darr, draw=cTeal] (kern.east) -- (ebpf.west) node[midway, above, font=\tiny\bfseries, text=cTeal] {50~ms};
-\draw[arr, draw=cTeal] (ebpf.east) -| (ctrl.south);
-\draw[wwarr] ([yshift=-16pt]ctrl.west) -- ([yshift=4pt]gate.east) node[midway, above, xshift=3pt, font=\tiny\bfseries, text=cWW] {$\lambda_i$, $\tau$};
+% Kernel -> Telemetry -> Layer 3 -> Gate feedback loop
+\draw[darr, draw=cTeal] (kern.east) -- (ebpf.west)
+  node[midway, above, yshift=1pt, font=\scriptsize\bfseries, text=cTeal] {50~ms};
+
+\draw[tealarr] (ebpf.east) -| (ctrl.south)
+  node[pos=0.25, below, yshift=-1.5pt, font=\scriptsize, text=cTeal] {$\Delta B_{\text{host}}, \Delta N_{\text{tx}}$};
+
+\draw[wwarr] ([yshift=-17pt]ctrl.west) -- ([yshift=0pt]gate.east)
+  node[midway, above, yshift=1.5pt, font=\scriptsize\bfseries, text=cWW] {$\lambda_i, Q_i^{\text{eff}}, \tau$};
+
 \end{tikzpicture}
 \end{document}

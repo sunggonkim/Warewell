@@ -5,73 +5,70 @@
 % Left: 8-Workload Generality (None vs Data-Only io.max vs WearWall)
 \begin{axis}[
     name=ax1,
-    ybar=0.8pt,
-    bar width=4.6pt,
-    width=8.1cm,
-    height=4.3cm,
-    ymin=0, ymax=9.2,
+    ybar=1.0pt,
+    bar width=5.6pt,
+    width=9.6cm,
+    height=4.0cm,
+    ymin=0, ymax=9.3,
     ylabel={Host Write Rate (MiB/s)},
-    ylabel style={font=\scriptsize, yshift=-3pt},
+    ylabel style={font=\footnotesize, yshift=-2pt},
     symbolic x coords={SQLite, Append, OTA, LSM, Atomic, SmallF, Rename, Xattr},
     xtick=data,
     xticklabels={SQLite\\50Hz, Append\\Log, OTA\\Upd., LSM\\Comp., Atomic\\JSON, Small\\Files, Rename\\Heavy, Zero\\Xattr},
-    xticklabel style={font=\tiny, align=center},
+    xticklabel style={font=\scriptsize, align=center},
     ytick={0,2,4,6,8},
-    yticklabel style={font=\tiny},
+    yticklabel style={font=\scriptsize},
     ymajorgrids=true,
     grid style={gridc},
     enlarge x limits=0.08,
-    legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, draw=none, fill=none, font=\tiny, /tikz/every even column/.append style={column sep=4pt}},
+    legend style={at={(0.5,1.04)}, anchor=south, legend columns=3, draw=none, fill=none, font=\scriptsize, /tikz/every even column/.append style={column sep=6pt}},
 ]
-% Quota ceiling line (1.50 MiB/s + 1.0 MiB/6s burst = 1.67 MiB/s)
-\draw[cGreen, densely dashed, line width=0.7pt] (axis cs:SQLite,1.67) -- (axis cs:Xattr,1.67);
-\node[font=\tiny\bfseries, text=cGreen, anchor=south west, inner sep=1pt] at (axis cs:SQLite,1.82) {1.67 MiB/s ceiling};
+\draw[cGreen, densely dashed, line width=0.8pt] (axis cs:SQLite,1.67) -- (axis cs:Xattr,1.67);
+\node[font=\scriptsize\bfseries, text=cGreen, anchor=south west, inner sep=1pt] at (axis cs:SQLite,1.88) {1.67 MiB/s ceiling};
 
-% Subtle divider between benign (left 3) and high-churn (right 5)
-\draw[mute, dotted, line width=0.65pt] ([xshift=0.55cm]axis cs:OTA,0) -- ([xshift=0.55cm]axis cs:OTA,9.1);
-\node[font=\tiny\bfseries, text=cGreen] at (axis cs:Append, 8.65) {Benign};
-\node[font=\tiny\bfseries, text=cNaive] at (axis cs:SmallF, 8.65) {High-Churn Metadata};
+\draw[mute, dotted, line width=0.8pt] ([xshift=0.65cm]axis cs:OTA,0) -- ([xshift=0.65cm]axis cs:OTA,9.2);
+\node[font=\scriptsize\bfseries, text=cGreen] at (axis cs:Append, 8.7) {Benign};
+\node[font=\scriptsize\bfseries, text=cNaive] at (axis cs:SmallF, 8.7) {High-Churn Metadata};
 
-\addplot+[fill=cNone, draw=ink, line width=0.3pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.45pt}]
+\addplot+[fill=cNone, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
     coordinates {(SQLite,1.672)+-(0,0.013) (Append,1.129)+-(0,0.016) (OTA,1.538)+-(0,0.017) (LSM,6.730)+-(0,0.016) (Atomic,7.808)+-(0,0.035) (SmallF,7.846)+-(0,0.363) (Rename,5.375)+-(0,0.073) (Xattr,4.226)+-(0,0.030)};
-\addplot+[fill=cBlue, draw=ink, line width=0.3pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.45pt}]
+\addplot+[fill=cBlue, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
     coordinates {(SQLite,1.670)+-(0,0.012) (Append,1.120)+-(0,0.010) (OTA,1.550)+-(0,0.003) (LSM,4.107)+-(0,0.055) (Atomic,7.732)+-(0,0.047) (SmallF,5.979)+-(0,0.083) (Rename,5.353)+-(0,0.095) (Xattr,4.318)+-(0,0.144)};
-\addplot+[fill=cWW, draw=ink, line width=0.3pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.45pt}]
+\addplot+[fill=cWW, draw=ink, line width=0.35pt, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
     coordinates {(SQLite,1.705)+-(0,0.164) (Append,1.121)+-(0,0.002) (OTA,1.530)+-(0,0.004) (LSM,1.602)+-(0,0.016) (Atomic,1.653)+-(0,0.003) (SmallF,1.651)+-(0,0.004) (Rename,1.662)+-(0,0.001) (Xattr,1.663)+-(0,0.001)};
 
 \legend{None, Data-Only io.max, \textbf{WearWall}}
 \end{axis}
 
-% Right: 30s Strict-Conservation Elastic Borrowing Trajectory (v5)
+% Right: 30s Strict-Conservation Elastic Borrowing Trajectory
 \begin{axis}[
-    at={(ax1.east)}, anchor=west, xshift=1.15cm,
-    width=6.0cm,
-    height=4.3cm,
+    at={(ax1.east)}, anchor=west, xshift=1.4cm,
+    width=6.8cm,
+    height=4.0cm,
     xmin=0, xmax=30,
     ymin=0, ymax=4.5,
     xlabel={Elapsed Time (s)},
     ylabel={Write Rate / Quota (MiB/s)},
-    xlabel style={font=\scriptsize, yshift=2pt},
-    ylabel style={font=\scriptsize, yshift=-3pt},
+    xlabel style={font=\footnotesize, yshift=1pt},
+    ylabel style={font=\footnotesize, yshift=-2pt},
     xtick={0,5,10,15,20,25,30},
     ytick={0,1,2,3,4},
-    xticklabel style={font=\tiny},
-    yticklabel style={font=\tiny},
+    xticklabel style={font=\scriptsize},
+    yticklabel style={font=\scriptsize},
     ymajorgrids=true,
     grid style={gridc},
-    legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none, fill=none, font=\tiny, /tikz/every even column/.append style={column sep=3pt}},
+    legend style={at={(0.5,1.04)}, anchor=south, legend columns=2, draw=none, fill=none, font=\scriptsize, /tikz/every even column/.append style={column sep=4pt}},
 ]
-% Shaded add-on active window t=10..20
-\fill[cTealL, opacity=0.45] (axis cs:10,0) rectangle (axis cs:20,4.5);
-\node[font=\tiny, text=cTeal, anchor=north] at (axis cs:15,4.42) {Add-on active};
+\fill[cTealM, opacity=0.45] (axis cs:10,0) rectangle (axis cs:20,4.5);
+\node[font=\scriptsize, text=cTeal, anchor=north] at (axis cs:15,4.42) {Add-on active};
 
-\addplot[cWW, line width=1.15pt] table[x=sec, y=wc_sq] {data_wc30.dat};
-\addplot[cTeal, line width=0.95pt, densely dotted] table[x=sec, y=wc_add] {data_wc30.dat};
-\addplot[cGreen, line width=0.8pt, dashdotted] table[x=sec, y=wc_q_sq] {data_wc30.dat};
-\addplot[cNone, line width=0.75pt, dashed] table[x=sec, y=wc_q_add] {data_wc30.dat};
+\addplot[cWW, line width=1.3pt] table[x=sec, y=wc_sq] {data_wc30.dat};
+\addplot[cTeal, line width=1.05pt, densely dotted] table[x=sec, y=wc_add] {data_wc30.dat};
+\addplot[cGreen, line width=0.9pt, dashdotted] table[x=sec, y=wc_q_sq] {data_wc30.dat};
+\addplot[cNone, line width=0.85pt, dashed] table[x=sec, y=wc_q_add] {data_wc30.dat};
 
-\node[font=\tiny\bfseries, text=cWW, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:25.2, 4.10) {+45.7\% TPS};
-\node[font=\tiny, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:5.2, 4.10) {$\sum Q_i^{\text{eff}}\!\le\!3.0$};
+\node[font=\scriptsize\bfseries, text=cWW, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:25.0, 4.10) {+45.7\% TPS};
+\node[font=\scriptsize, text=cGreen, fill=white, fill opacity=0.9, text opacity=1, inner sep=1pt] at (axis cs:5.2, 4.10) {$\sum Q_i^{\text{eff}}\!\le\!3.0$};
 \legend{\textbf{Elastic SQLite}, Phased Add-on, SQLite $Q^{\text{eff}}$, Add-on $Q^{\text{eff}}$}
 \end{axis}
 \end{tikzpicture}

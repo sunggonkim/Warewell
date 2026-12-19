@@ -1,19 +1,17 @@
 \section{Background and Motivation}
 \label{sec:bg}
 
-Edge storage isolation differs structurally in its operating regime from datacenter NVMe isolation because commodity microSD and eMMC devices combine narrow random-write IOPS envelopes with strict program-erase endurance limits.
-This section examines edge flash constraints, traces how Linux's shared \texttt{ext4/jbd2} path breaks logical container separation, and documents our empirical audit of real edge workloads and the \texttt{cgroup v2 io.max} paradox on Raspberry Pi 5 hardware.
+Edge storage isolation differs from datacenter NVMe because commodity microSD/eMMC devices combine narrow random-write IOPS envelopes with strict P/E endurance limits.
+Below we examine edge flash constraints, how Linux's shared \texttt{ext4/jbd2} breaks container isolation, and our Raspberry Pi 5 audit.
 
 \subsection{Edge Flash Endurance and Write Amplification}
 \label{sec:bg_flash}
 
-Single-board computers and industrial gateways rely on one consumer microSD card or embedded eMMC chip for the OS, container filesystems, and persistent volumes.
-Our Raspberry Pi 5 testbed uses a 256~GB (238.8~GiB) Samsung \texttt{EE4S5} microSD card (\texttt{manfid=0x1b}, \texttt{oemid=0x534d}, \texttt{hwrev=0x3}) formatted with \texttt{ext4} (4~KiB blocks, default \texttt{data=ordered}) under \texttt{mq-deadline}, where synchronous 4~KiB random writes saturate at 600 to 800~IOPS with sharp tail-latency cliffs under contention.
-Consumer TLC microSD cards provide 30 to 100~TBW endurance ($50\times 10^{12}$~bytes mid-tier)~\cite{homeassistant2025recorder}.
-We report host-visible block traffic at \texttt{/sys/block/mmcblk0/stat} in strict binary IEC units (\texttt{KiB/s}, \texttt{MiB/s}, \texttt{GiB/day}) and projected host-write days against decimal ratings ($\text{days} = 50\times 10^{12} / (r_{\text{B/s}} \cdot 86{,}400)$, conditional on $\text{WAF}_{\text{FTL}}=1$).
-Because opaque FTL garbage collection amplifies small random synchronous writes internally, host-visible block writes represent a lower bound on NAND wear.
-Real-world failures confirm this hazard: NHTSA Recall 21V-035 recalled 134,951 Tesla vehicles after unthrottled Linux logs exhausted 8~GB eMMC flash~\cite{nhtsa2021tesla}, and Home Assistant warns that default synchronous recorder writes exhaust microSD cards in 6 to 18 months~\cite{homeassistant2025recorder}.
-Default Linux 6.18 page-cache dynamics (\texttt{dirty\_writeback}=5~s, \texttt{dirty\_expire}=30~s, plus circular \texttt{ext4} checkpointing) mean short 5-second runs miss steady-state expiration and checkpointing, motivating our 60~s and 300~s evaluations (\S\ref{sec:eval_stack}).
+Edge gateways rely on one microSD card or eMMC chip for the OS, container layers, and persistent volumes.
+Our Raspberry Pi 5 testbed uses a 256~GB (238.8~GiB) Samsung \texttt{EE4S5} microSD (\texttt{manfid=0x1b}, \texttt{oemid=0x534d}, \texttt{hwrev=0x3}) with \texttt{ext4} (4~KiB blocks, \texttt{data=ordered}) under \texttt{mq-deadline}, where 4~KiB synchronous random writes saturate at 600 to 800~IOPS with sharp tail-latency cliffs.
+Consumer TLC microSD cards provide 30 to 100~TBW ($50\times 10^{12}$~B mid-tier)~\cite{homeassistant2025recorder}.
+We report host-visible \texttt{/sys/block/mmcblk0/stat} traffic in binary IEC units (\texttt{KiB/s}, \texttt{MiB/s}, \texttt{GiB/day}) and projected host-write days against decimal ratings ($\text{days} = 50\times 10^{12} / (r_{\text{B/s}} \cdot 86{,}400)$, assuming $\text{WAF}_{\text{FTL}}=1$), where opaque FTL GC makes host writes a lower bound on NAND wear.
+Real-world failures confirm this risk (NHTSA Recall 21V-035 on 134,951 Tesla eMMCs~\cite{nhtsa2021tesla} and Home Assistant microSD wear-out in 6 to 18 months~\cite{homeassistant2025recorder}), and Linux's \texttt{dirty\_writeback}=5~s / \texttt{dirty\_expire}=30~s dynamics motivate our 60~s and 300~s evaluations (\S\ref{sec:eval_stack}).
 
 \subsection{Logically Separated, Physically Unseparated Writes}
 \label{sec:bg_unsep}
@@ -25,16 +23,14 @@ In contrast, structural filesystem modifications, including file creation (\text
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.42\textwidth]{fig2_unseparated}
+\includegraphics[width=0.96\textwidth]{fig2_unseparated}
 \caption{Logically separated edge containers converge inside the shared \texttt{ext4/jbd2} journal. Buffered data pages pass through \texttt{cgroup v2 io.max}, whereas \texttt{jbd2} metadata commits execute in the root cgroup to prevent priority inversion, leaking up to 79.5\% of host-visible block writes and inducing cross-container P99 tail spikes.}
 \label{fig:unseparated}
 \end{figure*}
 
-To guarantee crash consistency, \texttt{jbd2} batches concurrent metadata handles from all containers into a single running compound transaction protected by global locks (\texttt{j\_state\_lock}, transaction handles, and checkpoint lists).
-When any container invokes \texttt{fsync()} or \texttt{fdatasync()}, \texttt{ext4\_sync\_file()} triggers \texttt{jbd2\_log\_start\_commit()}, forcing the shared \texttt{jbd2} thread to flush all dirty data pages linked to ordered mode along with descriptor blocks, modified metadata blocks, revoke records, and a commit block with cache flush (\texttt{REQ\_PREFLUSH | REQ\_FUA}).
-Because \texttt{jbd2} runs in the root cgroup by design, its block writes bypass per-container \texttt{io.max} limits and never appear in any container's \texttt{io.stat} or \texttt{/proc/<pid>/io} counters.
-As the Linux kernel documentation explicitly warns, throttling \texttt{jbd2} directly inside the block layer induces priority inversion~\cite{linux2026cgroupv2}.
-A low-priority container that triggers a compound transaction commit stalls \texttt{jbd2}, blocking high-priority containers such as the core \textit{SQLite} database in uninterruptible \texttt{D}-state until the shared journal commit completes.
+To guarantee crash consistency, \texttt{jbd2} batches concurrent metadata handles from all containers into one compound transaction protected by global locks (\texttt{j\_state\_lock}, handles, and checkpoint lists).
+Any \texttt{fsync()}/\texttt{fdatasync()} calls \texttt{jbd2\_log\_start\_commit()}, flushing ordered-mode dirty data, descriptor/metadata/revoke blocks, and a \texttt{REQ\_PREFLUSH|REQ\_FUA} commit block from the root cgroup, bypassing \texttt{io.max} and disappearing from \texttt{io.stat} and \texttt{/proc/<pid>/io}.
+Because throttling \texttt{jbd2} directly induces priority inversion~\cite{linux2026cgroupv2}, a low-priority container triggering a commit blocks high-priority containers such as core \textit{SQLite} in uninterruptible \texttt{D}-state.
 
 \subsection{The \texttt{cgroup v2 io.max} Paradox and Edge App Audit}
 \label{sec:bg_audit}
