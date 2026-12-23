@@ -15,14 +15,14 @@ On Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD, Figure~\ref{fig:i
 \begin{figure}[t]
 \centering
 \subfloat[Real-app \texttt{jbd2} accounting leakage.]{\includegraphics[width=0.49\linewidth]{fig1_intro_a}\label{fig:intro_a}}\hfill
-\subfloat[Core \textit{SQLite} TPS vs.\ SOTA (60~s).]{\includegraphics[width=0.49\linewidth]{fig1_intro_b}\label{fig:intro_b}}
-\caption{Motivation and headline isolation on a Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL from 646.7 to 184.9~TPS. Native \texttt{memcg} \texttt{io.max} stays at 195.6~TPS and \texttt{PADLL}-style fixed costs starve DB (102 to 340~TPS) or leak +25.7\%, whereas \WEARWALL recovers 468.3~TPS (2.47$\times$ over 5~min, $-$22.7\% host writes, 3.20$\times$ tx/GiB).}
+\subfloat[Core \textit{SQLite} TPS vs.\ baselines (60~s).]{\includegraphics[width=0.49\linewidth]{fig1_intro_b}\label{fig:intro_b}}
+\caption{Motivation and headline isolation on a Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL from 646.7 to 184.9~TPS. Native \texttt{memcg} \texttt{io.max} (195.6~TPS) and \texttt{ext4 commit=60} (195.0~TPS) fail to recover DB service and \texttt{PADLL}-24K drops DB to 339.5~TPS, whereas \WEARWALL recovers 468.3~TPS over 60~s (470.1~TPS, 2.47$\times$ over 5~min).}
 \label{fig:intro}
 \end{figure}
 
-When \texttt{AtomicJSON} and \texttt{MQTTSpool} share a microSD card with a warm \textit{SQLite} WAL core database and a periodic sensor logger, shared journal contention collapses core performance (Figure~\ref{fig:intro}(b)): five-trial \textit{SQLite} throughput drops from 645.4 to 194.4~TPS (30.1\% of solo) while P99 latency doubles from 4.77 to 9.96~ms (up to 3.7$\times$ in Docker \texttt{overlay2}).
+When \texttt{AtomicJSON} and \texttt{MQTTSpool} share a microSD card with a warm \textit{SQLite} WAL core database~\cite{jeong2013sqlite,lee2015waldio} and a periodic sensor logger, shared journal contention collapses core performance (Figure~\ref{fig:intro}(b)). Five-trial \textit{SQLite} throughput drops from 645.4 to 194.4~TPS (30.1\% of solo) while P99 latency doubles from 4.77 to 9.96~ms (and degrades even under Home Assistant's default \texttt{synchronous=NORMAL} mode, \S\ref{sec:eval_docker}).
 Existing mitigations fail along distinct axes (Table~\ref{tab:comparison}).
-First, \texttt{cgroup v2 io.max} fails on shared metadata because even with \texttt{cgroup\_enable=memory} active and working cgroup writeback, native kernel \texttt{io.max} (\texttt{wbps=358400}) leaks 11.7$\times$ to 19.9$\times$ solo (94.4\% to 100\% unaccounted) and 7.45$\times$ in four-container stacks across both 4~KiB and 16~KiB Linux kernels (while production edge distributions compound this with \texttt{cgroup\_disable=memory} and \texttt{docker/cli~\#5321}).
+First, \texttt{cgroup v2 io.max} fails on shared metadata because even with \texttt{cgroup\_enable=memory} active and functional cgroup writeback, native kernel \texttt{io.max} (\texttt{wbps=358400}) leaks 11.7$\times$ to 19.9$\times$ solo (94.4\% to 100\% unaccounted) and 7.45$\times$ in four-container stacks across 4~KiB and 16~KiB Linux kernels, while \texttt{ext4 commit=60} cannot defer explicit \texttt{fsync()} commits and \texttt{BFQ}~\cite{valente2010bfq} (1000:1 weight) leaks 6.62~MiB/s whenever DB load runs at 20~Hz.
 Second, naive \texttt{fsync} rate limiting crushes \textit{SQLite} WAL to 39.8~TPS (29.49~ms P99), whereas global \texttt{jbd2} backpressure stalls all containers indiscriminately (199.0~TPS, $>$1,800 false logger paces/min).
 Third, kernel journal partitioning~\cite{yang2015split,kim2017enlightening,lu2014icefs,oh2023cjfs,yoo2025djfs} and enterprise NVMe isolation~\cite{huang2017flashblox,kwon2020dcstore,bergman2022znswap,moon2026efdp} require kernel patches or ZNS/FDP hardware absent from edge flash.
 
@@ -38,12 +38,13 @@ Third, kernel journal partitioning~\cite{yang2015split,kim2017enlightening,lu201
 \textbf{System / Mechanism} & \makecell{\textbf{Kernel}\\\textbf{Mod.}} & \makecell{\textbf{Journal}\\\textbf{Attrib.}} & \makecell{\textbf{Pre-Lock}\\\textbf{Pacing}} & \makecell{\textbf{Stock}\\\textbf{RPi~5}} \\
 \midrule
 \texttt{cgroup v2 io.max} / \texttt{IOCost}~\cite{linux2026cgroupv2,heo2022iocost} & None & Data only & No & \texttt{memcg} off \\
-\texttt{ext4 FastCommit}~\cite{shirwadkar2024fastcommit} & None & None & No & Fallback \\
-Separate \texttt{ext4} per container & None & Per-FS & No & Queue sat. \\
+\texttt{BFQ} (\texttt{io.bfq.weight}) / \texttt{Kyber}~\cite{valente2010bfq} & None & Data only & No & No cap \\
+\texttt{ext4 FastCommit} / \texttt{commit=60}~\cite{shirwadkar2024fastcommit} & None & None & No & Fallback \\
+Separate \texttt{ext4} per container & None & Per-FS & No & Static part. \\
 Split-Level / Enlight.~\cite{yang2015split,kim2017enlightening} & Patch & Exact & No & No \\
 IceFS / CJFS / DJFS~\cite{lu2014icefs,oh2023cjfs,yoo2025djfs} & Patch & Per-FS & No & No \\
 FlashBlox / eFDP~\cite{huang2017flashblox,moon2026efdp} & Patch/BPF & Device & No & No ZNS/FDP \\
-\texttt{PADLL}~\cite{macedo2023padll} & None & Op-rate & Yes & Fixed cost \\
+\texttt{PADLL}~\cite{macedo2023padll} / Cake~\cite{wang2012cake} & None & Op-rate & Yes & Fixed cost \\
 \texttt{bypass4netns} / Chronos~\cite{matsumoto2024bypass4netns,naeem2026chronos} & None & None & Net/Race & Stock \\
 \midrule
 \textbf{\WEARWALL} & \textbf{None} & \textbf{Est.+Rec.} & \textbf{Yes} & \textbf{Yes} \\
@@ -51,15 +52,15 @@ FlashBlox / eFDP~\cite{huang2017flashblox,moon2026efdp} & Patch/BPF & Device & N
 \end{tabular}
 \end{table}
 
-We present \WEARWALL, a zero-kernel-modification framework providing closed-loop control of shared metadata wear on stock Linux 6.18 by resolving three challenges.
+We present \WEARWALL, a zero-kernel-modification framework providing closed-loop QoS isolation and configurable host-write rate capping on stock Linux 6.18 by resolving three challenges.
 First, static open-loop cost models leak up to +119.5\% past quota, naive scalar EWMA is unidentifiable under concurrency, and ARM64 16~KiB kernels over 4~KiB \texttt{ext4} blocks overcount \texttt{/proc/<pid>/io} by 2.51$\times$ while mixing socket/pipe \texttt{wchar} and delayed page-cache writes.
-\WEARWALL pairs a primitive-only causality prior and globally capped \texttt{fdatasync} estimator with runtime-guarded folio de-inflation, sync-only delayed-writeback tracking, exact-PSD scale-invariant RLS ($\lambda_i \in [0.05, 3.5]$), and 50~ms residual debiting.
-Second, \WEARWALL derives endurance caps ($R_{\text{dev}} = \text{TBW} / T_{\text{life}}$) and redistributes slack via disjoint donor-borrower allocation conserving nominal refill rate identically ($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$).
-Third, to avoid head-of-line (HoL) stalls, wakeup bursts, Go \texttt{SIGURG} \texttt{EINTR} corruption, supervisor-crash \texttt{-ENOSYS}, and sync-syscall bypasses, \WEARWALL defers syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with two-phase re-checking, FD-holder hot-restart, cBPF flag filtering, \texttt{WAIT\_KILLABLE\_RECV}, and an \texttt{O\_SYNC} safety net.
+\WEARWALL pairs a primitive-only causality prior and globally capped \texttt{fdatasync} estimator with runtime-guarded folio de-inflation, sync-only delayed-writeback tracking, Huber-clipped Jacobi-PSD RLS ($\lambda_i \in [0.05, 3.5]$), and 50~ms residual debiting.
+Second, \WEARWALL supports a continuous QoS-vs-cap trade-off from per-add-on QoS caps to aggregate host-write caps ($R_{\text{dev}} = \text{TBW} / T_{\text{life}}$), redistributing slack via disjoint donor-borrower allocation conserving nominal refill rate identically ($\sum Q_i^{\text{eff}} \equiv R_{\text{dev}}$).
+Third, to avoid head-of-line (HoL) stalls, wakeup bursts, Go \texttt{SIGURG} \texttt{EINTR} corruption, supervisor-crash \texttt{-ENOSYS}, and sync/\texttt{O\_DIRECT} bypasses, \WEARWALL defers syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with two-phase re-checking, FD-holder hot-restart, cBPF flag filtering, \texttt{WAIT\_KILLABLE\_RECV}, and an \texttt{O\_SYNC}/\texttt{O\_DIRECT} safety net.
 
 Our contributions are fourfold:
 (1)~characterizing shared \texttt{ext4/jbd2} leakage (79.5\%), three-tier \texttt{io.max} failure (4.8$\times$ to 19.9$\times$), and ARM64 16~KiB \texttt{/proc/io} 2.51$\times$ overcounting (\S\ref{sec:bg}),
-(2)~closed-loop attribution combining a globally capped \texttt{fdatasync} estimator, guarded folio de-inflation, sync-only writeback reconciliation, and exact-PSD RLS, plus an optional eBPF CO-RE extension (\S\ref{sec:design}),
-(3)~an asynchronous pre-lock admission gate with refill-rate conservation, FD-holder hot-restart, and OCI Docker \texttt{overlay2} integration blocking eight evasion paths by 88.4\% to 99.84\% (\S\ref{sec:design}), and
-(4)~hardware evaluation across 16~KiB and 4~KiB kernels covering lossless kernel-tracepoint validation, \texttt{fast\_commit}/separate-\texttt{ext4}/\texttt{F2FS} baselines, \texttt{PADLL}-style sweeps, Shapley/oracle checks, 300~s runs, live Docker \texttt{overlay2}, and 1-to-32 scaling (\S\ref{sec:eval}).
+(2)~closed-loop attribution combining a globally capped \texttt{fdatasync} estimator, $O(N)$ cgroup/single-pass telemetry, guarded folio de-inflation, sync-only writeback reconciliation, and Huber-clipped Jacobi-PSD RLS (\S\ref{sec:design}),
+(3)~an asynchronous pre-lock admission gate with refill-rate conservation, 5$\times$ \texttt{SIGKILL} FD-holder hot-restart, and OCI Docker \texttt{overlay2} integration blocking nine evasion paths by 86.0\% to 99.84\% (\S\ref{sec:design}), and
+(4)~hardware evaluation across 16~KiB and 4~KiB kernels covering lossless tracepoint validation, \texttt{BFQ}/\texttt{Kyber}/\texttt{commit=60}/\texttt{fast\_commit}/\texttt{F2FS}, QoS-vs-cap Pareto curves, 79\%-full preconditioned flash, 300~s runs, live Docker \texttt{overlay2} with Mosquitto QoS-1, and 1-to-32 scaling (\S\ref{sec:eval}).
 We will release \WEARWALL and all harnesses as open-source artifacts.

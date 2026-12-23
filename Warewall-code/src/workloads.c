@@ -149,15 +149,16 @@ int main(int argc, char **argv)
         char params[120] = {0};
         long r = syscall(__NR_io_uring_setup, 8, params);
         int e = errno;
+        int blocked = (r < 0 && (e == ENOSYS || e == EPERM));
         if (mpath && strcmp(mpath, "-") != 0) {
             FILE *f = fopen(mpath, "w");
             if (f) {
-                fprintf(f, "{\"io_uring_ret\":%ld,\"errno\":%d,\"blocked_eperm\":%s}\n",
-                        r, e, (r < 0 && e == EPERM) ? "true" : "false");
+                fprintf(f, "{\"io_uring_ret\":%ld,\"errno\":%d,\"blocked_enosys\":%s,\"blocked_eperm\":%s}\n",
+                        r, e, (r < 0 && e == ENOSYS) ? "true" : "false", blocked ? "true" : "false");
                 fclose(f);
             }
         }
-        return (r < 0 && e == EPERM) ? 0 : 2;
+        return blocked ? 0 : 2;
     }
 
     size_t max_lats = 65536;
@@ -519,6 +520,44 @@ int main(int argc, char **argv)
             ops++;
         }
         close(fd);
+        unlink(p1);
+    } else if (strcmp(mode, "bypass_odirect") == 0) {
+        /* Bypass test: O_DIRECT 4 KiB aligned pwrite() loop with ZERO fsync() calls.
+         * extra == 1 (default): open(O_RDWR | O_DIRECT) directly;
+         * extra == 2: open(O_RDWR) then fcntl(fd, F_SETFL, O_RDWR | O_DIRECT). */
+        snprintf(p1, sizeof(p1), "%s/odirect_%d.dat", dir, (int)getpid());
+        void *abuf = NULL;
+        if (posix_memalign(&abuf, 4096, 4096) != 0 || !abuf) {
+            close(dir_fd); free(lats); return 1;
+        }
+        memset(abuf, 'D', 4096);
+        int pre_fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
+        if (pre_fd >= 0) {
+            for (int k = 0; k < 64; k++) (void)write(pre_fd, abuf, 4096);
+            fsync(pre_fd);
+            close(pre_fd);
+        }
+        t0 = now_s(); t_end = t0 + dur;
+        int fd = -1;
+        if (extra == 2) {
+            fd = open(p1, O_RDWR, 0644);
+            if (fd >= 0) (void)fcntl(fd, F_SETFL, O_RDWR | O_DIRECT);
+        } else {
+            fd = open(p1, O_RDWR | O_DIRECT, 0644);
+        }
+        if (fd >= 0) {
+            while (now_s() < t_end) {
+                double ts = now_s();
+                ssize_t w = pwrite(fd, abuf, 4096, (off_t)((ops % 64) * 4096));
+                if (w > 0) {
+                    if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+                    logical_bytes += (uint64_t)w;
+                    ops++;
+                }
+            }
+            close(fd);
+        }
+        free(abuf);
         unlink(p1);
     } else if (strcmp(mode, "bypass_pwritev2") == 0) {
         /* Bypass test: pwritev2(..., RWF_SYNC) loop with ZERO fsync() calls */

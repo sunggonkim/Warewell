@@ -1,20 +1,20 @@
 \section{Related Work}
 \label{sec:related}
 
-\noindent\textbf{Linux I/O isolation and causal attribution.}
-Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening} propagate causal identity inside the kernel, yielding exact accounting but requiring invasive kernel patches absent from stock edge OSes.
-\texttt{IOCost}~\cite{heo2022iocost} models SSD latency in \texttt{cgroup v2}~\cite{linux2026cgroupv2} yet leaves root-cgroup \texttt{jbd2} unattributed, SchedBlame~\cite{li2026schedblame} uses privileged eBPF for CPU blame, and GW-RLS~\cite{leung2024gwrls} retains intermittent excitation.
-\WEARWALL pairs unprivileged stock-kernel estimation with independent tracepoint validation without kernel patches.
+\noindent\textbf{Linux I/O isolation, schedulers, and causal attribution.}
+Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening} propagate causal identity inside the Linux storage stack, providing exact journal accounting through invasive kernel modifications absent from stock edge distributions.
+\texttt{IOCost}~\cite{heo2022iocost} and \texttt{BFQ}~\cite{valente2010bfq} schedule block queues in \texttt{cgroup v2}~\cite{linux2026cgroupv2} yet leave root-cgroup \texttt{jbd2} commits unattributed and cannot enforce absolute write caps when foreground databases run at moderate rates (\S\ref{sec:eval_docker}), SchedBlame~\cite{li2026schedblame} uses privileged eBPF for CPU contention blame, and GW-RLS~\cite{leung2024gwrls} retains excitation windows for online system identification.
 
-\noindent\textbf{Journaling, shared devices, and I/O amplification.}
-Mohan et al.~\cite{mohan2017ioamp} separate sync and checkpoint writes, LockScope~\cite{anjali2025lockscope} measures shared journal lock contention, Sync+Sync~\cite{jiang2024syncsync} shows cross-FS \texttt{fsync} device interference, BarrierFS~\cite{won2018barrierfs} decouples ordering, and IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} partition or compress journals.
-Our root baselines (\S\ref{sec:eval_docker}) show both FastCommit and four separate \texttt{ext4} journals still saturate microSD queues, whereas \WEARWALL paces sync churn pre-lock and stacks atop FastCommit.
+\WEARWALL requires zero kernel patches or \texttt{CAP\_BPF}, combining $O(N)$ cgroup or single-pass procfs telemetry with variance-gated Jacobi-PSD RLS and validating accuracy offline against lossless \texttt{block\_bio\_queue} and \texttt{jbd2\_handle\_stats} kernel tracepoints.
 
-\noindent\textbf{Flash endurance, container isolation, and elastic sharing.}
-FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} isolate multi-tenant SSDs via hardware channels or NVMe streams absent from single-queue microSD/eMMC (DC-Store targets NVMe queues rather than root-cgroup \texttt{jbd2} locks).
-Zhang et al.~\cite{zhang2019mobileflash} study mobile wear, and HTBQueue~\cite{bosk2021htbqueue} and Delta Fair Sharing~\cite{griggs2026deltafair} formalize capped borrowing, adapted by \WEARWALL to host-side pacing.
+\noindent\textbf{Journaling, SQLite amplification, and shared flash.}
+Jeong et al.~\cite{jeong2013sqlite} and WALDIO~\cite{lee2015waldio} characterize journaling-of-journal write amplification in \textit{SQLite} on mobile flash, Mohan et al.~\cite{mohan2017ioamp} separate synchronous and checkpoint I/O amplification, and LockScope~\cite{anjali2025lockscope} and Sync+Sync~\cite{jiang2024syncsync} quantify shared journal lock and \texttt{fsync} device contention.
+BarrierFS~\cite{won2018barrierfs}, F2FS~\cite{lee2015f2fs}, IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} redesign, compress, or partition filesystem journals.
 
-\noindent\textbf{Container escapes, pre-FS QoS, and syscall interposition.}
-PADLL~\cite{macedo2023padll} paces POSIX operations pre-FS with dynamic sharing, yet meters visible ops rather than downstream journal/writeback bytes (\S\ref{sec:eval_stack}).
-Houdini's Escape~\cite{gao2019houdini}, Satou and Kourai~\cite{satou2021overlayfs}, and FREE~\cite{wang2026free} study container escapes, while \texttt{bypass4netns}~\cite{matsumoto2024bypass4netns}, Chronos~\cite{naeem2026chronos}, Nexpoline~\cite{yang2024nexpoline}, and Programmable Seccomp~\cite{jia2023seccomp} explore seccomp networking, TOCTOU holding, x86 interposition, and kernel seccomp-eBPF.
-\WEARWALL contributes closed-loop journal-aware storage admission on stock ARM64 kernels.
+Our hardware evaluations (\S\ref{sec:eval_docker}) demonstrate that \texttt{ext4 commit=60} and FastCommit fall back to full commits under explicit directory and extended-attribute syncs, whereas \WEARWALL paces noisy tenants pre-lock on stock \texttt{ext4} and composes cleanly atop FastCommit and F2FS.
+
+\noindent\textbf{Flash endurance, container isolation, and SLO pacing.}
+FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} isolate multi-tenant SSDs using multi-channel flash controllers, NVMe streams, or FDP placement hardware absent from single-queue microSD and eMMC media.
+Zhang et al.~\cite{zhang2019mobileflash} analyze mobile flash wear, while Cake~\cite{wang2012cake}, PADLL~\cite{macedo2023padll}, HTBQueue~\cite{bosk2021htbqueue}, and Delta Fair Sharing~\cite{griggs2026deltafair} enforce two-level storage SLOs, pre-filesystem operation-rate limits, or elastic share allocation.
+
+In contrast to \texttt{LD\_PRELOAD} wrappers or static per-operation weight limiters, \WEARWALL reconciles downstream host and journal block writes every 50~ms in closed loop while enforcing pre-lock admission across static binaries and OCI \texttt{overlay2} containers~\cite{gao2019houdini,satou2021overlayfs,wang2026free,matsumoto2024bypass4netns,naeem2026chronos,yang2024nexpoline,jia2023seccomp}.

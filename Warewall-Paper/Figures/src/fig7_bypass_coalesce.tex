@@ -2,35 +2,35 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: (a) 6 Synchronous & Multi-Process Bypass Vectors (Unprotected vs Native memcg io.max vs WearWall)
+% Left: (a) 7 Synchronous, Direct, & Multi-Process Bypass Vectors (Unprotected vs Native memcg io.max vs WearWall)
 \begin{axis}[
     fastaxis,
     name=ax1,
-    ybar=1.0pt,
+    ybar=0.9pt,
     area legend,
-    bar width=5.6pt,
-    width=9.6cm,
+    bar width=4.8pt,
+    width=9.8cm,
     height=3.7cm,
     ymin=0, ymax=9600,
     title={(a) Bypass Vector Hardening (350~KiB/s Nominal Cap)},
     ylabel={Host Write (KiB/s)},
     ylabel style={yshift=-2pt},
-    symbolic x coords={OSYNC, Pwritev2, Msync, SFR, ShortF, Fork4},
+    symbolic x coords={ODIRECT, OSYNC, Pwritev2, Msync, SFR, ShortF, Fork4},
     xtick=data,
-    xticklabels={\texttt{O\_SYNC}\\1-open, \texttt{pwritev2}\\\texttt{RWF}, \texttt{msync}\\\texttt{MS\_SYNC}, \texttt{sync\_file}\\\texttt{\_range}, Short\\\texttt{fork}, 4$\times$\\\texttt{fork}},
-    xticklabel style={align=center},
+    xticklabels={\texttt{O\_DIRECT}\\\texttt{fcntl}, \texttt{O\_SYNC}\\1-open, \texttt{pwritev2}\\\texttt{RWF}, \texttt{msync}\\\texttt{MS\_SYNC}, \texttt{sync\_file}\\\texttt{\_range}, Short\\\texttt{fork}, 4$\times$\\\texttt{fork}},
+    xticklabel style={align=center, font=\fontsize{5.8}{6.6}\selectfont},
     ytick={0,2000,4000,6000,8000},
-    enlarge x limits=0.12,
+    enlarge x limits=0.10,
     legend style={at={(0.5,1.18)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=4pt}},
 ]
-\draw[cGreen, densely dashed, line width=0.9pt] (axis cs:OSYNC,350) -- (axis cs:Fork4,350);
+\draw[cGreen, densely dashed, line width=0.9pt] (axis cs:ODIRECT,350) -- (axis cs:Fork4,350);
 
 \addplot+[barNone]
-    coordinates {(OSYNC,3921.1) (Pwritev2,3821.8) (Msync,8218.1) (SFR,3001.6) (ShortF,6583.4) (Fork4,4209.4)};
+    coordinates {(ODIRECT,2966.8) (OSYNC,3921.1) (Pwritev2,3821.8) (Msync,8218.1) (SFR,3001.6) (ShortF,6583.4) (Fork4,4209.4)};
 \addplot+[barIOMax]
-    coordinates {(OSYNC,1464.4) (Pwritev2,1440.0) (Msync,399.7) (SFR,403.1) (ShortF,5033.6) (Fork4,4756.1)};
+    coordinates {(ODIRECT,363.1) (OSYNC,1464.4) (Pwritev2,1440.0) (Msync,399.7) (SFR,403.1) (ShortF,5033.6) (Fork4,4756.1)};
 \addplot+[barWW]
-    coordinates {(OSYNC,374.7) (Pwritev2,340.5) (Msync,353.9) (SFR,347.2) (ShortF,347.9) (Fork4,366.4)};
+    coordinates {(ODIRECT,382.3) (OSYNC,374.7) (Pwritev2,340.5) (Msync,353.9) (SFR,347.2) (ShortF,347.9) (Fork4,366.4)};
 \addlegendimage{line legend, cGreen, densely dashed, line width=1.0pt}
 
 \legend{Unprotected, Native \texttt{io.max}, \textbf{WearWall}, 350~KiB/s Cap}
@@ -40,13 +40,13 @@
 \begin{axis}[
     fastaxis,
     name=ax2,
-    at={(ax1.east)}, anchor=west, xshift=1.45cm,
+    at={(ax1.east)}, anchor=west, xshift=1.35cm,
     ybar,
     area legend,
     bar width=16pt,
     bar shift=0pt,
     ymode=log,
-    width=6.8cm,
+    width=6.6cm,
     height=3.7cm,
     ymin=35, ymax=24000,
     title={(b) 16~KiB Folio Coalescing (400$\times$16~B)},

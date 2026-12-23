@@ -88,7 +88,7 @@
 \node[pillG] at (1.35,4.14) {\texttt{io.stat} (Tier~1)};
 \node[pillO] at (3.25,4.14) {\texttt{/proc/io} Guard};
 \node[lab, anchor=west] at (0.70,3.72) {$\bullet$ 16~KiB folio + \texttt{netns} guard};
-\node[lab, text=mute, anchor=west] at (0.70,3.42) {$\bullet$ Opt. priv: eBPF + \texttt{lsm/uring}};
+\node[lab, anchor=west] at (0.70,3.42) {$\bullet$ $O(N)$ \texttt{cgroup} + 1-pass \texttt{/proc}};
 \node[font=\fontsize{5.8}{6.6}\selectfont\itshape, text=srcC] at (2.42,3.20) {Zero kernel mod., unprivileged};
 
 % Card 2: Layer 3a Causality & Delayed-WB (x: 4.58..8.32)
@@ -117,7 +117,7 @@
 \node[font=\fontsize{5.5}{6.3}\selectfont, text=mute, anchor=west] at (11.08,4.54) {0.85};
 \node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,4.24) {2.41};
 \node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,3.94) {2.05};
-\node[lab, anchor=center] at (10.40,3.62) {Jacobi $P \!\succeq\! 0.01I$, $\lambda_i \!\in\! [0.05, 3.5]$};
+\node[lab, anchor=center] at (10.40,3.62) {Jacobi $P \!\succeq\! 0.01I$, Huber clip};
 \draw[draw=ink, line width=0.35pt, fill=specC!35, rounded corners=1.2pt] (8.76,3.21) rectangle (12.04,3.50);
 \node[lab, anchor=center] at (10.40,3.355) {50~ms Residual Debit $\Delta_{\text{err},i}$};
 
@@ -205,8 +205,8 @@
 \draw[draw=srcC, line width=0.5pt, fill=modC!22, rounded corners=1.8pt] (13.74,1.16) rectangle (17.50,1.88);
 \node[blab, anchor=center] at (15.62,1.66) {VFS / \texttt{ext4} / Shared \texttt{jbd2}};
 \node[lab, anchor=center] at (15.62,1.36) {Zero journal lock held while paced};
-\node[lab, anchor=west] at (13.74,0.86) {$\bullet$ \texttt{O\_SYNC} \texttt{SIGSTOP} safety net};
-\node[lab, anchor=west] at (13.74,0.56) {$\bullet$ \texttt{io\_uring\_setup} $\to$ \texttt{-EPERM}};
+\node[lab, anchor=west] at (13.74,0.86) {$\bullet$ \texttt{O\_SYNC}/\texttt{O\_DIRECT} safety net};
+\node[lab, anchor=west] at (13.74,0.56) {$\bullet$ \texttt{io\_uring\_setup} $\to$ \texttt{-ENOSYS}};
 \node[pillB] at (15.62,0.31) {microSD / eMMC (\texttt{mmcblk0})};
 
 % --- Inter-Band & Horizontal Data Path Arrows ---

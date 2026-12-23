@@ -6,20 +6,20 @@
     fastaxis,
     ybar,
     area legend,
-    bar width=9.5pt,
+    bar width=9.0pt,
     bar shift=0pt,
     width=5.6cm,
     height=3.85cm,
     ymin=0, ymax=770,
     ylabel={Core SQLite (TPS)},
     ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
-    symbolic x coords={Alone, None, IOMax, P80, P24, WW},
-    xtick={Alone, None, IOMax, P80, P24, WW},
-    xticklabels={Solo\\Ref., Linux\\Def., Native\\io.max, PADLL\\80K, PADLL\\24K, \textbf{WW}},
+    symbolic x coords={Alone, None, IOMax, C60, P24, WW},
+    xtick={Alone, None, IOMax, C60, P24, WW},
+    xticklabels={Solo\\Ref., Linux\\Def., Native\\io.max, ext4\\c=60, PADLL\\24K, \textbf{WW}},
     xticklabel style={font=\tiny, align=center, yshift=1pt},
     ytick={0,200,400,600},
     yticklabel style={font=\tiny},
-    enlarge x limits=0.14,
+    enlarge x limits=0.13,
     legend style={
         at={(0.5,1.03)}, anchor=south,
         legend columns=3,
@@ -27,15 +27,15 @@
     },
 ]
 \addplot+[barGreen] coordinates {(Alone, 646.7)};
-\addplot+[barNone]  coordinates {(None, 184.9) (IOMax, 195.6) (P80, 102.0) (P24, 339.5)};
+\addplot+[barNone]  coordinates {(None, 184.9) (IOMax, 195.6) (C60, 195.0) (P24, 339.5)};
 \addplot+[barWW]    coordinates {(WW, 468.3)};
 
-\legend{Solo Ref., SOTA Baselines, \textbf{WearWall}}
+\legend{Solo Ref., Baselines, \textbf{WearWall}}
 
 \node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 695) {647};
 \node[font=\tiny\bfseries, text=ink] at (axis cs:None, 232) {185};
 \node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 244) {196};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:P80, 148) {102};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:C60, 244) {195};
 \node[font=\tiny\bfseries, text=ink] at (axis cs:P24, 386) {340};
 \node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 518) {468};
 \end{axis}

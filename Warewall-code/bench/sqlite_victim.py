@@ -98,34 +98,39 @@ def main():
     duration_s = float(sys.argv[2])
     metrics_path = Path(sys.argv[3])
     rate_hz = float(sys.argv[4]) if len(sys.argv) >= 5 else 0.0
-    jmode = sys.argv[5] if len(sys.argv) >= 6 else "WAL"
+    jmode_raw = sys.argv[5] if len(sys.argv) >= 6 else "WAL"
+    ha_normal = (jmode_raw.upper() == "WAL_NORMAL")
+    jmode = "WAL" if ha_normal else jmode_raw
+    sync_mode = "NORMAL" if ha_normal else "FULL"
     warmup = int(sys.argv[6]) if len(sys.argv) >= 7 else 1
     net_mib_s = float(sys.argv[7]) if len(sys.argv) >= 8 else 0.0
     pipe_mib_s = float(sys.argv[8]) if len(sys.argv) >= 9 else 0.0
 
     workdir.mkdir(parents=True, exist_ok=True)
-    db_path = workdir / f"sqlite_{jmode.lower()}_{os.getpid()}.db"
+    db_path = workdir / f"sqlite_{jmode_raw.lower()}_{os.getpid()}.db"
     for ext in ["", "-wal", "-shm", "-journal"]:
         Path(str(db_path) + ext).unlink(missing_ok=True)
 
     conn = sqlite3.connect(str(db_path))
     conn.execute("PRAGMA page_size = 4096")
     conn.execute(f"PRAGMA journal_mode = {jmode}")
-    conn.execute("PRAGMA synchronous = FULL")
+    conn.execute(f"PRAGMA synchronous = {sync_mode}")
+    if ha_normal:
+        conn.execute("PRAGMA wal_autocheckpoint = 200")
     conn.execute("CREATE TABLE kv (k INTEGER PRIMARY KEY, v TEXT)")
     conn.executemany("INSERT INTO kv VALUES (?, ?)", [(i, "init_" + "a" * 80) for i in range(1000)])
     conn.commit()
     if warmup and jmode.upper() == "WAL":
         # Pre-allocate the WAL file past one full autocheckpoint cycle (1,050 distinct
         # commit frames) with synchronous=OFF for fast setup (<0.2s), checkpoint once,
-        # then restore synchronous=FULL so 10s, 60s, and 300s runs all measure the
+        # then restore synchronous=FULL/NORMAL so 10s, 60s, and 300s runs all measure the
         # identical warm steady-state WAL regime without cold-growth transients.
         conn.execute("PRAGMA synchronous = OFF")
         for wi in range(1050):
             conn.execute("UPDATE kv SET v = ? WHERE k = ?", (f"warm_{wi:06d}_" + "w" * 80, wi % 1000))
             conn.commit()
         conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
-        conn.execute("PRAGMA synchronous = FULL")
+        conn.execute(f"PRAGMA synchronous = {sync_mode}")
 
     rng = random.Random(2026)
     lats_ms = []

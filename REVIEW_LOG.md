@@ -1,4 +1,4 @@
-# WearWall Master Review & Engineering Audit Log (`v1` → `v10`)
+# WearWall Master Review & Engineering Audit Log (`v1` → `v13`)
 
 This document consolidates **all** external and internal reviews (USENIX FAST 5-PC forensic audits + Stanford ML Group `paperreview.ai` OSDI & SOSP reviews) so every revision addresses **root causes** rather than patchwork prose edits.
 
@@ -45,6 +45,19 @@ This document consolidates **all** external and internal reviews (USENIX FAST 5-
 
 ---
 
-## 4. Known Hardware Scope Boundaries (Explicitly Scoped in §5 Discussion)
-- Single physical board (Raspberry Pi 5) and single microSD card (`Samsung EE4S5` 256 GB); raw-partition separate `ext4` (without resizing live `/`), industrial eMMC hardware, and multi-terabyte FTL GC aging remain explicitly scoped in §5.
-- Adversarial RLS poisoning under unmediated hidden writes correlated with Core DB is explicitly scoped in §5 (mitigated in practice by closing buffered writes via hybrid `memcg io.max` + syscall coverage).
+## 4. `v13` USENIX FAST 5-Reviewer Simulation + Stanford SOSP Full Resolution (`exp_v13_fast_sosp_suite.json`)
+
+| ID | Source Reviewer | Root Issue | `v13` Engineering / Hardware Experimental Resolution | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **V13-1** | FAST Rev B/E + SOSP | QoS mode (`-22.7%` host writes) vs `R_dev=1.5 MiB/s` (`129 TPS`) narrative tension | Measured 5-point `R_dev` Pareto frontier (`Fig 5c`, `Table 4`): at **`R_dev=2.5 MiB/s`**, host writes drop **`-67.7%` (`7.29 → 2.36 MiB/s`)** while exceeding unprotected SQLite (`196.8` vs `190.3 TPS`); at **`R_dev=4.0 MiB/s`**, host writes drop **`-49.3%` (`3.70 MiB/s`)** at **`314.2 TPS` (`1.65×`)**; `81k–88.8k tx/GiB` across entire curve | **DONE (v13)** |
+| **V13-2** | FAST Rev A/E | Missing native Linux baselines (`BFQ`, `Kyber`, `ext4 commit=60`, HA `synchronous=NORMAL`) | Benchmarked on native `/dev/mmcblk0p2`: `Kyber` (`195.9 TPS, 7.23 MiB/s`), `commit=60,noatime` (`195.0 TPS, 7.21 MiB/s` — `fsync` forces immediate `jbd2` commits), `BFQ 1000:1` (`457.3 TPS` sat, but leaks **`7,912 KiB/s` / `6.62 MiB/s`** and `56.83 ms` P99 at `20 Hz` SQLite!), HA `WAL+NORMAL` (`-42.9%` P99 & `-78.0%` add-ons uncapped, or `-58.9%` host writes at `8 MiB/s` core limit) | **DONE (v13)** |
+| **V13-3** | FAST Rev B | Fresh-card-only evaluation (no high occupancy or random-write preconditioning) | Filled `mmcblk0p2` to **`79.0%` user occupancy (`~82%` incl. reserved)** + **`2.0 GiB` (`524,288 × 4 KiB`) random `O_DIRECT` overwrites** (`732.4 IOPS`, `715.9 s`); 60s `WearWall` lifts SQLite **`2.31×` (`200.5 → 462.1 TPS`)**, host `-20.0%` (`7.12 → 5.70 MiB/s`) | **DONE (v13)** |
+| **V13-4** | FAST Rev A/D | `O_DIRECT` (`openat` & `fcntl(F_SETFL)`), `io_uring_setup -EPERM`, RLS poisoning, `5× SIGKILL`, `$N=32$` `12.7%` CPU | Added cBPF `openat(O_DIRECT)` + conditional `fcntl(F_SETFL, O_DIRECT)` trap (`2,966.8 → 382.7 / 382.3 KiB/s`, **`-87.1%`**), `-ENOSYS` on `io_uring_setup`, Huber-clipped RLS + data-sync $\lambda \le 1.35$ (`2.5 MiB/s` external noise: **`552.6 TPS`, `2` DB paces**), **`5×` consecutive `SIGKILL`** (`0.59 ms` mean respawn, `0 -ENOSYS`, `504.0 TPS`), and $O(N)$ `cgroup.procs` + 1-pass `/proc` cutting `$N=32$` CPU **`5.8×` (`12.68% → 2.19%`)** | **DONE (v13)** |
+| **V13-5** | SOSP (`paperreview.ai`) + FAST Rev C/E | Missing `wearwall_fixed_res` ($\lambda \equiv 1$) & `padll_diff` controls, collinear unequal-cost check, live Mosquitto QoS-1, prior/RLS sensitivity | Added `Table 3` ladder (`wearwall_fixed_res` `713.9 KiB/s`, `padll_diff` `702.4 KiB/s`; MAP-RLS cuts unequal-cost share error `9.62 → 2.42 pp` collinear and **`3.19 → 0.50 pp`** phased), live Docker `eclipse-mosquitto` QoS-1 (**`120/120 PUBACK`s, `0` drops, `0.22 ms` P99**), and `Table 9` `±50%` prior & $\beta_{\text{rls}}$ sweep (`688.6–696.6 KiB/s` ledger) | **DONE (v13)** |
+| **V13-6** | FAST §2.2 Audit | 9 data-integrity, kernel-fact, & layout bugs (`§3.4` recurrence, `Fig 5b` denominator mix, `Table 6` mixed schema, Linux 7.0 `io_uring` fact, ghost eBPF CO-RE, `0.45` WAL constant, canonical refs) | All 9 fixed: `§3.4` = `0.031–0.048%`, `Fig 5b` = physical `mmcblk0 MiB/s`, `Table 6` split into `Table 6` (Docker) & `Table 7` (Hardening), Linux 7.0 cBPF opcode allow/deny fact corrected, un-evaluated eBPF CO-RE removed from contributions & `Fig 3`, `Algorithm 1` + $\phi_2=0.50$ straddle geometry added, `F2FS`/`Jeong`/`WALDIO`/`BFQ`/`Cake` cited | **DONE (v13)** |
+
+---
+
+## 5. Known Hardware Scope Boundaries (Explicitly Scoped in §5 Discussion)
+- Single physical board (Raspberry Pi 5) and single microSD model (`Samsung EE4S5` 256 GB, validated up to 79% occupancy + 2.0 GiB 4 KiB random `O_DIRECT` preconditioning); multi-vendor soldered eMMC, raw-partition per-container `ext4` (without resizing live `/`), and multi-TBW destructive NAND aging remain explicitly scoped in §5.
+- `SECCOMP_RET_USER_NOTIF` provides QoS admission rather than a TOCTOU-free security sandbox, and `SIGSTOP` duty-cycling on un-gated `O_SYNC`/`O_DIRECT` loops pauses the container process group cleanly at userspace return while temporarily suspending sibling non-I/O threads inside that container.
