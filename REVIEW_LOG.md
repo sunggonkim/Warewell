@@ -29,6 +29,8 @@ This document consolidates **all** external and internal reviews (USENIX FAST 5-
 | **R5** | OSDI #1 + FAST Rev B | `4 KiB` transfer was `20s`; no 60s kernel trace or allocation sensitivity | Upgraded `4 KiB` to **`3×60s`** (`196.1` real `io.max` vs. **`459.0 ± 7.4 TPS = 2.34×`**, P99 `7.43 ± 0.11 ms`, host `-22.8%`); added **60s lossless `ftrace`** (`437.5–492.4 KiB/s` across all six 10s windows; 3-rule sensitivity: **`2.38 pp` Dirtied-Block**, **`3.45 pp` Equal-Overhead**, `6.23 pp` Handle-Count) | **DONE (v10)** |
 | **R6** | OSDI Clarity + FAST Rev B | Micro-inconsistencies (`300.6 s`, `94 µs = 3.1%`, Fig 8 co-located, QoS vs endurance-cap framing) | Fixed every denominator, percentage, and label across `main.tex`, `3.Design.tex`, `4.Evaluation.tex`, `7.Discussion.tex`, `6.Conclusion.tex` | **DONE (v10)** |
 
+| **v11–v12** | Prof. Kim Lab 10-Point Audit + 3rd Review (GO, FAST #1) | **FAST Ready** | Unified-binary 300s (`2.47×`, `-22.7%`, `511.4 KiB/s`), `HITO`/`STATOR` 1:1 figures + per-panel legends, **named SOTA competitors on Fig 1b, 5a, 6a, 7a (`Native io.max`, `PADLL-16K/24K/80K`)**, **8-tenant (`3.44 pp`) & 4-tenant identical collinear (`0.77 pp`, `spread 0.077`) lossless `ftrace` generality**, sharpened `PADLL`/`Split-Level`/`Enlightening`/`DC-Store` positioning | Multi-device NVMe/eMMC hardware (explicitly scoped in §5) |
+
 ---
 
 ## 3. `v11` Final Polish & Reproducibility Sync (FAST 4.0 → Shepherded Accept + SOSP Revision)

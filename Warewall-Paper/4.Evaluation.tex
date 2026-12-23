@@ -57,7 +57,8 @@ Using submitter-exact \texttt{block\_bio\_queue} (avoiding \texttt{blk-mq} \text
 Under \WEARWALL (92.05~MiB, $-$22.5\%), \texttt{jbd2} writes drop 70.7\% to 23.29~MiB (matching \texttt{jbd2\_run\_stats} 23.29~MiB across 758 commits) while useful tenant sync data surges to 74.4\% (68.52~MiB, host background 0.10\%).
 Joining per-PID \texttt{jbd2\_handle\_stats} dirtied blocks with \texttt{jbd2\_run\_stats} per transaction ID and \texttt{block\_bio\_queue} data writes yields a four-tenant kernel ground truth where \WEARWALL achieves 4.30~pp total MAE (3.37~pp \texttt{jbd2}-only) vs.\ Linux's 20.46~pp (4.76$\times$ lower) under \texttt{none}, and 4.22~pp vs.\ 9.34~pp under \WEARWALL.
 True kernel-measured add-on shares under \WEARWALL are 5.3\% ($\approx$333~KiB/s) for \texttt{AtomicJSON} and 3.8\% ($\approx$239~KiB/s) for \texttt{MQTTSpool} (combined $\approx$572~KiB/s, below the 700~KiB/s cap, confirming that solo-cost proxies overestimate concurrent writes due to coalescing).
-Repeating lossless tracing over a sustained 60-second run ($2\times$ \texttt{dirty\_expire}, 0 overruns) confirms that kernel-measured add-on writes remain steady at 437.5 to 492.4~KiB/s across all six 10-second windows, and testing three trace-based allocation rules yields 2.38~pp MAE under dirtied-block weighting (vs.\ 8.38~pp Linux), 3.45~pp under equal 8~KiB header split (vs.\ 7.31~pp Linux), and 6.23~pp under an extreme handle-count lower bound (distinct from counterfactual Shapley estimates).
+Repeating lossless tracing over a sustained 60-second run ($2\times$ \texttt{dirty\_expire}, 0 overruns) confirms kernel-measured add-on writes remain steady at 437.5 to 492.4~KiB/s across all six 10-second windows, and testing three trace-based allocation rules yields 2.38~pp MAE under dirtied-block weighting (vs.\ 8.38~pp Linux), 3.45~pp under equal 8~KiB header split (vs.\ 7.31~pp Linux), and 6.23~pp under handle-count weighting (distinct from counterfactual Shapley estimates).
+Stressing attribution generality under lossless tracing (0 overruns), 8-tenant mixed concurrency (\textit{SQLite}, 2$\times$\texttt{AtomicJSON}, 2$\times$\texttt{MQTTSpool}, \texttt{SmallFiles}, \texttt{RenameHeavy}, \texttt{SensorLogger}, 15~s) achieves 3.44~pp MAE vs.\ 6.37~pp Linux, and 4-tenant identical collinear \texttt{AtomicJSON} achieves 0.77~pp MAE with $\max|\Delta\lambda| = 0.077$.
 Matched-window bidirectional Shapley pairs (3$\times$15~s) yield 1.53~pp mean error (open-loop) and 2.12~pp (closed-loop) vs.\ Linux's 34.12~pp (16.1$\times$ to 22.3$\times$ lower).
 Comparing estimators on live hardware against kernel ground truth (12~s), covariance-gated RLS achieves 444.5~TPS (+0.95/+0.68~pp add-on error) vs.\ plain RLS (434.4~TPS, +1.58/+1.39~pp) and scalar EWMA (424.9~TPS, +1.83/+2.04~pp), and under synchronized identical add-ons achieves multiplier symmetry $|\Delta \lambda| = 0.0170$ (11.0$\times$ tighter than plain RLS 0.1878, 40.7$\times$ tighter than EWMA 0.6920, highest 592.0~TPS).
 Under concurrent 1~MiB/s async buffered writing (\texttt{delalloc} unlinked), sync-only subtraction caps \texttt{AtomicJSON} host writes to 0.34~MiB/s (348~KiB/s, vs.\ 0.78~MiB/s naive), our 20~MiB/s TCP/pipe guard triggers on 97.6\% of epochs (1.54 to 1.15~MiB/s), and under shared-\texttt{netns} 10~MiB/s TCP plus disk writers our uniqueness guard performs 0~B \texttt{net/dev} double-subtraction (580.2~TPS, 2.02~pp MAE vs.\ kernel GT).
@@ -70,7 +71,7 @@ To ensure cross-horizon consistency without cold WAL transients, we pre-warm \te
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{fig5_steadystate_60s}
-\caption{Warm-WAL steady-state and 5-minute runs. Left traces combined add-on wear over 60~s past \texttt{dirty\_expire} (30~s). Right traces our unified 300~s run across 1.65 to 2.14~GiB of host writes, holding ledger add-on rates flat at 696.5~KiB/s (99.5\% of cap) while lifting Core \textit{SQLite} 2.47$\times$ to 470.1~TPS.}
+\caption{Warm-WAL steady-state and 5-minute runs. Left compares \WEARWALL against Linux default, data-only \texttt{io.max}, and \texttt{PADLL}-16K over 60~s past \texttt{dirty\_expire} (30~s). Right traces our unified 300~s run across 1.65 to 2.14~GiB of host writes, holding ledger add-on rates flat at 696.5~KiB/s (99.5\% of cap) while lifting Core \textit{SQLite} 2.47$\times$ to 470.1~TPS.}
 \label{fig:steadystate}
 \end{figure*}
 
@@ -107,14 +108,12 @@ In a 5$\times$20~s interleaved matched-rate oracle test rate-locking \texttt{Ato
 
 \noindent\textbf{Five-variant factorial ablation and 5-minute run.}
 Table~\ref{tab:ablation} isolates each Layer~3 component across two 15-second trials against independent add-on wear.
-Open-loop control without folio correction leaks +119.5\% (1,536.1~KiB/s) while its ledger under-reports 979.0~KiB/s.
-Enabling folio de-inflation alone corrects the observer (ledger rises to 1,832.9~KiB/s) without closing the loop (+119.6\%).
-Adding covariance-gated MAP-RLS eliminates two-thirds of the leak (+40.2\%, 980.8~KiB/s), whereas running residual debiting without folio de-inflation still leaks +20.7\% (844.7~KiB/s) because ARM64 16~KiB \texttt{/proc/io} overcounting masks residual traffic.
-Combining all three components reduces solo-inferred add-on rates strictly below 700~KiB/s (642.6~KiB/s, $-$8.2\%) and achieves the highest \textit{SQLite} recovery (499.9~TPS, 7.10~ms P99).
-Finally, Figure~\ref{fig:steadystate} (right) evaluates the 300-second continuous run on the final unified binary across ten \texttt{dirty\_expire} cycles (validating checkpoint stability and flat 12.77~MiB RSS / 2.25\% of one core rather than multi-terabyte device aging).
-Under \texttt{none}, \textit{SQLite} drops to 190.2~TPS (16.58~ms P99, 2.138~GiB host writes, solo-inferred add-ons 5,084.8~KiB/s, 10.56~MiB/s 1~s peak).
-\WEARWALL maintains aggregate add-on ledger debits at 696.5~KiB/s over 300.89~s elapsed (verifying per-add-on recurrence to 0.048\% on \texttt{AtomicJSON} at 104,886 vs.\ 104,937~KiB and 0.031\% on \texttt{MQTTSpool} at 104,680 vs.\ 104,713~KiB, 0~KiB clipped debt, 3 forced releases), lowers solo-inferred add-on rates 89.9\% to 249.7 and 261.7~KiB/s (combined 511.4~KiB/s, matching \S\ref{sec:eval_attrib}'s 60~s kernel traces and retaining a $\sim$27\% conservative margin below 700~KiB/s, \texttt{AtomicJSON} P50/P99 301.0/633.6~ms), lifts \textit{SQLite} 2.47$\times$ to 470.1~TPS (7.44~ms P99, $-$55.1\%) and \texttt{SensorLogger} +38.4\% (12,082~ops), lowers directly measured host writes 22.7\% to 1.652~GiB (0.014\% drain, 7.95~MiB/s peak), and lifts commit efficiency 3.20$\times$ (26.7k to 85.4k~tx/GiB).
-Under a sustained 60-second all-tenant endurance cap ($R_{\text{dev}} = 1.50$~MiB/s across all four containers, 64~KiB bursts), directly measured host writes converge tightly to 1.557~MiB/s (+3.8\% overshoot, 0.383\% drain, 72.7~TPS \textit{SQLite}).
+Open-loop control leaks +119.5\% (1,536.1~KiB/s, ledger 979.0), folio de-inflation alone corrects the observer (ledger 1,832.9) without closing the loop (+119.6\%), MAP-RLS lowers two-thirds of the leak (+40.2\%, 980.8), and residual debiting without folio correction still leaks +20.7\% (844.7).
+Combining all three reduces solo-inferred add-ons below 700~KiB/s (642.6~KiB/s, $-$8.2\%) and yields the highest \textit{SQLite} recovery (499.9~TPS, 7.10~ms P99).
+Finally, Figure~\ref{fig:steadystate} (right) evaluates the 300-second run on the unified binary across ten \texttt{dirty\_expire} cycles (flat 12.77~MiB RSS / 2.25\% of one core).
+Under \texttt{none}, \textit{SQLite} drops to 190.2~TPS (16.58~ms P99, 2.138~GiB host writes, solo-inferred add-ons 5,084.8~KiB/s, 10.56~MiB/s peak).
+\WEARWALL maintains aggregate add-on ledger debits at 696.5~KiB/s over 300.89~s (recurrence 0.048\% on \texttt{AtomicJSON} at 104,886 vs.\ 104,937~KiB and 0.031\% on \texttt{MQTTSpool} at 104,680 vs.\ 104,713~KiB, 0~KiB clipped debt, 3 forced releases), lowers solo-inferred add-ons 89.9\% to 249.7 and 261.7~KiB/s (511.4~KiB/s, $\sim$27\% safety margin below 700~KiB/s, \texttt{AtomicJSON} P50/P99 301.0/633.6~ms), lifts \textit{SQLite} 2.47$\times$ to 470.1~TPS (7.44~ms P99, $-$55.1\%) and \texttt{SensorLogger} +38.4\% (12,082~ops), lowers host writes 22.7\% to 1.652~GiB (0.014\% drain, 7.95~MiB/s peak), and lifts commit efficiency 3.20$\times$ (26.7k to 85.4k~tx/GiB).
+Under a 60~s all-tenant cap ($R_{\text{dev}} = 1.50$~MiB/s, 64~KiB bursts), host writes converge to 1.557~MiB/s (+3.8\%, 0.383\% drain, 72.7~TPS \textit{SQLite}).
 
 \subsection{Workload Generality and Elastic Borrowing}
 \label{sec:eval_workloads}
@@ -124,7 +123,7 @@ To confirm that \WEARWALL generalizes beyond \texttt{AtomicJSON} and \texttt{MQT
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{fig6_workloads_wc}
-\caption{Generality and strict-conservation elastic slack borrowing. Left compares host write rates (3 trials, 95\% CI) across three benign and five high-churn workloads against a 1.67~MiB/s burst-adjusted ceiling. Right traces a 30-second strict-conservation run ($R_{\text{dev}} = 3.0$~MiB/s) confirming $\sum Q_i^{\text{eff}} \le 3.0$~MiB/s on every epoch, 1-epoch reclaim at $t = 10$~s, and +45.7\% \textit{SQLite} TPS.}
+\caption{Generality and strict-conservation elastic slack borrowing. Left compares Linux default, data-only \texttt{io.max}, \texttt{PADLL}-16K, and \WEARWALL (3 trials, 95\% CI) across eight workloads against a 1.67~MiB/s ceiling. Right traces a 30~s run ($R_{\text{dev}} = 3.0$~MiB/s) confirming $\sum Q_i^{\text{eff}} \le 3.0$~MiB/s, 1-epoch reclaim at $t = 10$~s, and +45.7\% \textit{SQLite} TPS.}
 \label{fig:workloads_wc}
 \end{figure*}
 
@@ -152,11 +151,11 @@ ZeroXattr & 4.23 & 4.32 & 1.66 & $-$60.6\% & 131 $\to$ 332 \\
 \end{tabular}
 \end{table}
 
-Figure~\ref{fig:workloads_wc} (left) and Table~\ref{tab:workloads_res} summarize the results. Benign workloads remain within $-$2.5\% to +0.1\% of unprotected Linux because burst credit accommodates staged OTA renames and DB appends, whereas \texttt{data\_only\_iomax} leaks 4.11 to 7.73~MiB/s across all five high-churn workloads.
-\WEARWALL caps all five at 1.60 to 1.66~MiB/s ($-$60.6\% to $-$79.0\% wear), projecting 2.5$\times$ to 4.8$\times$ host-write lifetime extension (70 to 131~days $\to$ 332 to 345~days at 50~TBW, $\text{WAF}_{\text{FTL}}=1$).
+Figure~\ref{fig:workloads_wc} (left) and Table~\ref{tab:workloads_res} summarize the results. Benign workloads remain within $-$2.5\% to +0.1\% of unprotected Linux because burst credit accommodates staged OTA renames and DB appends, whereas \texttt{data\_only\_iomax} leaks 4.11 to 7.73~MiB/s and fixed-cost \texttt{PADLL}-16K starves \textit{SQLite} 50~Hz ($-$34.3\% to 1.10~MiB/s), leaks \texttt{LSM}/\texttt{AtomicJSON} (2.79/2.08~MiB/s), and over-throttles \texttt{RenameHeavy}/\texttt{ZeroXattr} (0.93/0.64~MiB/s).
+\WEARWALL caps all five at 1.60 to 1.66~MiB/s ($-$60.6\% to $-$79.0\% wear), projecting 2.5$\times$ to 4.8$\times$ host-write horizon extension (70 to 131~days $\to$ 332 to 345~days at 50~TBW, $\text{WAF}_{\text{FTL}}=1$).
 
-Figure~\ref{fig:workloads_wc} (right) evaluates elastic borrowing over 30~s ($R_{\text{dev}} = 3.0$~MiB/s split between continuous warm \textit{SQLite} WAL and a phased \texttt{AtomicJSON} add-on active on $t \in [10, 20]$~s), lifting \textit{SQLite} +45.7\% (204.5 $\to$ 297.9~TPS, P99 101.4 $\to$ 51.1~ms) with 2.97~MiB/s average writes and 3.28~MiB/s wakeup peak.
-Testing partial donation, reserve ($R_{\text{res}} = 0.4$~MiB/s), and simultaneous wakeups (\S\ref{sec:design_quotas}) across three containers (1.0~MiB/s \textit{SQLite}, 4~Hz partial-donor \texttt{AtomicJSON} 1.0~MiB/s, idle donor 0.6~MiB/s, both waking at $t=10$~s) confirms $\max \sum_i Q_i^{\text{eff}} = 3{,}072.0$~KiB/s identically across all 600 epochs (122 partial-donor), lifting \textit{SQLite} +52.7\% (126.3 $\to$ 192.9~TPS, P99 166.4 $\to$ 105.7~ms) with 2.54~MiB/s average writes and 3.05~MiB/s (+1.7\%) 1~s wakeup peak.
+Figure~\ref{fig:workloads_wc} (right) tests elastic borrowing over 30~s ($R_{\text{dev}} = 3.0$~MiB/s, continuous \textit{SQLite} WAL + phased \texttt{AtomicJSON} on $t \in [10, 20]$~s), lifting \textit{SQLite} +45.7\% (204.5 $\to$ 297.9~TPS, P99 101.4 $\to$ 51.1~ms, 2.97~MiB/s avg, 3.28~MiB/s peak).
+Across three containers with partial donation and reserve ($R_{\text{res}} = 0.4$~MiB/s, 1.0~MiB/s \textit{SQLite}, 4~Hz partial-donor 1.0~MiB/s, idle donor 0.6~MiB/s waking at $t=10$~s), $\max \sum_i Q_i^{\text{eff}} = 3{,}072.0$~KiB/s is verified identically over all 600 epochs, lifting \textit{SQLite} +52.7\% (126.3 $\to$ 192.9~TPS, P99 166.4 $\to$ 105.7~ms, 2.54~MiB/s avg, 3.05~MiB/s peak).
 
 \subsection{Root Storage Baselines, Live Docker, and Hardening}
 \label{sec:eval_docker}
@@ -230,17 +229,16 @@ Short-lived \texttt{fork} ($<$15~ms) & 6,583.4~KiB/s & 347.9~KiB/s & $-$94.7\% (
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{fig7_bypass_coalesce}
-\caption{Bypass hardening and 16~KiB coalescing. Left shows six synchronous and multi-process bypass workloads against a 350~KiB/s nominal cap (358~KiB/s 8~s burst-adjusted ceiling). Right shows 400$\times$16~B overwrites on 16~KiB ARM64 pages shrinking 85.1$\times$ from 6,468 to 76~KiB via write coalescing.}
+\caption{Bypass hardening and 16~KiB coalescing. Left compares unprotected Linux, native \texttt{memcg} \texttt{io.max}, and \WEARWALL across six bypass workloads against a 350~KiB/s cap (native \texttt{io.max} leaks 4.1$\times$ to 14.4$\times$ on \texttt{O\_SYNC}, \texttt{pwritev2}, and \texttt{fork}). Right shows 400$\times$16~B overwrites on 16~KiB pages shrinking 85.1$\times$ from 6,468 to 76~KiB via coalescing.}
 \label{fig:bypass_coalesce}
 \end{figure*}
 
-\noindent\textbf{Live Docker \texttt{overlay2} and native \texttt{memcg}-enabled kernel \texttt{io.max}.}
-Across four live Docker \texttt{overlay2} containers on stock Raspberry Pi OS, co-location drops Home Assistant \textit{SQLite} 3.53.2 from 268.5 to 87.3~TPS (62.87~ms P99, 7.53~MiB/s host), while CLI \texttt{-{}-device-write-bps} hits \texttt{docker/cli~\#5321} and stock API \texttt{io.max} (\texttt{wbps=358400}) leaves Home Assistant at 89.4~TPS (buffered \texttt{fsync} escaping at 61.9~MiB/s under \texttt{cgroup\_disable=memory}).
-\WEARWALL lifts Home Assistant to 182.3~TPS (2.09$\times$ default, 2.04$\times$ API \texttt{io.max}), lowers P99 to 11.36~ms ($-$81.9\% / $-$55.1\%), lifts \texttt{SensorLogger} +31.0\% (0 paces), paces add-on ops $-$85.6\% (168~ms P50, 869~ms P99), lowers host writes to 5.48~MiB/s, and lowers \texttt{copy\_up}+whiteout wear 89.6\% (6,948.5 to 726.0~KiB/s, $-$93.7\% tx).
-Rebooting with \texttt{cgroup\_enable=memory} confirms native kernel \texttt{cgroup writeback} throttles buffered 2~MiB \texttt{dd+fsync} cleanly (345.0~KiB/s \texttt{io.stat}, 356.5~KiB/s \texttt{mmcblk0}), yet real \texttt{io.max} (\texttt{wbps=358400}) still leaks 17.80$\times$ on solo \texttt{AtomicJSON} (6.08~MiB/s, 94.4\% unaccounted), 17.85$\times$ on \texttt{MQTTSpool} (6.10~MiB/s), 12.49$\times$ on \texttt{ZeroXattr} (4.27~MiB/s, 99.9\%), and 15.54$\times$ on \texttt{RenameHeavy} (5.31~MiB/s, 99.9\%).
-Across 3$\times$20~s interleaved four-container trials, real \texttt{memcg} \texttt{io.max} leaves \textit{SQLite} at $195.6 \pm 26.6$~TPS (7.51~MiB/s host, 5,211.6~KiB/s add-ons vs.\ \texttt{none} $190.4 \pm 11.2$~TPS, as \texttt{io.stat} sees 244 to 270~KiB/s), whereas \WEARWALL lifts \textit{SQLite} 2.32$\times$ to $454.6 \pm 17.9$~TPS (7.54~ms P99) and lowers host writes 24.1\% to 5.70~MiB/s.
-In live \texttt{memcg}-enabled Docker \texttt{overlay2}, real API \texttt{io.max} leaves Home Assistant at 89.6~TPS (8.20~MiB/s host vs.\ 83.9~TPS default).
-In contrast, \WEARWALL activates Tier-1 \texttt{io.stat} natively (31.18~MiB exact telemetry across all four containers), lifts Home Assistant 1.82$\times$ to 162.9~TPS, paces add-on ops $-$85.1\%, and lowers host writes 39.6\% to 4.96~MiB/s.
+\noindent\textbf{Live Docker \texttt{overlay2} and native \texttt{memcg} \texttt{io.max}.}
+In four live Docker \texttt{overlay2} containers on stock RPi OS, co-location drops Home Assistant \textit{SQLite} 3.53.2 from 268.5 to 87.3~TPS (62.87~ms P99, 7.53~MiB/s), CLI \texttt{-{}-device-write-bps} hits \texttt{docker/cli~\#5321}, and stock API \texttt{io.max} leaves Home Assistant at 89.4~TPS (61.9~MiB/s escape under \texttt{cgroup\_disable=memory}).
+\WEARWALL lifts Home Assistant to 182.3~TPS (2.09$\times$ def, 2.04$\times$ API), lowers P99 to 11.36~ms ($-$81.9\%/$-$55.1\%), lifts \texttt{SensorLogger} +31.0\% (0 paces), paces add-ons $-$85.6\% (168/869~ms P50/P99), lowers host writes to 5.48~MiB/s, and lowers \texttt{copy\_up}+whiteout wear 89.6\% (6,948.5 $\to$ 726.0~KiB/s, $-$93.7\% tx).
+Rebooting with \texttt{cgroup\_enable=memory} confirms working cgroup writeback on 2~MiB \texttt{dd+fsync} (345.0~KiB/s \texttt{io.stat}, 356.5~KiB/s \texttt{mmcblk0}), yet real \texttt{io.max} (\texttt{wbps=358400}) still leaks 17.80$\times$ on \texttt{AtomicJSON} (6.08~MiB/s, 94.4\% unaccounted), 17.85$\times$ on \texttt{MQTTSpool} (6.10~MiB/s), 12.49$\times$ on \texttt{ZeroXattr} (4.27~MiB/s), and 15.54$\times$ on \texttt{RenameHeavy} (5.31~MiB/s).
+Across 3$\times$20~s four-container trials, real \texttt{memcg} \texttt{io.max} leaves \textit{SQLite} at $195.6 \pm 26.6$~TPS (7.51~MiB/s vs.\ \texttt{none} $190.4 \pm 11.2$~TPS), whereas \WEARWALL lifts \textit{SQLite} 2.32$\times$ to $454.6 \pm 17.9$~TPS (7.54~ms P99, host $-$24.1\% to 5.70~MiB/s).
+In \texttt{memcg}-enabled Docker \texttt{overlay2}, real API \texttt{io.max} leaves Home Assistant at 89.6~TPS (8.20~MiB/s vs.\ 83.9~TPS def), whereas \WEARWALL activates Tier-1 \texttt{io.stat} (31.18~MiB), lifts Home Assistant 1.82$\times$ to 162.9~TPS, paces add-ons $-$85.1\%, and lowers host writes 39.6\% to 4.96~MiB/s.
 
 \noindent\textbf{Hardening suite, $K=32$ multithread liveness, and signal safety.}
 Against a 350~KiB/s nominal cap (358~KiB/s 8~s ceiling, Table~\ref{tab:hardening} and Figure~\ref{fig:bypass_coalesce} left), all synchronous, range-sync, metadata-flag, \texttt{O\_CREAT}, \texttt{io\_uring\_setup}, single-open \texttt{O\_SYNC} (25 \texttt{SIGSTOP} pulses), and short-\texttt{fork} evasion vectors drop 88.4\% to 99.84\% (340.5 to 374.7~KiB/s).
@@ -293,6 +291,6 @@ From $N = 1$ to $32$ (one \texttt{/dev/shm} \texttt{ftruncate} probe plus altern
 \end{figure*}
 
 \noindent\textbf{Parameter sensitivity and 16~KiB coalescing.}
-Figure~\ref{fig:sensitivity} sweeps $B_i \in \{16, 64, 256, 1024\}$~KiB (left) and $\tau_{\max} \in \{50, 100, 200, 400\}$~ms (right).
-Default $B_i = 64$~KiB bounds \texttt{AtomicJSON} at 308.0~KiB/s with one OTA pace (24.3~ms P50), vs.\ 10 paces at 16~KiB and 454.2~KiB/s initial burst at 1,024~KiB, while across an 8$\times$ $\tau_{\max}$ sweep on co-located \textit{SQLite}+\texttt{AtomicJSON}, Core \textit{SQLite} remains steady at 286.2 to 294.0~TPS (add-on rate 317.2 to 353.4~KiB/s).
-In Figure~\ref{fig:bypass_coalesce} (right), 400 per-write \texttt{fsync()} 16~B overwrites generate 6,468.0~KiB (401 tx), whereas batching 10, 100, or 400 updates shrinks host writes to 708.0 ($-$89.1\%), 116.0 ($-$98.2\%), and 76.0~KiB ($-$98.8\%, 85.1$\times$ across 2 tx).
+Figure~\ref{fig:sensitivity} sweeps $B_i \in \{16, 64, 256, 1024\}$~KiB and $\tau_{\max} \in \{50, 100, 200, 400\}$~ms.
+Default $B_i = 64$~KiB bounds \texttt{AtomicJSON} at 308.0~KiB/s with one OTA pace (24.3~ms P50), vs.\ 10 paces at 16~KiB and 454.2~KiB/s burst at 1,024~KiB, while across $\tau_{\max}$ co-located \textit{SQLite} remains steady at 286.2 to 294.0~TPS (add-on 317.2 to 353.4~KiB/s).
+In Figure~\ref{fig:bypass_coalesce} (right), batching 10, 100, or 400 updates shrinks 400$\times$16~B overwrites from 6,468.0~KiB (401 tx) to 708.0, 116.0, and 76.0~KiB ($-$98.8\%, 85.1$\times$).

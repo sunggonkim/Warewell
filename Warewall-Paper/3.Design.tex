@@ -1,7 +1,7 @@
 \section{\WEARWALL Design}
 \label{sec:design}
 
-\WEARWALL transforms shared \texttt{ext4/jbd2} metadata writes into a closed-loop isolated per-container resource on stock Linux 6.18 without kernel patches or specialized flash hardware.
+\WEARWALL resolves the shared \texttt{ext4/jbd2} accounting mismatch through stock-kernel host telemetry (\S\ref{sec:design_overview}), causality-aware closed-loop attribution (\S\ref{sec:design_attrib}), and pre-lock syscall admission control (\S\ref{sec:design_gate}).
 
 \subsection{Architecture Overview and Failure Model}
 \label{sec:design_overview}
@@ -101,7 +101,7 @@ Enforcing quotas without triggering priority inversion requires satisfying one s
 \noindent\textbf{Zero-Lock Wait Invariant (scoped to kernel syscall entry).}
 \textit{A paced syscall is deferred prior to entering its kernel filesystem body, so it possesses zero VFS inode mutexes, directory locks, \texttt{jbd2} handles, or \texttt{j\_state\_lock} references from that syscall (admitted calls still share the underlying device queue, and paused tenants can still retain unrelated userspace locks).}
 
-\WEARWALL realizes this invariant in Layer~2 through \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp} with five hardening mechanisms that close every bypass and concurrency flaw found in naive seccomp wrappers.
+\WEARWALL realizes this invariant in Layer~2 through \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp} for QoS cost mediation (not a TOCTOU-free security boundary, \S\ref{sec:discussion}) with five hardening mechanisms closing bypass and concurrency flaws in naive wrappers.
 
 \noindent\textbf{Strict ABI verification and BPF flag bitmask filtering.}
 The BPF filter first checks \texttt{seccomp\_data.arch == AUDIT\_ARCH\_AARCH64}, preventing 32-bit syscall-number confusion on ARM64.

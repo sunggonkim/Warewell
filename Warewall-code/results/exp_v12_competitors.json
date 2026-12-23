@@ -1,0 +1,84 @@
+{
+  "part1_8workloads_padll16": {
+    "sqlite_wal_50hz": {
+      "host_mib_s_mean": 1.099,
+      "host_mib_s_ci95": 0.02,
+      "ops_per_s_mean": 48.67
+    },
+    "append_log": {
+      "host_mib_s_mean": 1.341,
+      "host_mib_s_ci95": 0.541,
+      "ops_per_s_mean": 50.95
+    },
+    "ota_update": {
+      "host_mib_s_mean": 1.56,
+      "host_mib_s_ci95": 0.034,
+      "ops_per_s_mean": 1.44
+    },
+    "lsm_compaction": {
+      "host_mib_s_mean": 2.79,
+      "host_mib_s_ci95": 0.249,
+      "ops_per_s_mean": 83.73
+    },
+    "atomic_json": {
+      "host_mib_s_mean": 2.079,
+      "host_mib_s_ci95": 0.361,
+      "ops_per_s_mean": 26.53
+    },
+    "small_files": {
+      "host_mib_s_mean": 1.548,
+      "host_mib_s_ci95": 0.01,
+      "ops_per_s_mean": 32.78
+    },
+    "rename_heavy": {
+      "host_mib_s_mean": 0.927,
+      "host_mib_s_ci95": 0.113,
+      "ops_per_s_mean": 52.96
+    },
+    "xattr_zero": {
+      "host_mib_s_mean": 0.642,
+      "host_mib_s_ci95": 0.023,
+      "ops_per_s_mean": 53.04
+    }
+  },
+  "part2_60s_padll_ts": {
+    "padll_16k": {
+      "core_tps": 456.83,
+      "core_p99_ms": 7.46,
+      "indep_addons_kib_s": 880.0,
+      "host_mib_s": 5.9
+    },
+    "padll_24k": {
+      "core_tps": 339.58,
+      "core_p99_ms": 7.605,
+      "indep_addons_kib_s": 586.5,
+      "host_mib_s": 4.765
+    }
+  },
+  "part3_bypass_native_iomax": {
+    "bypass_o_sync": {
+      "native_iomax_kib_s": 1464.4,
+      "wall_s": 5.06
+    },
+    "bypass_pwritev2": {
+      "native_iomax_kib_s": 1440.0,
+      "wall_s": 5.06
+    },
+    "bypass_msync": {
+      "native_iomax_kib_s": 399.7,
+      "wall_s": 5.08
+    },
+    "bypass_sync_file_range": {
+      "native_iomax_kib_s": 403.1,
+      "wall_s": 5.07
+    },
+    "bypass_short_lived_fork": {
+      "native_iomax_kib_s": 5033.6,
+      "wall_s": 5.07
+    },
+    "multiproc_xattr": {
+      "native_iomax_kib_s": 4756.1,
+      "wall_s": 5.07
+    }
+  }
+}

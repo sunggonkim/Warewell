@@ -2,14 +2,14 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: (a) 8-Workload Generality (None vs Data-Only io.max vs WearWall)
+% Left: (a) 8-Workload Generality (4 Named Systems: Linux Def, io.max, PADLL-16K, WearWall)
 \begin{axis}[
     fastaxis,
     name=ax1,
-    ybar=1.0pt,
+    ybar=0.7pt,
     area legend,
-    bar width=5.6pt,
-    width=9.6cm,
+    bar width=4.3pt,
+    width=9.7cm,
     height=3.8cm,
     ymin=0, ymax=9.4,
     title={(a) Eight-Workload Generality (1.67~MiB/s Ceiling)},
@@ -21,7 +21,7 @@
     xticklabel style={align=center},
     ytick={0,2,4,6,8},
     enlarge x limits=0.08,
-    legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, /tikz/every even column/.append style={column sep=7pt}},
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=4pt}},
 ]
 \draw[cGreen, densely dashed, line width=0.85pt] (axis cs:SQLite,1.67) -- (axis cs:Xattr,1.67);
 \node[font=\scriptsize\bfseries, text=cGreen, anchor=south west, inner sep=1pt] at (axis cs:SQLite,1.92) {1.67 MiB/s ceiling};
@@ -30,14 +30,16 @@
 \node[font=\scriptsize\bfseries, text=cGreen] at (axis cs:Append, 8.75) {Benign};
 \node[font=\scriptsize\bfseries, text=cNaive] at (axis cs:SmallF, 8.75) {High-Churn Metadata};
 
-\addplot+[barNone, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+\addplot+[barNone, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.5pt}]
     coordinates {(SQLite,1.672)+-(0,0.013) (Append,1.129)+-(0,0.016) (OTA,1.538)+-(0,0.017) (LSM,6.730)+-(0,0.016) (Atomic,7.808)+-(0,0.035) (SmallF,7.846)+-(0,0.363) (Rename,5.375)+-(0,0.073) (Xattr,4.226)+-(0,0.030)};
-\addplot+[barIOMax, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+\addplot+[barIOMax, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.5pt}]
     coordinates {(SQLite,1.670)+-(0,0.012) (Append,1.120)+-(0,0.010) (OTA,1.550)+-(0,0.003) (LSM,4.107)+-(0,0.055) (Atomic,7.732)+-(0,0.047) (SmallF,5.979)+-(0,0.083) (Rename,5.353)+-(0,0.095) (Xattr,4.318)+-(0,0.144)};
-\addplot+[barWW, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
+\addplot+[barHandle, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.5pt}]
+    coordinates {(SQLite,1.099)+-(0,0.020) (Append,1.341)+-(0,0.541) (OTA,1.560)+-(0,0.034) (LSM,2.790)+-(0,0.249) (Atomic,2.079)+-(0,0.361) (SmallF,1.548)+-(0,0.010) (Rename,0.927)+-(0,0.113) (Xattr,0.642)+-(0,0.023)};
+\addplot+[barWW, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.5pt}]
     coordinates {(SQLite,1.705)+-(0,0.164) (Append,1.121)+-(0,0.002) (OTA,1.530)+-(0,0.004) (LSM,1.602)+-(0,0.016) (Atomic,1.653)+-(0,0.003) (SmallF,1.651)+-(0,0.004) (Rename,1.662)+-(0,0.001) (Xattr,1.663)+-(0,0.001)};
 
-\legend{None, Data-Only \texttt{io.max}, \textbf{WearWall}}
+\legend{Linux Def., Data \texttt{io.max}, PADLL-16K, \textbf{WearWall}}
 \end{axis}
 
 % Right: (b) 30s Strict-Conservation Elastic Borrowing Trajectory
@@ -45,7 +47,7 @@
     fastaxis,
     name=ax2,
     at={(ax1.east)}, anchor=west, xshift=1.45cm,
-    width=6.9cm,
+    width=6.8cm,
     height=3.8cm,
     xmin=0, xmax=30,
     ymin=0, ymax=4.5,

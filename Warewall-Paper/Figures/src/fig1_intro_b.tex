@@ -13,9 +13,9 @@
     ymin=0, ymax=770,
     ylabel={Core SQLite (TPS)},
     ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
-    symbolic x coords={Alone, None, IOMax, Naive, Global, WW},
-    xtick={Alone, None, IOMax, Naive, Global, WW},
-    xticklabels={Alone, Default, Data\\io.max, Naive\\fsync, Global\\jbd2, \textbf{WW}},
+    symbolic x coords={Alone, None, IOMax, P80, P24, WW},
+    xtick={Alone, None, IOMax, P80, P24, WW},
+    xticklabels={Solo\\Ref., Linux\\Def., Native\\io.max, PADLL\\80K, PADLL\\24K, \textbf{WW}},
     xticklabel style={font=\tiny, align=center, yshift=1pt},
     ytick={0,200,400,600},
     yticklabel style={font=\tiny},
@@ -26,21 +26,18 @@
         font=\tiny, /tikz/every even column/.append style={column sep=4pt}
     },
 ]
-\addplot+[barGreen, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(Alone, 645.4) +- (0, 11.4)};
-\addplot+[barNone, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(None, 194.4) +- (0, 1.5) (IOMax, 257.6) +- (0, 7.1) (Naive, 39.8) +- (0, 0.1) (Global, 199.0) +- (0, 2.2)};
-\addplot+[barWW, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.55pt}]
-    coordinates {(WW, 442.2) +- (0, 12.5)};
+\addplot+[barGreen] coordinates {(Alone, 646.7)};
+\addplot+[barNone]  coordinates {(None, 184.9) (IOMax, 195.6) (P80, 102.0) (P24, 339.5)};
+\addplot+[barWW]    coordinates {(WW, 468.3)};
 
-\legend{Solo Ref., Baselines, \textbf{WearWall}}
+\legend{Solo Ref., SOTA Baselines, \textbf{WearWall}}
 
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 712) {645};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 240) {194};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 310) {258};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Naive, 85) {40};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Global, 246) {199};
-\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 508) {442};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 695) {647};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 232) {185};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 244) {196};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:P80, 148) {102};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:P24, 386) {340};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 518) {468};
 \end{axis}
 \end{tikzpicture}
 \end{document}

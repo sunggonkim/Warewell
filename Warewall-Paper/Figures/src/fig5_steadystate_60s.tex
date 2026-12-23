@@ -2,7 +2,7 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: (a) Unified Warm-WAL 60-second Steady-State Trajectory
+% Left: (a) Unified Warm-WAL 60-second Steady-State Trajectory (Named SOTA Competitors)
 \begin{axis}[
     fastaxis,
     name=ax1,
@@ -19,9 +19,9 @@
     ytick={0,1500,3000,4500,6000},
     legend to name=fig5leg,
     legend columns=5,
-    legend style={draw=none, fill=none, font=\scriptsize, /tikz/every even column/.append style={column sep=7pt}},
+    legend style={draw=none, fill=none, font=\scriptsize, /tikz/every even column/.append style={column sep=6pt}},
     legend image code/.code={
-      \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.22cm,0cm) (0.44cm,0cm)};
+      \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.20cm,0cm) (0.40cm,0cm)};
     },
 ]
 \draw[cAmber, dotted, line width=1.0pt] (axis cs:30,0) -- (axis cs:30,7000);
@@ -31,14 +31,14 @@
 
 \addplot[cNone, line width=1.05pt, mark=triangle*, mark size=1.4pt, mark repeat=4, mark phase=2] table[x=sec, y=none] {data_ts60.dat};
 \addplot[cBlue, line width=1.05pt, dashed, mark=square*, mark size=1.3pt, mark repeat=4, mark phase=3] table[x=sec, y=iomax] {data_ts60.dat};
-\addplot[cGlob, line width=1.05pt, dashdotted, mark=diamond*, mark size=1.5pt, mark repeat=4, mark phase=1] table[x=sec, y=open] {data_ts60.dat};
+\addplot[cGlob, line width=1.1pt, dashdotted, mark=diamond*, mark size=1.5pt, mark repeat=4, mark phase=1] table[x=sec, y=padll16] {data_ts60.dat};
 \addplot[cWW, line width=1.45pt, mark=*, mark size=1.35pt, mark repeat=4, mark phase=2] table[x=sec, y=ww] {data_ts60.dat};
 \addlegendimage{cGreen, densely dashed, line width=0.95pt}
 
-\legend{None, Data-Only \texttt{io.max}, WW-Open, \textbf{WearWall}, 700~KiB/s Cap}
+\legend{Linux Def., Data \texttt{io.max}, PADLL-16K, \textbf{WearWall}, 700~KiB/s Cap}
 \end{axis}
 
-% Right: (b) 300-Second (5-Minute) Continuous Run
+% Right: (b) 300-Second (5-Minute) Continuous Run (Unified Binary)
 \begin{axis}[
     fastaxis,
     name=ax2,
@@ -64,7 +64,7 @@
 \node[font=\scriptsize\bfseries, text=cWW, anchor=south east, fill=white, fill opacity=0.9, text opacity=1, inner sep=1.5pt] at (axis cs:294,1120) {WW: 696.5 KiB/s ledger (2.47$\times$ TPS)};
 \end{axis}
 
-% Shared centered top legend above ENTIRE two-panel figure!
+% Shared centered top legend above ENTIRE two-panel figure (b is strict subset of a!)
 \node[anchor=south] at ($(ax1.north west)!0.5!(ax2.north east) + (0,0.46cm)$) {\pgfplotslegendfromname{fig5leg}};
 \end{tikzpicture}
 \end{document}

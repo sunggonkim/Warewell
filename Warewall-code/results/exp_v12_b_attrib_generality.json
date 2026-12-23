@@ -1,0 +1,92 @@
+{
+  "eight_tenant_hetero": {
+    "n_tenants": 8,
+    "overruns": 0,
+    "dropped": 0,
+    "wearwall_mae_pp": 3.44,
+    "linux_mae_pp": 6.37,
+    "lambdas": {
+      "core_sqlite": 0.662,
+      "atom1": 2.519,
+      "atom2": 2.64,
+      "mqtt1": 2.951,
+      "mqtt2": 3.325,
+      "smallf": 2.0,
+      "rename": 2.511,
+      "logger": 1.412
+    },
+    "lambda_spread": 2.663,
+    "gt_shares_pct": {
+      "core_sqlite": 61.1,
+      "atom1": 3.8,
+      "atom2": 3.7,
+      "mqtt1": 3.6,
+      "mqtt2": 3.4,
+      "smallf": 4.4,
+      "rename": 0.9,
+      "logger": 19.0
+    },
+    "ww_shares_pct": {
+      "core_sqlite": 51.5,
+      "atom1": 5.6,
+      "atom2": 5.6,
+      "mqtt1": 5.6,
+      "mqtt2": 5.6,
+      "smallf": 5.6,
+      "rename": 5.6,
+      "logger": 14.8
+    }
+  },
+  "four_tenant_identical": {
+    "n_tenants": 4,
+    "overruns": 0,
+    "dropped": 0,
+    "wearwall_mae_pp": 0.77,
+    "linux_mae_pp": 0.74,
+    "lambdas": {
+      "atom_a": 1.576,
+      "atom_b": 1.598,
+      "atom_c": 1.611,
+      "atom_d": 1.534
+    },
+    "lambda_spread": 0.077,
+    "gt_shares_pct": {
+      "atom_a": 25.1,
+      "atom_b": 26.4,
+      "atom_c": 24.0,
+      "atom_d": 24.5
+    },
+    "ww_shares_pct": {
+      "atom_a": 25.0,
+      "atom_b": 25.0,
+      "atom_c": 25.0,
+      "atom_d": 25.0
+    }
+  },
+  "phase_shift_bursty": {
+    "n_tenants": 4,
+    "overruns": 0,
+    "dropped": 0,
+    "wearwall_mae_pp": 6.74,
+    "linux_mae_pp": 4.99,
+    "lambdas": {
+      "core_sqlite": 3.5,
+      "phase_a": 2.948,
+      "phase_b": 3.5,
+      "logger": 2.451
+    },
+    "lambda_spread": 1.049,
+    "gt_shares_pct": {
+      "core_sqlite": 80.7,
+      "phase_a": 0.0,
+      "phase_b": 0.0,
+      "logger": 19.3
+    },
+    "ww_shares_pct": {
+      "core_sqlite": 67.2,
+      "phase_a": 3.3,
+      "phase_b": 4.4,
+      "logger": 25.0
+    }
+  }
+}

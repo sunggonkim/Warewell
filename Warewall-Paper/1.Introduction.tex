@@ -15,8 +15,8 @@ On Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD, Figure~\ref{fig:i
 \begin{figure}[t]
 \centering
 \subfloat[Real-app \texttt{jbd2} accounting leakage.]{\includegraphics[width=0.49\linewidth]{fig1_intro_a}\label{fig:intro_a}}\hfill
-\subfloat[Core \textit{SQLite} TPS (5-trial, 95\% CI).]{\includegraphics[width=0.49\linewidth]{fig1_intro_b}\label{fig:intro_b}}
-\caption{Motivation and headline isolation on a Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL throughput from 645.4 to 194.4~TPS. Data-only \texttt{io.max} still leaks 4.79$\times$ past quota, whereas \WEARWALL recovers throughput 2.27$\times$ (2.47$\times$ over 5~min), cuts host writes 22.7\%, and lifts DB commit efficiency 3.20$\times$.}
+\subfloat[Core \textit{SQLite} TPS vs.\ SOTA (60~s).]{\includegraphics[width=0.49\linewidth]{fig1_intro_b}\label{fig:intro_b}}
+\caption{Motivation and headline isolation on a Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL from 646.7 to 184.9~TPS. Native \texttt{memcg} \texttt{io.max} stays at 195.6~TPS and \texttt{PADLL}-style fixed costs starve DB (102 to 340~TPS) or leak +25.7\%, whereas \WEARWALL recovers 468.3~TPS (2.47$\times$ over 5~min, $-$22.7\% host writes, 3.20$\times$ tx/GiB).}
 \label{fig:intro}
 \end{figure}
 

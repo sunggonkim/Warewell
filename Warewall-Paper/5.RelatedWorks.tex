@@ -1,17 +1,18 @@
 \section{Related Work}
 \label{sec:related}
 
-\noindent\textbf{Linux I/O isolation and online estimation.}
-Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening} propagate causal identity inside the kernel, \texttt{IOCost}~\cite{heo2022iocost} models SSD latency in \texttt{cgroup v2}~\cite{linux2026cgroupv2}, SchedBlame~\cite{li2026schedblame} attributes CPU culprits via eBPF, and GW-RLS~\cite{leung2024gwrls} retains intermittent excitation.
-\WEARWALL trades kernel attribution fidelity for stock-kernel operation without \texttt{CAP\_BPF}.
+\noindent\textbf{Linux I/O isolation and causal attribution.}
+Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening} propagate causal identity inside the kernel, yielding exact accounting but requiring invasive kernel patches absent from stock edge OSes.
+\texttt{IOCost}~\cite{heo2022iocost} models SSD latency in \texttt{cgroup v2}~\cite{linux2026cgroupv2} yet leaves root-cgroup \texttt{jbd2} unattributed, SchedBlame~\cite{li2026schedblame} uses privileged eBPF for CPU blame, and GW-RLS~\cite{leung2024gwrls} retains intermittent excitation.
+\WEARWALL pairs unprivileged stock-kernel estimation with independent tracepoint validation without kernel patches.
 
 \noindent\textbf{Journaling, shared devices, and I/O amplification.}
 Mohan et al.~\cite{mohan2017ioamp} separate sync and checkpoint writes, LockScope~\cite{anjali2025lockscope} measures shared journal lock contention, Sync+Sync~\cite{jiang2024syncsync} shows cross-FS \texttt{fsync} device interference, BarrierFS~\cite{won2018barrierfs} decouples ordering, and IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} partition or compress journals.
 Our root baselines (\S\ref{sec:eval_docker}) show both FastCommit and four separate \texttt{ext4} journals still saturate microSD queues, whereas \WEARWALL paces sync churn pre-lock and stacks atop FastCommit.
 
-\noindent\textbf{Flash endurance and elastic sharing.}
-FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} control SSD placement, Zhang et al.~\cite{zhang2019mobileflash} study mobile wear, and HTBQueue~\cite{bosk2021htbqueue} and Delta Fair Sharing~\cite{griggs2026deltafair} formalize capped borrowing.
-\WEARWALL adapts refill-rate conservation to host-side pacing on commodity microSD/eMMC.
+\noindent\textbf{Flash endurance, container isolation, and elastic sharing.}
+FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} isolate multi-tenant SSDs via hardware channels or NVMe streams absent from single-queue microSD/eMMC (DC-Store targets NVMe queues rather than root-cgroup \texttt{jbd2} locks).
+Zhang et al.~\cite{zhang2019mobileflash} study mobile wear, and HTBQueue~\cite{bosk2021htbqueue} and Delta Fair Sharing~\cite{griggs2026deltafair} formalize capped borrowing, adapted by \WEARWALL to host-side pacing.
 
 \noindent\textbf{Container escapes, pre-FS QoS, and syscall interposition.}
 PADLL~\cite{macedo2023padll} paces POSIX operations pre-FS with dynamic sharing, yet meters visible ops rather than downstream journal/writeback bytes (\S\ref{sec:eval_stack}).
