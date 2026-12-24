@@ -2,72 +2,77 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: (a) Non-Circular OOS Physical Differential GT MAE (95% CI)
+% Left: (a) 60s Lossless Tracepoint MAE Across 3 Header-Split Conventions + 8-Tenant Mix
 \begin{axis}[
     fastaxis,
     name=ax1,
-    ybar,
+    ybar=2.0pt,
     area legend,
-    bar width=16pt,
-    bar shift=0pt,
-    width=6.9cm,
-    height=3.75cm,
-    ymin=0, ymax=79,
-    title={(a) Aggregate OOS Attribution Error (Lower is Better)},
-    ylabel={OOS Share MAE (pp)},
+    bar width=11pt,
+    width=7.7cm,
+    height=3.65cm,
+    ymin=0, ymax=34,
+    title={(a) Lossless Tracepoint MAE Across Conventions},
+    ylabel={Share MAE (pp)},
     ylabel style={yshift=-2pt},
-    symbolic x coords={Linux, Handle, OpenWW, ClosedWW},
-    xtick={Linux, Handle, OpenWW, ClosedWW},
-    xticklabels={Linux\\Default, Handle\\Only, WW\\Open, \textbf{WW}\\\textbf{Closed}},
-    xticklabel style={align=center},
-    ytick={0,20,40,60},
-    enlarge x limits=0.22,
-    legend style={at={(0.5,1.20)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=3pt}},
+    symbolic x coords={DB, HC, EH, M8},
+    xtick=data,
+    xticklabels={Dirtied-\\Block, Handle-\\Count, Equal-\\Header, 8-Tenant\\Mixed},
+    xticklabel style={align=center, font=\scriptsize},
+    ytick={0,10,20,30},
+    enlarge x limits=0.18,
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=2, font=\scriptsize, /tikz/every even column/.append style={column sep=6pt}},
 ]
-\addplot+[barNone, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.7pt}]
-    coordinates {(Linux, 51.70) +- (0, 16.24)};
-\addplot+[barHandle, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.7pt}]
-    coordinates {(Handle, 7.58) +- (0, 0.89)};
-\addplot+[barIOMax, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.7pt}]
-    coordinates {(OpenWW, 4.36) +- (0, 3.17)};
-\addplot+[barWW, error bars/.cd, y dir=both, y explicit, error bar style={ink, line width=0.7pt}]
-    coordinates {(ClosedWW, 4.53) +- (0, 3.16)};
+\addplot+[barNone] coordinates {(DB, 27.62) (HC, 27.62) (EH, 27.62) (M8, 6.37)};
+\addplot+[barWW]   coordinates {(DB, 2.38)  (HC, 5.19)  (EH, 6.23)  (M8, 3.44)};
+\legend{Linux Default, \textbf{WearWall}}
 
-\legend{Linux, Handle, WW Open, \textbf{WW Closed}}
-
-\node[font=\scriptsize\bfseries, text=ink] at (axis cs:Linux, 73.0) {51.7};
-\node[font=\scriptsize\bfseries, text=ink] at (axis cs:Handle, 14.5) {7.6};
-\node[font=\scriptsize\bfseries, text=ink] at (axis cs:OpenWW, 13.5) {4.4};
-\node[font=\scriptsize\bfseries, text=cWW] at (axis cs:ClosedWW, 13.8) {4.5};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:DB, 29.8) {\hspace{-13pt}27.6};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:DB, 4.8)  {\hspace{13pt}2.4};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:HC, 29.8) {\hspace{-13pt}27.6};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:HC, 7.6)  {\hspace{13pt}5.2};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:EH, 29.8) {\hspace{-13pt}27.6};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:EH, 8.6)  {\hspace{13pt}6.2};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:M8, 8.8)  {\hspace{-13pt}6.4};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:M8, 5.9)  {\hspace{13pt}3.4};
 \end{axis}
 
-% Right: (b) Per-Pair Unseen OOS Host Write Share vs Physical Differential GT
+% Right: (b) 100% Host-Visible Byte Balance (WearWall Primary, v15 Hardware Audit)
 \begin{axis}[
     fastaxis,
     name=ax2,
     at={(ax1.east)}, anchor=west, xshift=1.45cm,
-    ybar=1.8pt,
+    ybar stacked,
     area legend,
-    bar width=9.2pt,
-    width=9.2cm,
-    height=3.75cm,
-    ymin=0, ymax=105,
-    title={(b) Per-Pair Host Share vs.\ Physical Differential GT},
-    ylabel={Tenant A Share (\%)},
+    bar width=16pt,
+    width=8.2cm,
+    height=3.65cm,
+    ymin=0, ymax=118,
+    title={(b) Physical Host Byte Balance (\texttt{mmcblk0})},
+    ylabel={Share of Host Bytes (\%)},
     ylabel style={yshift=-2pt},
-    symbolic x coords={OOS1, OOS2, OOS3, OOS4},
+    symbolic x coords={QoS, Ext, Reg90, Cap4},
     xtick=data,
-    xticklabels={OOS1:\\AtomicJSON, OOS2:\\MQTTSpool, OOS3:\\CrashLog, OOS4:\\RenameHvy},
-    xticklabel style={align=center},
+    xticklabels={Mix~A\\QoS, +2.5M\\Ext.~Noise, 90~s\\Regime, $R_{\text{dev}}$=4M\\Cap},
+    xticklabel style={align=center, font=\scriptsize},
     ytick={0,25,50,75,100},
-    enlarge x limits=0.18,
-    legend style={at={(0.5,1.20)}, anchor=south, legend columns=4, font=\fontsize{6.2}{7.2}\selectfont, /tikz/every even column/.append style={column sep=4pt}},
+    enlarge x limits=0.20,
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, font=\scriptsize, /tikz/every even column/.append style={column sep=4pt}},
 ]
-\addplot+[barGreen]  coordinates {(OOS1,75.3) (OOS2,75.0) (OOS3,59.3) (OOS4,81.8)};
-\addplot+[barNone]   coordinates {(OOS1,15.9) (OOS2,16.1) (OOS3,66.2) (OOS4,0.1)};
-\addplot+[barHandle] coordinates {(OOS1,83.7) (OOS2,83.4) (OOS3,67.7) (OOS4,86.8)};
-\addplot+[barWW]     coordinates {(OOS1,77.1) (OOS2,77.0) (OOS3,73.0) (OOS4,82.3)};
-\legend{Phys. Diff. GT, Linux Default, Handle-Only, \textbf{WearWall}}
+\addplot+[barHandle] coordinates {(QoS,71.0) (Ext,61.5) (Reg90,73.6) (Cap4,82.6)};
+\addplot+[barWW]     coordinates {(QoS,29.0) (Ext,38.5) (Reg90,26.4) (Cap4,17.4)};
+\addplot+[barNone]   coordinates {(QoS,0.9)  (Ext,0.4)  (Reg90,0.7)  (Cap4,0.0)};
+\legend{Direct \texttt{io.stat}, Residual \texttt{jbd2}, Clipped Debt}
+
+\node[font=\tiny\bfseries, text=white] at (axis cs:QoS, 35) {71.0\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:QoS, 85) {29.8\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Ext, 31) {61.5\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Ext, 81) {39.4\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Reg90, 36) {73.6\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Reg90, 87) {27.3\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Cap4, 41) {82.6\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Cap4, 91) {19.0\%};
+\node[font=\fontsize{5.0}{5.6}\selectfont\itshape, text=mute] at (axis cs:Ext, 110) {Unapportioned = 0.0\% across all runs};
 \end{axis}
 \end{tikzpicture}
 \end{document}

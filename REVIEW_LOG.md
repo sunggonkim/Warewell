@@ -83,3 +83,55 @@ This document consolidates **all** external and internal reviews (USENIX FAST 5-
 
 ### Equation-Free Paper Verification
 - **0 `\begin{equation}` blocks**, consolidated to **7 tables + Algorithm 1**, **0 `Overfull \hbox`**, **0 warnings**, **`0 finding(s)`** in `scripts/check_style.py`, **`DOUBLE_BLIND_CLEAN`**, 13 pages total (11.15 body pages + 1.85 References), visually inspected across all 13 pages.
+
+
+---
+
+## 6. `v14` Stanford `paperreview.ai` (SOSP, Dec 24, 2026) 리뷰 기록 및 "왜 계속 Weak Reject인가?" 근본 원인 정리
+
+### 6.1 `v14` SOSP 리뷰 원문 요약 (`Verdict: Weak Reject`)
+- **인정받은 강점 (v14에서 확실히 통함):**
+  1. **Intermittent DB (5–20 Hz) 결과:** `BFQ + io.max`가 saturated SQLite는 거의 따라잡지만 5–20 Hz에서는 호스트 쓰기 절감 `0%`인 반면 `WearWall`이 `-69~71%` 줄인 점이 *"particularly compelling"*으로 극찬.
+  2. **Same-gate Transfer Ablation:** 정상(stationary) 믹스에서는 정적 페이싱도 충분하지만, 워크로드가 바뀌면 50 ms 잔차 피드백이 결정적이며 **단순한 `WearWall-FixedRes`가 선택적 RLS를 두 전이 실험 모두에서 이긴 점**이 매우 유익한 시스템 인사이트로 평가됨.
+  3. **Control Contract Table (Table 2) & Worked Example & 정직한 트레이드오프 공개:** Supervisor 불변식 vs. 경험적 디바이스 한계 분리, 50 ms 에폭 바이트 예시, P99 상승·애드온 지연·NAND wear 한계 명시 모두 호평.
+  4. **Native `memcg` `io.max` 검증 및 3-규칙 Tracepoint 비교:** Docker 설정/memcg 비활성화 문제와 본질적 공유 저널 문제를 깔끔히 분리.
+
+- **남아 있는 핵심 약점 4축 (Weak Reject를 유발한 직접 원인):**
+  1. **동시 실행 시 테넌트별 귀속 정확성 증명 한계 (Attribution & Byte Balance):**
+     - `Ledger` vs. `ops × solo B/op` 일치는 동시 실행 시 `jbd2` 배칭·체크포인트로 인해 변하는 실제 테넌트별 한계 비용(marginal impact)을 독립적으로 증명하지 못함.
+     - 대표 실험에 대한 **완전한 바이트 수지표(Byte Balance Table)** 누락: `Host bytes = Directly accounted (io.stat) + Allocated residual + Unapportioned background + Clipped debt`, 그리고 에폭별 overshoot/deficit 분포 및 레짐 전환 후 settling time 미제시.
+     - `fdatasync` `st_size`/`st_blocks` 체크는 `ext4` dirty 상태의 직접 관측이 아닌 **분류 휴리스틱**으로 표현해야 정확함.
+  2. **Matched Useful Work(동일 애드온 처리량) 비교 및 동일 게이트 내 분해 실험 부재:**
+     - Table 4에서 `WearWall`은 애드온을 `4,267 -> 614 ops` (`-85.6%`, P99 `325 ms`)로 대폭 감속시킨 결과이므로, **고정된 현실적 애드온 요청률(fixed offered rate)**에서 queue backlog·end-to-end latency·SQLite tail·host bytes를 비교하는 *matched-service* 평가가 없음.
+     - Aggregate Cap(`R_dev`)에서 **탄력적 공유(elastic sharing) vs. 고정 예약(fixed reservation) vs. 단순 기기 전체 피드백(device-wide feedback)**의 기여를 동일 총 쓰기율에서 분해하지 않음.
+  3. **하드웨어 단일성 (1 보드 × 1 microSD 모델) & SOSP 눈높이:**
+     - RPi 5 1대 + Samsung `EE4S5` microSD 1종 + 5분 실행은 *"edge flash 전반"*을 주장하기에 외부 타당성이 약함 (2번째 플래시 매체/eMMC 또는 동일 물리 장치 내 raw-partition 분리 `ext4` 비교 부재 — `Sync+Sync`에서 보듯 장치 큐/flush 간섭 vs. 공유 저널 간섭 분리에 필요).
+  4. **v14에서 놓친 구체적 불일치 3건 & Related Work 포지셔닝:**
+     - **Fig 4 불일치:** `fig4_attribution.pdf`를 v14에서 재생성하지 않아 그래프 막대 수치와 캡션/본문 수치가 서로 다름.
+     - **75 KiB vs. 64 KiB 모순:** `AtomicJSON` 1 op 총비용(75 KiB)과 단일 시스콜 gate 비용(10–18 KiB)을 구분하지 않아 `B_i >= C_op` 규칙과 `64 KiB` 기본값이 모순처럼 보임.
+     - **`200 ms` (`tau_max`) 정의 모호:** 1회 timerfd 슬라이스 상한인지, 누적 대기 상한인지 불명확.
+     - **선행 연구 대비 차별점 과장:** `PADLL-Diff`는 정적 ablation이지 실제 동적 `PADLL`이 아니며, `PAIO`(다운스트림 피드백), `AdapTBF`(토큰 보존 대여), `IORM`(버스트 vs. 수렴)이 이미 존재하므로 차별점을 *"공유 로컬 파일시스템(`ext4/jbd2`)의 부분 관측 가능한 저널 비용을 커널 무수정으로 조정"*에 정확히 좁혀야 함.
+
+---
+
+### 6.2 종합 진단: 왜 `v3` → `v14`까지 고쳤는데 `paperreview.ai`가 계속 `Weak Reject`인가?
+
+| 원인 분류 | 설명 | 해결 난이도 / 성격 |
+| :--- | :--- | :--- |
+| **① 학회 트랙(SOSP) vs. 논문 체급 미스매치** | `paperreview.ai`에서 **SOSP**로 제출 중. SOSP(채택률 ~15%)는 새로운 OS 추상화나 다중 장비/대규모 검증을 요구하므로, **"RPi 5 1대 + microSD 1종 + 근사적 유저스페이스 귀속"** 조합은 구현이 아무리 깔끔해도 SOSP 기준 `Weak Reject` 천장에 걸리기 쉬움. (FAST / EuroSys / MobiSys / SYSTOR가 훨씬 자연스러운 타깃.) | **전략/타깃 선택 문제** |
+| **② "Per-tenant write budgeting"이라는 과한 중심 주장** | 리뷰어가 매 라운드 반복해서 찌르는 한 줄: *"근사적인 잔차 분배 + solo B/op 비교로는 동시 실행 시 정확한 테넌트별 쓰기 예산 보장을 증명할 수 없다."* 반대로 리뷰어가 매번 극찬하는 것은 **(a) 5–20 Hz 간헐 DB에서의 호스트 쓰기 `-70%` 절감**, **(b) 레짐 전환 시 `WearWall-FixedRes`의 압도적 안정성**, **(c) 커널 무수정 `pre-entry` QoS 격리**. | **프레이밍 전환 문제** (`WearWall-FixedRes`를 메인으로, RLS는 부록/ablation으로 축소 + "accurate per-tenant budgeting" 주장을 "best-effort shared-journal QoS & rate control"로 정렬) |
+| **③ 실제 남아있는 3가지 실험·분석 공백** | (1) **Byte-Balance 표** (`io.stat` + `allocated residual` + `unapportioned` + `clipped debt` 합 = 100% host bytes) + 1초 윈도우 분포/settling time, (2) **고정 애드온 요청률(fixed offered rate) 기반 matched-service 실험** + `R_dev`에서 fixed-res vs. elastic vs. global-feedback 분해, (3) **두 번째 스토리지 매체**(USB SSD / 다른 microSD / eMMC) 또는 **동일 기기 raw-partition 분리 `ext4`** 비교. | **추가 실험 가능 항목** (①②는 현재 RPi 5에서 바로 가능, ③은 USB/SD 1개만 꽂으면 가능) |
+| **④ v14의 작은 문서 미스 3건** | `Fig 4` 구버전 그래프 미갱신, `75 KiB` op vs. `64 KiB` burst 설명 미분리, `200 ms` 1회 슬라이스 정의 불명확. | **즉시 수정 가능 (10분)** |
+
+
+---
+
+## 7. `v15` SOSP/FAST Blocker Closure (`exp_v15_sosp_closing_suite.json`, 2026-12-25)
+
+All actionable software, experimental, framing, and visual gaps from the `v14` `paperreview.ai` SOSP review were closed cleanly:
+1. **Primary Architecture Simplification (`WearWall-FixedRes` Primary):** Promoted parameter-free 50 ms residual feedback ($\lambda = 1$, zero RLS parameters) to the primary controller in Abstract, §1, §3 (`Fig 3`), §4, and §7, moving optional bounded Jacobi-PSD RLS to an ablation; aligned all claims strictly to *best-effort shared-journal QoS isolation and aggregate host-write rate control on a Raspberry Pi 5 microSD platform*.
+2. **Complete 100% Host Byte Balance & Settling Time (`Fig 4(b)` + §4.1):** Mix A QoS (`71.0%` direct `io.stat` + `29.8%` allocated residual + `0.0%` unapportioned + `0.90%` clipped debt), `+2.5 MiB/s` unrelated external writer (`61.5%` direct / `39.4%` residual, SQLite `512.4 TPS` with 1 pace), `R_dev = 2.5/4.0 MiB/s` (`83.9%/82.6%` direct, `19.6%/19.0%` residual, 1 s signed error P10/P50/P95 `-7.9%/+0.2%/+10.8%` and `-6.5%/-0.7%/+6.0%`), and 90 s regime shift (`0.2 s` and `0.3 s` settling times).
+3. **Matched Useful Progress at Fixed Offered Add-on Rates (§4.2):** At `4+4 Hz` (`480` offered ops, within 700 KiB/s cap), `WearWall (FixedRes)` completes **`99.8%` (`479/480`)** with **`2.3×` lower add-on P99** than `BFQ+io.max` (`218` vs `503 ms`); at `8+8 Hz` (`960` offered ops, over-cap burst), `WearWall` delivers `64.6%` (`620/960`) with **`3.0×` lower add-on P99** (`327` vs `969 ms`) and higher SQLite (`443.6` vs `432.4 TPS`).
+4. **Same-Rate `R_dev = 4.0 MiB/s` Elastic Decomposition (§4.2):** Under phased-idle add-ons resuming simultaneously at `t = 20 s`, `Global Device Pacing` leaks `6.02 MiB/s` (`8.07 MiB/s` resume peak), `Fixed Reservation` wastes idle capacity (`310.7 TPS`, `42.6 ms` P99), whereas **`Elastic Refill Sharing` lifts SQLite `+7.5%` to `334.1 TPS` ($p < 0.001$) and lowers P99 `-23.2%` to `32.7 ms`** with simultaneous-resume 1 s peak bounded at `4.12 MiB/s` (`+3.0%`).
+5. **All 3 v14 Clarity & Related-Work Fixes:** Rebuilt `fig4_attribution.pdf` to match exact `v14/v15` 3-convention tracepoint MAE (`2.38, 5.19, 6.23 pp`) and 100% Byte Balance; separated per-syscall gate cost (`6–18 KiB`) from complete 4-syscall `AtomicJSON` op cost (`36 KiB` gate / `75 KiB` flash) explaining `B_i = 64 KiB`; explicitly defined `tau_max = 200 ms` as a single `timerfd` sleep-slice cap; renamed `PADLL-Diff` → `Static-Diff` (`PADLL`-inspired static ablation) and added `PARDA` (FAST '09) and `Pisces` (OSDI '12) in `paper.bib` & §5.
+6. **Build Verification:** `0` `\begin{equation}`, `0 finding(s)` (`check_style.py`), `0` `Overfull \hbox`, `0` warnings, `DOUBLE_BLIND_CLEAN`, 14 pages (`References` on Page 12).

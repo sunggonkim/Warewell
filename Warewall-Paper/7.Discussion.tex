@@ -9,8 +9,8 @@ Finally, \texttt{SECCOMP\_RET\_USER\_NOTIF} provides QoS admission rather than a
 
 \noindent\textbf{Media scope, raw partitions, and host-write vs.\ NAND wear.}
 Tracee RTT (5.71~$\mu$s P50 unloaded, 23.0~$\mu$s P50 at $N=32$) adds $<$0.2\% to 3.05~ms microSD syncs vs.\ $\sim$11\% on 50~$\mu$s NVMe flushes, positioning \WEARWALL for millisecond-latency edge flash rather than sub-100~$\mu$s enterprise NVMe arrays.
-Although we validate 79\%-occupancy random-\texttt{O\_DIRECT}-preconditioned flash and cross-page-size kernels (4~KiB and 16~KiB), all measurements use one consumer microSD model (Samsung \texttt{EE4S5}).
-Evaluating soldered industrial eMMC modules across multiple controller vendors, raw-partition per-container \texttt{ext4} layouts (which avoid shared \texttt{jbd2} at the operational cost of static capacity partitioning and inability to share a common Docker \texttt{overlay2} backing store), and multi-TBW destructive NAND aging remains future study.
+Although we validate 79\%-occupancy random-\texttt{O\_DIRECT}-preconditioned flash and cross-page-size kernels (4~KiB and 16~KiB), all measurements use one Raspberry Pi 5 board and one consumer microSD model (Samsung \texttt{EE4S5}), so demonstrated external validity remains scoped to shared \texttt{ext4} on the tested microSD platform.
+Evaluating soldered industrial eMMC modules across multiple controller vendors, same-device raw-partition per-container \texttt{ext4} layouts (to separate shared-journal contention from device-queue flush interference~\cite{jiang2024syncsync} at the operational cost of static capacity partitioning and inability to share a common Docker \texttt{overlay2} backing store), and multi-TBW destructive NAND aging remains future study.
 Accordingly, \WEARWALL bounds directly measured host-visible block writes along an explicit QoS-vs-$R_{\text{dev}}$ Pareto curve (\S\ref{sec:eval_stack}) without assuming $\text{WAF}_{\text{FTL}}=1$.
 
 \noindent\textbf{Intra-tenant locks and paced-add-on latency.}

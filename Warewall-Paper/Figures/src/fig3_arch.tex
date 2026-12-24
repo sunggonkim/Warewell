@@ -100,17 +100,14 @@
 \draw[draw=ink, line width=0.35pt, fill=modC!25, rounded corners=1.2pt] (4.70,3.21) rectangle (8.18,3.58);
 \node[lab, anchor=center] at (6.44,3.395) {500~ms trailing-score memory};
 
-% Card 3: Layer 3b Residual Feedback & Bounded RLS (x: 8.62..12.18)
-\comp{8.62}{3.10}{12.18}{5.08}{\ding{184}~Residual Feedback}
-\rlsbar{9.45}{4.54}{0.62}{DB}
-\rlsbar{9.45}{4.24}{1.18}{JSON}
-\rlsbar{9.45}{3.94}{1.10}{MQTT}
-\node[font=\fontsize{5.5}{6.3}\selectfont, text=mute, anchor=west] at (11.08,4.54) {1.00};
-\node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,4.24) {1.92};
-\node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,3.94) {1.76};
-\node[lab, anchor=center] at (10.40,3.62) {Optional Jacobi-PSD RLS};
+% Card 3: Layer 3b Primary 50 ms Residual Feedback (FixedRes Default) (x: 8.62..12.18)
+\comp{8.62}{3.10}{12.18}{5.08}{\ding{184}~50~ms Residual Feedback}
+\node[lab, anchor=west] at (8.74,4.54) {\textbf{Primary (\texttt{FixedRes}, $\lambda\!=\!1$):}};
+\node[lab, anchor=west] at (8.74,4.24) {$\bullet$ Total = \texttt{io.stat} + residual};
+\node[lab, anchor=west] at (8.74,3.94) {$\bullet$ Debit (Total $-$ Gate pre-charge)};
+\node[lab, text=mute, anchor=west] at (8.74,3.64) {$\bullet$ Opt.\ RLS ablation (unequal cost)};
 \draw[draw=ink, line width=0.35pt, fill=specC!35, rounded corners=1.2pt] (8.76,3.21) rectangle (12.04,3.50);
-\node[lab, anchor=center] at (10.40,3.355) {\textbf{Primary:} 50~ms Residual Debit};
+\node[lab, anchor=center] at (10.40,3.355) {0.2--0.3~s settling, 0~RLS params};
 
 % Card 4: Layer 3c Elastic Quotas (x: 12.48..15.48)
 \comp{12.48}{3.10}{15.48}{5.08}{\ding{185}~Elastic Quotas}
