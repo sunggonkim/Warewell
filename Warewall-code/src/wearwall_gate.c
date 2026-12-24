@@ -139,6 +139,12 @@ struct tenant_cfg {
     char  *argv[MAX_ARGS];
 };
 
+struct ino_sync_slot {
+    uint64_t ino;
+    int64_t  size;
+    int64_t  blocks;
+};
+
 struct tenant_state {
     struct tenant_cfg cfg;
     int idx;
@@ -189,6 +195,7 @@ struct tenant_state {
 
     /* Closed-loop EWMA state */
     double   lambda;              /* Online scaling multiplier (starts at 1.0) */
+    double   trailing_score;      /* 500ms-decaying metadata score for cross-epoch jbd2 commits */
     double   eff_budget_bps;      /* Effective quota (dynamic in work-conserving mode) */
     uint64_t last_active_ns;
 
@@ -196,7 +203,8 @@ struct tenant_state {
     uint64_t exact_task_wbytes;
     uint64_t exact_task_wchar;
     double   eff_task_wbytes;
-    double   pending_dirty_bytes; /* Cross-epoch delayed page-cache writeback carry-forward */
+    double   sync_carry_bytes;    /* 1-epoch in-flight sync data carry (prevents overcharging add-ons) */
+    double   pending_dirty_bytes; /* Cross-epoch async un-synced page-cache writeback queue */
     double   exact_jbd2_bytes;
     double   prop_jbd2_bytes;
     double   model_est_bytes;
@@ -211,9 +219,11 @@ struct tenant_state {
     uint64_t last_sync_ns;
     uint64_t last_forced_release_ns; /* v9: per-container serialized single liveness token */
 
-    /* Data-only io.max-equiv & O_SYNC safety net */
+    /* Data-only io.max-equiv & process-targeted O_SYNC/O_DIRECT safety net */
     double   data_tokens;
     uint64_t data_last_refill_ns;
+    pid_t    ungated_writer_pid;
+    pid_t    sigstopped_pid;
     int      sigstopped;
     uint64_t sigstop_until_ns;
     uint64_t safety_net_pulses;
@@ -235,6 +245,8 @@ struct tenant_state {
     size_t   lat_count;
 
     struct min_heap heap;
+    struct ino_sync_slot ino_cache[8];
+    int ino_rr;
     pthread_t thread;
 };
 
@@ -252,6 +264,8 @@ static double g_device_wear_bps = 3000000.0; /* Total device endurance-derived w
 static int    g_window_ms = 50;
 static int    g_use_rls = 1; /* 1 = Covariance-Gated MAP-RLS (v4/v5), 0 = legacy scalar EWMA */
 static int    g_socket_guard = 1; /* 1 = io.stat + net/dev + wchar contamination guard, 0 = naive wchar */
+static int    g_use_iostat = 1;   /* 1 = Tier-1 cgroup v2 io.stat when leaf cgroup exists, 0 = force Tier-2 */
+static char   g_dev_majmin[32] = "179:0 ";
 static int    g_folio_deinflate = 1; /* 1 = 16 KiB folio de-inflation enabled, 0 = ablation off */
 static int    g_residual_debit = 1; /* 1 = 50 ms residual debt debiting enabled, 0 = ablation off */
 static double g_peak_1s_host_mib_s = 0.0;
@@ -266,6 +280,7 @@ static const char *g_block_dev = "mmcblk0";
 static const char *g_jbd2_dev  = "mmcblk0p2-8";
 static int g_fast_commit_mode  = 0; /* v9: 1 = 4 KiB/tx floor for ext4 fast_commit */
 static double g_padll_cost_bytes = 16384.0; /* v10: configurable fixed-cost sweep for padll_fixed */
+static double g_padll_diff_scale = 1.0; /* v14: frozen calibration scale for matched-service padll_diff */
 static double g_rls_beta = 0.96; /* v13: configurable RLS forgetting factor for sensitivity sweep */
 static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
 
@@ -488,8 +503,9 @@ static int read_cgroup_iostat_wbytes(const char *path, uint64_t *wbytes_out)
     if (!f) return -1;
     char line[256];
     uint64_t wb = 0;
+    size_t pfx_len = strlen(g_dev_majmin);
     while (fgets(line, sizeof(line), f)) {
-        if (strncmp(line, "179:0 ", 6) == 0) {
+        if (strncmp(line, g_dev_majmin, pfx_len) == 0) {
             char *p = strstr(line, "wbytes=");
             if (p) wb = strtoull(p + 7, NULL, 10);
             break;
@@ -672,10 +688,13 @@ static int install_seccomp_filter(int block_io_uring)
         f[i++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (ENOSYS & SECCOMP_RET_DATA));
     }
 
-    /* 3. Conditional openat(dirfd, path, flags, mode): notify ONLY if O_CREAT|O_TRUNC|O_SYNC|O_DSYNC|O_DIRECT */
+    /* 3. Conditional openat(dirfd, path, flags, mode):
+     *    Fast-path read-only opens (O_RDONLY == 0) return SECCOMP_RET_ALLOW in-kernel (0 RTT);
+     *    writable/creating/sync/direct opens trap to Layer 2 (also sealing overlay2 open(O_WRONLY) copy_up!). */
     f[i++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_openat, 0, 4);
     f[i++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[2]));
-    f[i++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, (O_CREAT | O_TRUNC | O_SYNC | O_DSYNC | O_DIRECT), 1, 0);
+    f[i++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K,
+                                          (O_WRONLY | O_RDWR | O_CREAT | O_TRUNC | O_SYNC | O_DSYNC | O_DIRECT), 1, 0);
     f[i++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
     f[i++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_USER_NOTIF);
 
@@ -961,6 +980,38 @@ static void record_ovhd_sample(struct tenant_state *ts, uint64_t ovhd_ns)
     }
 }
 
+/* Direct VFS inode size/block growth check via /proc/<pid>/fd/<fd> (zero disk I/O):
+ * Returns 0 if in-place overwrite (I_DIRTY_DATASYNC clear -> 0 jbd2 commits, e.g., warm SQLite WAL),
+ *         1 if st_size changed within existing blocks (inode i_disksize update -> 1 dirty meta block),
+ *         2 if st_blocks changed (extent/bitmap allocation -> 2 dirty meta blocks). */
+static int check_fd_datasync_dirty(struct tenant_state *ts, pid_t rpid, int tfd)
+{
+    if (rpid <= 0 || tfd < 0) return 0;
+    char fdp[64];
+    struct stat st;
+    snprintf(fdp, sizeof(fdp), "/proc/%d/fd/%d", (int)rpid, tfd);
+    if (stat(fdp, &st) != 0 || !S_ISREG(st.st_mode) || st.st_ino == 0) return 0;
+    uint64_t ino = (uint64_t)st.st_ino;
+    int64_t sz = (int64_t)st.st_size;
+    int64_t bl = (int64_t)st.st_blocks;
+    for (int k = 0; k < 8; k++) {
+        if (ts->ino_cache[k].ino == ino) {
+            int res = 0;
+            if (bl != ts->ino_cache[k].blocks)      res = 2;
+            else if (sz != ts->ino_cache[k].size)   res = 1;
+            ts->ino_cache[k].size = sz;
+            ts->ino_cache[k].blocks = bl;
+            return res;
+        }
+    }
+    int slot = ts->ino_rr & 7;
+    ts->ino_rr++;
+    ts->ino_cache[slot].ino = ino;
+    ts->ino_cache[slot].size = sz;
+    ts->ino_cache[slot].blocks = bl;
+    return 0;
+}
+
 /*
  * Asynchronous non-blocking per-tenant supervisor using epoll + timerfd + min-heap.
  * Eliminates intra-container Head-of-Line blocking across concurrent threads!
@@ -1054,12 +1105,19 @@ static void *tenant_supervisor_thread(void *arg)
                     raw_cost = g_gamma;
                     break;
                 case __NR_fdatasync:
-                case __NR_sync_file_range:
-                    /* Linux fs/ext4/fsync.c: fdatasync() skips jbd2 unless metadata is dirty
-                     * (I_DIRTY_DATASYNC). Separate structural-dirty fdatasync (dS=1) from pure
-                     * data-only fdatasync (dS_data=1), bounded in Layer 3 by jbd2 tx conservation! */
+                case __NR_sync_file_range: {
+                    /* Linux fs/ext4/fsync.c: fdatasync() skips jbd2 unless I_DIRTY_DATASYNC is set
+                     * (size extension, block allocation, or prior structural metadata mutation).
+                     * Inspect /proc/<pid>/fd/<fd> st_size & st_blocks directly at admission! */
                     is_sync = 1;
-                    if (nr == __NR_fdatasync && ts->pending_meta_dirty > 0) {
+                    int grew = check_fd_datasync_dirty(ts, (pid_t)req.pid, (int)req.data.args[0]);
+                    if (grew == 2) {
+                        dH = 1; dM = 2; dS = 1;
+                        raw_cost = g_alpha + 2.0 * g_beta + g_gamma;
+                    } else if (grew == 1) {
+                        dH = 1; dM = 1; dS = 1;
+                        raw_cost = g_alpha + g_beta + g_gamma;
+                    } else if (nr == __NR_fdatasync && ts->pending_meta_dirty > 0) {
                         dS = 1;
                         raw_cost = g_gamma;
                     } else {
@@ -1067,6 +1125,7 @@ static void *tenant_supervisor_thread(void *arg)
                         raw_cost = 0.0;
                     }
                     break;
+                }
                 case __NR_sync:
                 case __NR_syncfs:
                     is_sync = 1;
@@ -1076,9 +1135,14 @@ static void *tenant_supervisor_thread(void *arg)
                 case __NR_openat: {
                     uint64_t fl = req.data.args[2];
                     if (fl & (O_CREAT | O_TRUNC)) {
-                        /* File creation allocates inode + bitmap + dir entry */
+                        /* File creation/truncation allocates or frees inode + bitmap + dir entry */
                         dH = 1; dM = 3;
                         raw_cost = g_alpha + 3.0 * g_beta;
+                        ts->open_creat_ops++;
+                    } else if (fl & (O_WRONLY | O_RDWR)) {
+                        /* Existing-file writable open (e.g., overlay2 lower-layer copy_up) */
+                        dH = 1; dM = 1;
+                        raw_cost = g_alpha + g_beta;
                         ts->open_creat_ops++;
                     }
                     if (fl & (O_SYNC | O_DSYNC)) {
@@ -1086,11 +1150,16 @@ static void *tenant_supervisor_thread(void *arg)
                         dS += 1;
                         raw_cost += g_gamma;
                         ts->o_sync_opens++;
+                        ts->ungated_writer_pid = (pid_t)req.pid;
                     }
                     if (fl & O_DIRECT) {
                         is_sync = 1;
                         raw_cost += (double)g_fs_bsize;
                         ts->o_direct_opens++;
+                        ts->ungated_writer_pid = (pid_t)req.pid;
+                    }
+                    if ((fl & (O_WRONLY | O_RDWR)) && ts->ungated_writer_pid <= 0) {
+                        ts->ungated_writer_pid = (pid_t)req.pid;
                     }
                     break;
                 }
@@ -1102,6 +1171,7 @@ static void *tenant_supervisor_thread(void *arg)
                         raw_cost = (double)g_fs_bsize;
                         if (fl & O_DIRECT) ts->o_direct_opens++;
                         if (fl & (O_SYNC | O_DSYNC)) ts->o_sync_opens++;
+                        ts->ungated_writer_pid = (pid_t)req.pid;
                     }
                     break;
                 }
@@ -1174,13 +1244,13 @@ static void *tenant_supervisor_thread(void *arg)
                  * assigns static stage weights by operation class without downstream telemetry. */
                 if (g_mode == MODE_PADLL_DIFF) {
                     if (nr == __NR_sync || nr == __NR_syncfs)
-                        raw_cost = 65536.0;
+                        raw_cost = 65536.0 * g_padll_diff_scale;
                     else if (dS > 0)
-                        raw_cost = 24576.0;
+                        raw_cost = 24576.0 * g_padll_diff_scale;
                     else if (dH > 0 || dM > 0)
-                        raw_cost = 16384.0;
+                        raw_cost = 16384.0 * g_padll_diff_scale;
                     else if (is_sync)
-                        raw_cost = 4096.0;
+                        raw_cost = 4096.0 * g_padll_diff_scale;
                 }
 
                 pthread_mutex_lock(&ts->mu);
@@ -1276,10 +1346,11 @@ static void *telemetry_thread(void *arg)
         sleep_ns((uint64_t)g_window_ms * 1000000ULL);
         uint64_t now = mono_ns();
 
-        /* Release any expired O_SYNC safety-net SIGSTOP */
+        /* Release any expired O_SYNC/O_DIRECT safety-net SIGSTOP */
         for (int i = 0; i < g_num_tenants; i++) {
             struct tenant_state *ts = &g_tenants[i];
             if (ts->sigstopped && (now >= ts->sigstop_until_ns || ts->exited)) {
+                if (ts->sigstopped_pid > 0) kill(ts->sigstopped_pid, SIGCONT);
                 kill(-ts->pid, SIGCONT);
                 ts->sigstopped = 0;
             }
@@ -1390,22 +1461,38 @@ static void *telemetry_thread(void *arg)
         for (int i = 0; i < g_num_tenants; i++) {
             struct tenant_state *ts = &g_tenants[i];
             uint64_t wc = epoch_wc[i], wb = epoch_wb[i];
+
+            pthread_mutex_lock(&ts->mu);
+            dH_arr[i] = ts->H_handles - ts->prev_H;
+            dM_arr[i] = ts->M_dirty_meta - ts->prev_M;
+            dS_meta_arr[i] = ts->S_syncs - ts->prev_S;
+            dS_data_arr[i] = ts->S_data_syncs - ts->prev_S_data;
+            ts->prev_H = ts->H_handles;
+            ts->prev_M = ts->M_dirty_meta;
+            ts->prev_S = ts->S_syncs;
+            ts->prev_S_data = ts->S_data_syncs;
+            charged_win[i] = ts->charged_window_bytes;
+            ts->charged_window_bytes = 0.0;
+            lam_arr[i] = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
+            pthread_mutex_unlock(&ts->mu);
+            s_meta_tot += dS_meta_arr[i];
+
             if (!ts->exited) {
                 init_tenant_telemetry_paths(ts);
                 int used_iostat = 0;
-                if (g_socket_guard && ts->cgroup_iostat_path[0] != '\0') {
+                if (g_use_iostat && g_socket_guard && ts->cgroup_iostat_path[0] != '\0') {
                     uint64_t iowb = 0;
                     if (read_cgroup_iostat_wbytes(ts->cgroup_iostat_path, &iowb) == 0 && iowb >= ts->prev_iostat_wbytes) {
                         uint64_t diowb = iowb - ts->prev_iostat_wbytes;
                         ts->prev_iostat_wbytes = iowb;
+                        /* Authoritative Tier-1 block-layer cgroup v2 io.stat wbytes: mark used_iostat=1
+                         * even when diowb==0 so buffered page-cache dirtying is never double-counted via Tier-2! */
+                        used_iostat = 1;
+                        used_iostat_arr[i] = 1;
                         if (diowb > 0) {
-                            /* Tier 1: Exact block-layer cgroup v2 io.stat wbytes (immune to both
-                             * ARM64 16 KiB folio overcount and socket/pipe wchar contamination). */
                             ts->iostat_bytes_used += diowb;
                             dwb_arr[i] = (double)diowb;
-                            used_iostat_arr[i] = 1;
                             d_task_sum += diowb;
-                            used_iostat = 1;
                         }
                     }
                 }
@@ -1446,89 +1533,62 @@ static void *telemetry_thread(void *arg)
                         }
 
                         double blk_f = (double)g_fs_bsize;
-                        double single_ratio = blk_f / (double)g_page_size; /* 1 block / folio = 0.25 on 16K/4K */
-                        double straddle_ratio = fmin(1.0, (2.0 * blk_f) / (double)g_page_size); /* <=2 blocks / folio = 0.50 */
+                        double pg_f  = (double)g_page_size;
+                        double n_folios = dwb_arr[i] / pg_f;
                         double phys_cap = dwb_arr[i];
                         if (ts->o_direct_opens > 0 && ts->H_handles == 0) {
                             /* Direct I/O bypasses page cache: task_write_bytes is already exact */
                             phys_cap = dwb_arr[i];
-                        } else if (g_socket_guard && (double)dwc_disk > dwb_arr[i] * 1.25) {
-                            /* Socket/pipe/tmpfs wchar contamination: fall back to 2-block straddle geometry */
-                            phys_cap = dwb_arr[i] * straddle_ratio;
+                        } else if (g_socket_guard && (double)dwc_disk > dwb_arr[i]) {
+                            /* Non-disk socket/pipe/tmpfs inflation (wchar > page-dirtied write_bytes) */
+                            phys_cap = n_folios * fmin(pg_f, 2.0 * blk_f);
                             ts->wchar_socket_guarded_epochs++;
-                        } else {
-                            double aligned_wc = ceil((double)dwc_disk / blk_f) * blk_f;
-                            double sub_floor = ((double)dwc_disk > dwb_arr[i] * 0.20)
-                                               ? (dwb_arr[i] * straddle_ratio)
-                                               : (dwb_arr[i] * single_ratio);
-                            phys_cap = (aligned_wc > sub_floor) ? aligned_wc : sub_floor;
+                        } else if (n_folios > 0.0) {
+                            /* First-principles block-flush geometry (zero empirical constants):
+                             * (1) each dirtied folio flushes at least 1 filesystem block (n_folios * f_bsize);
+                             * (2) total flushed data spans at least ceil(wchar / f_bsize) blocks;
+                             * (3) each explicit data sync (fdatasync/sync_file_range) flushes at least
+                             *     ceil((wchar / S_data) / f_bsize) blocks, all upper-bounded by dwb_raw. */
+                            double one_blk_per_folio = n_folios * blk_f;
+                            double aligned_total = (dwc_disk > 0) ? (ceil((double)dwc_disk / blk_f) * blk_f) : 0.0;
+                            double sync_blks = 0.0;
+                            if (dS_data_arr[i] > 0 && dwc_disk > 0) {
+                                double blks_per_sync = ceil(((double)dwc_disk / (double)dS_data_arr[i]) / blk_f);
+                                sync_blks = (double)dS_data_arr[i] * blks_per_sync * blk_f;
+                            }
+                            phys_cap = fmin(dwb_arr[i], fmax(one_blk_per_folio, fmax(aligned_total, sync_blks)));
                         }
                         if (dwb_arr[i] > phys_cap) {
                             d_task_sum -= (uint64_t)(dwb_arr[i] - phys_cap);
                             dwb_arr[i] = phys_cap;
                         }
                     }
+                }
 
-                    /* Use 4 KiB-aligned folio-adjusted bytes for data_only_iomax behavioral model */
-                    if (g_mode == MODE_DATA_ONLY_IOMAX && dwb_arr[i] > 0.0) {
-                        pthread_mutex_lock(&ts->mu);
-                        ts->data_tokens -= dwb_arr[i];
-                        if (ts->data_tokens < -2.0 * ts->cfg.burst_bytes)
-                            ts->data_tokens = -2.0 * ts->cfg.burst_bytes;
-                        pthread_mutex_unlock(&ts->mu);
-                    }
+                /* Use block-layer or 4 KiB-aligned folio-adjusted bytes for data_only_iomax model */
+                if (g_mode == MODE_DATA_ONLY_IOMAX && dwb_arr[i] > 0.0) {
+                    pthread_mutex_lock(&ts->mu);
+                    ts->data_tokens -= dwb_arr[i];
+                    if (ts->data_tokens < -2.0 * ts->cfg.burst_bytes)
+                        ts->data_tokens = -2.0 * ts->cfg.burst_bytes;
+                    pthread_mutex_unlock(&ts->mu);
                 }
             }
-
-            pthread_mutex_lock(&ts->mu);
-            dH_arr[i] = ts->H_handles - ts->prev_H;
-            dM_arr[i] = ts->M_dirty_meta - ts->prev_M;
-            dS_meta_arr[i] = ts->S_syncs - ts->prev_S;
-            dS_data_arr[i] = ts->S_data_syncs - ts->prev_S_data;
-            ts->prev_H = ts->H_handles;
-            ts->prev_M = ts->M_dirty_meta;
-            ts->prev_S = ts->S_syncs;
-            ts->prev_S_data = ts->S_data_syncs;
-            charged_win[i] = ts->charged_window_bytes;
-            ts->charged_window_bytes = 0.0;
-            lam_arr[i] = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-            pthread_mutex_unlock(&ts->mu);
-            s_meta_tot += dS_meta_arr[i];
         }
 
-        /* Per-epoch ext4 data-sync commit estimator with inverse-rate disambiguation AND
-         * STRICT GLOBAL CAP across all tenants:
-         * 1) Candidate score c_i = min(1, d_tx_rem / dS_data_i) * min(dS_data_i, d_tx_rem)
-         *    down-weights high-frequency non-committing fdatasync loops (e.g., warm SQLite
-         *    WAL at 22 calls/epoch vs d_tx_rem=2) relative to extending appends (2 calls/epoch).
-         * 2) Global normalization scales c_i by d_tx_rem / sum_j c_j whenever sum_j c_j > d_tx_rem,
-         *    strictly enforcing sum_i s_data_eff_i <= d_tx_rem across ANY number of tenants! */
-        double d_tx_rem = ((double)d_tx > (double)s_meta_tot) ? ((double)d_tx - (double)s_meta_tot) : 0.0;
-        double s_data_cand[MAX_TENANTS] = {0};
-        double s_data_cand_sum = 0.0;
-        for (int i = 0; i < g_num_tenants; i++) {
-            if (dS_data_arr[i] > 0 && d_tx_rem > 0.0) {
-                double p_i = fmin(1.0, d_tx_rem / (double)dS_data_arr[i]);
-                double capped_s = fmin((double)dS_data_arr[i], d_tx_rem);
-                s_data_cand[i] = p_i * capped_s;
-                s_data_cand_sum += s_data_cand[i];
-            }
-        }
-        double s_data_norm = (s_data_cand_sum > d_tx_rem && s_data_cand_sum > 0.0)
-                             ? (d_tx_rem / s_data_cand_sum)
-                             : 1.0;
+        /* Pure 3-counter structural prior (extending/allocating fdatasyncs are already
+         * resolved directly at admission via /proc/<pid>/fd/<fd> st_size/st_blocks!). */
+        (void)s_meta_tot;
         for (int i = 0; i < g_num_tenants; i++) {
             struct tenant_state *ts = &g_tenants[i];
-            double s_data_eff = s_data_cand[i] * s_data_norm;
-            /* Extending fdatasync commits (s_data_eff > 0) allocate blocks and dirty
-             * inode + extent/bitmap metadata (1 handle + 2 dirty meta blocks + 1 sync). */
             double rsc = g_alpha * (double)dH_arr[i] + g_beta * (double)dM_arr[i] +
-                         g_gamma * (double)dS_meta_arr[i] +
-                         (g_alpha + 2.0 * g_beta + g_gamma) * s_data_eff;
+                         g_gamma * (double)dS_meta_arr[i];
             raw_scores[i] = rsc;
             double sc = (rsc > 0.0) ? (rsc * lam_arr[i])
                                     : (((ts->o_sync_opens > 0 || ts->o_direct_opens > 0) && dwb_arr[i] > 0.0) ? dwb_arr[i] : 0.0);
             scaled_scores[i] = sc;
+            ts->trailing_score = 0.88 * ts->trailing_score + sc;
+            if (ts->trailing_score < 256.0) ts->trailing_score = 0.0;
             if (sc > 0.0) {
                 scaled_sum += sc;
                 active_cnt++;
@@ -1546,17 +1606,25 @@ static void *telemetry_thread(void *arg)
          * 2) When a subsequent epoch's d_host exceeds sync data + jbd2 ceiling (40 KiB/tx),
          *    drain pending_dirty_bytes back to the dirtying container before computing d_unacc. */
         double dirty_decay = exp(-(double)g_window_ms / 30000.0);
+        double carry_decay = exp(-(double)g_window_ms / 1000.0);
         double sync_dwb[MAX_TENANTS] = {0};
         double sync_task_sum = 0.0;
         double pending_sum = 0.0;
         for (int i = 0; i < g_num_tenants; i++) {
             g_tenants[i].pending_dirty_bytes *= dirty_decay;
             if (g_tenants[i].pending_dirty_bytes < 1024.0) g_tenants[i].pending_dirty_bytes = 0.0;
+            g_tenants[i].sync_carry_bytes *= carry_decay;
+            if (g_tenants[i].sync_carry_bytes < 512.0) g_tenants[i].sync_carry_bytes = 0.0;
+
             int sync_flushed = (used_iostat_arr[i] || dS_meta_arr[i] > 0 || dS_data_arr[i] > 0 ||
-                                g_tenants[i].o_sync_opens > 0 || g_tenants[i].o_direct_opens > 0);
+                                g_tenants[i].o_sync_opens > 0 || g_tenants[i].o_direct_opens > 0 ||
+                                g_tenants[i].sync_carry_bytes > 0.0);
             if (sync_flushed) {
-                sync_dwb[i] = dwb_arr[i];
-                sync_task_sum += dwb_arr[i];
+                /* Credit both current sync writes AND 1-epoch in-flight sync carry so cross-epoch
+                 * SQLite WAL bios never leak into d_unacc and over-charge co-located add-ons! */
+                sync_dwb[i] = dwb_arr[i] + g_tenants[i].sync_carry_bytes;
+                g_tenants[i].sync_carry_bytes = 0.0;
+                sync_task_sum += sync_dwb[i];
             } else if (dwb_arr[i] > 0.0) {
                 g_tenants[i].pending_dirty_bytes += dwb_arr[i];
                 if (g_tenants[i].pending_dirty_bytes > 32.0 * 1048576.0)
@@ -1569,29 +1637,38 @@ static void *telemetry_thread(void *arg)
         double jbd2_floor = (d_tx > 0 && active_cnt > 0)
                             ? fmin(0.80 * (double)d_host, (double)d_tx * jbd2_unit)
                             : 0.0;
+        double iostat_sum = 0.0, tier2_sync_sum = 0.0;
+        for (int i = 0; i < g_num_tenants; i++) {
+            if (used_iostat_arr[i]) iostat_sum += sync_dwb[i];
+            else                    tier2_sync_sum += sync_dwb[i];
+        }
         double eff_dwb[MAX_TENANTS] = {0};
-        double eff_task_sum = sync_task_sum;
-        if (eff_task_sum > 0.0 && eff_task_sum > ((double)d_host - jbd2_floor)) {
-            double allowed_task = fmax(0.0, (double)d_host - jbd2_floor);
-            double ratio_cap = allowed_task / eff_task_sum;
-            eff_task_sum = 0.0;
+        double eff_task_sum = 0.0;
+        double allowed_tier2 = fmax(0.0, (double)d_host - iostat_sum - jbd2_floor);
+        if (tier2_sync_sum > 0.0 && tier2_sync_sum > allowed_tier2) {
+            double ratio_cap = allowed_tier2 / tier2_sync_sum;
             for (int i = 0; i < g_num_tenants; i++) {
-                eff_dwb[i] = sync_dwb[i] * ratio_cap;
-                double unflushed = sync_dwb[i] - eff_dwb[i];
-                if (unflushed > 0.0) {
-                    g_tenants[i].pending_dirty_bytes += unflushed;
-                    if (g_tenants[i].pending_dirty_bytes > 32.0 * 1048576.0)
-                        g_tenants[i].pending_dirty_bytes = 32.0 * 1048576.0;
+                if (used_iostat_arr[i]) {
+                    eff_dwb[i] = sync_dwb[i];
+                } else {
+                    eff_dwb[i] = sync_dwb[i] * ratio_cap;
+                    double unflushed = sync_dwb[i] - eff_dwb[i];
+                    if (unflushed > 0.0) {
+                        g_tenants[i].sync_carry_bytes += unflushed;
+                        if (g_tenants[i].sync_carry_bytes > 1048576.0)
+                            g_tenants[i].sync_carry_bytes = 1048576.0;
+                    }
                 }
                 eff_task_sum += eff_dwb[i];
             }
         } else {
-            for (int i = 0; i < g_num_tenants; i++) eff_dwb[i] = sync_dwb[i];
+            for (int i = 0; i < g_num_tenants; i++) {
+                eff_dwb[i] = sync_dwb[i];
+                eff_task_sum += eff_dwb[i];
+            }
             if (pending_sum > 0.0) {
-                double jbd2_ceiling = (active_cnt > 0)
-                                      ? fmax((double)d_tx * 40960.0, scaled_sum)
-                                      : 0.0;
-                double surplus = (double)d_host - eff_task_sum - jbd2_ceiling;
+                double jbd2_est = (active_cnt > 0) ? fmax(jbd2_floor, scaled_sum) : 0.0;
+                double surplus = (double)d_host - eff_task_sum - jbd2_est;
                 if (surplus > 0.0) {
                     double drain = fmin(pending_sum, surplus);
                     for (int i = 0; i < g_num_tenants; i++) {
@@ -1614,7 +1691,26 @@ static void *telemetry_thread(void *arg)
 
         if (d_unacc > 0.0) {
             if (active_cnt == 0) {
-                g_shared_bg_overhead_bytes += d_unacc;
+                /* Cross-epoch trailing metadata memory: when a paced tenant is deferred in the
+                 * gate min-heap during epoch t+1 while its jbd2 commit or overlay2 copy_up
+                 * completes asynchronously, charge d_unacc to recent metadata-dirtying tenants
+                 * instead of leaking it into unattributed background overhead! */
+                double trail_sum = 0.0;
+                for (int i = 0; i < g_num_tenants; i++) {
+                    if (g_tenants[i].trailing_score >= 512.0)
+                        trail_sum += g_tenants[i].trailing_score;
+                }
+                if ((d_tx > 0 || trail_sum >= 4096.0) && trail_sum > 0.0) {
+                    for (int i = 0; i < g_num_tenants; i++) {
+                        if (g_tenants[i].trailing_score >= 512.0) {
+                            double part = d_unacc * (g_tenants[i].trailing_score / trail_sum);
+                            g_tenants[i].prop_jbd2_bytes += part;
+                            attrib_jbd2[i] = part;
+                        }
+                    }
+                } else {
+                    g_shared_bg_overhead_bytes += d_unacc;
+                }
             } else if (active_cnt == 1) {
                 g_tenants[single_idx].exact_jbd2_bytes += d_unacc;
                 attrib_jbd2[single_idx] = d_unacc;
@@ -1680,25 +1776,22 @@ static void *telemetry_thread(void *arg)
                 project_psd_jacobi(g_rls_P, g_num_tenants, 0.01, 0.50);
 
                 for (int i = 0; i < g_num_tenants; i++) {
-                    if (raw_scores[i] >= 4096.0 && !g_tenants[i].exited) {
+                    /* First-principles structural update rule: update metadata multiplier lambda_i
+                     * ONLY in epochs where tenant i actually issued metadata mutations/syncs!
+                     * Pure data-only fdatasync tenants (dH=dM=dS_meta=0) retain lambda_i = 1.0
+                     * without needing any ad-hoc clamp! */
+                    int has_meta_activity = (dH_arr[i] > 0 || dM_arr[i] > 0 || dS_meta_arr[i] > 0);
+                    if (has_meta_activity && raw_scores[i] >= (double)g_fs_bsize && !g_tenants[i].exited) {
                         pthread_mutex_lock(&g_tenants[i].mu);
                         double nl;
                         if (g_use_rls == 2) {
-                            /* Plain un-gated RLS (ablation baseline): full step, no prior shrinkage */
                             nl = g_tenants[i].lambda + gvec[i] * innov;
                         } else {
-                            nl = g_tenants[i].lambda + 0.5 * gvec[i] * innov;
-                            double p_norm = (g_rls_P[i][i] - 0.02) / (0.50 - 0.02);
-                            if (p_norm < 0.0) p_norm = 0.0;
-                            double shrink = 0.0005 + 0.006 * p_norm * p_norm;
-                            nl = (1.0 - shrink) * nl + shrink * 1.0;
+                            /* Variance-proportional ridge pull toward prior lambda=1.0 (1 parameter: 0.01 * P_ii) */
+                            double pull = 0.01 * g_rls_P[i][i];
+                            nl = (1.0 - pull) * (g_tenants[i].lambda + 0.5 * gvec[i] * innov) + pull * 1.0;
                         }
-                        if (nl < 0.05) nl = 0.05;
-                        /* Pure data-sync tenants (0 metadata handles/syncs in epoch) cannot be
-                         * poisoned up to 3.5x by un-trapped co-tenant or background host writes */
-                        if (g_use_rls == 1 && dH_arr[i] == 0 && dM_arr[i] == 0 && dS_meta_arr[i] == 0) {
-                            if (nl > 1.35) nl = 1.35;
-                        }
+                        if (nl < 0.25) nl = 0.25;
                         if (nl > 3.5)  nl = 3.5;
                         g_tenants[i].lambda = nl;
                         pthread_mutex_unlock(&g_tenants[i].mu);
@@ -1779,7 +1872,15 @@ static void *telemetry_thread(void *arg)
                     double osync_cap_ms = (g_max_pace_ms * 2.5 > 500.0) ? (g_max_pace_ms * 2.5) : 500.0;
                     if (wait_ms > osync_cap_ms) wait_ms = osync_cap_ms;
                     if (wait_ms >= 15.0) {
-                        kill(-ts->pid, SIGSTOP);
+                        /* Target the specific offending O_DIRECT/O_SYNC process PID first so sibling
+                         * processes inside the container (e.g., Mosquitto broker / healthcheck daemon)
+                         * are NOT frozen by a container-wide process-group SIGSTOP! */
+                        pid_t sig_tgt = (ts->ungated_writer_pid > 0) ? ts->ungated_writer_pid : ts->pid;
+                        if (kill(sig_tgt, SIGSTOP) < 0) {
+                            sig_tgt = -ts->pid;
+                            kill(sig_tgt, SIGSTOP);
+                        }
+                        ts->sigstopped_pid = sig_tgt;
                         ts->sigstopped = 1;
                         ts->sigstop_until_ns = now + (uint64_t)(wait_ms * 1e6);
                         ts->safety_net_pulses++;
@@ -1819,6 +1920,7 @@ static void *telemetry_thread(void *arg)
 
     for (int i = 0; i < g_num_tenants; i++) {
         if (g_tenants[i].sigstopped) {
+            if (g_tenants[i].sigstopped_pid > 0) kill(g_tenants[i].sigstopped_pid, SIGCONT);
             kill(-g_tenants[i].pid, SIGCONT);
             g_tenants[i].sigstopped = 0;
         }
@@ -1991,6 +2093,8 @@ int main(int argc, char **argv)
             g_use_rls = 2;
         } else if (strcmp(argv[i], "--no-socket-guard") == 0) {
             g_socket_guard = 0;
+        } else if (strcmp(argv[i], "--no-iostat") == 0) {
+            g_use_iostat = 0;
         } else if (strcmp(argv[i], "--no-folio-deinflate") == 0) {
             g_folio_deinflate = 0;
         } else if (strcmp(argv[i], "--no-residual-debit") == 0) {
@@ -1999,6 +2103,8 @@ int main(int argc, char **argv)
             g_fast_commit_mode = 1;
         } else if (strcmp(argv[i], "--padll-cost-bytes") == 0 && i + 1 < argc) {
             g_padll_cost_bytes = atof(argv[++i]);
+        } else if (strcmp(argv[i], "--padll-diff-scale") == 0 && i + 1 < argc) {
+            g_padll_diff_scale = atof(argv[++i]);
         } else if (strcmp(argv[i], "--rls-beta") == 0 && i + 1 < argc) {
             g_rls_beta = atof(argv[++i]);
         } else if (strcmp(argv[i], "--fdholder-sock") == 0 && i + 1 < argc) {
@@ -2031,6 +2137,19 @@ int main(int argc, char **argv)
     if (pg > 0) g_page_size = (uint64_t)pg;
     struct statvfs svfs;
     if (statvfs("/", &svfs) == 0 && svfs.f_bsize > 0) g_fs_bsize = (uint64_t)svfs.f_bsize;
+    {
+        char devp[128], mbuf[32];
+        snprintf(devp, sizeof(devp), "/sys/block/%s/dev", g_block_dev);
+        FILE *df = fopen(devp, "r");
+        if (df) {
+            if (fgets(mbuf, sizeof(mbuf), df)) {
+                size_t l = strlen(mbuf);
+                while (l > 0 && (mbuf[l - 1] == '\n' || mbuf[l - 1] == '\r')) mbuf[--l] = '\0';
+                if (l > 0) snprintf(g_dev_majmin, sizeof(g_dev_majmin), "%s ", mbuf);
+            }
+            fclose(df);
+        }
+    }
 
     memset(g_rls_P, 0, sizeof(g_rls_P));
     for (int i = 0; i < g_num_tenants; i++) g_rls_P[i][i] = 0.25;
@@ -2155,6 +2274,26 @@ int main(int argc, char **argv)
         int start_pipe[2];
         if (pipe(start_pipe) < 0) { perror("pipe"); return 1; }
 
+        /* When running with cgroup v2 write access (matching real OCI/Docker container isolation),
+         * place each spawned tenant into its own dedicated leaf cgroup so Tier-1 block-layer
+         * io.stat + O(N) cgroup.procs activate automatically; clean up leaf cgroups at exit. */
+        char cg_parent[256] = {0};
+        int have_leaf_cg = 0;
+        if (g_use_iostat) {
+            FILE *rsub = fopen("/sys/fs/cgroup/cgroup.subtree_control", "w");
+            if (rsub) { fprintf(rsub, "+memory +io\n"); fclose(rsub); }
+            snprintf(cg_parent, sizeof(cg_parent), "/sys/fs/cgroup/ww_gate_%d", (int)getpid());
+            if (mkdir(cg_parent, 0755) == 0 || errno == EEXIST) {
+                char sc[320];
+                snprintf(sc, sizeof(sc), "%s/cgroup.subtree_control", cg_parent);
+                FILE *scf = fopen(sc, "w");
+                if (scf) {
+                    if (fprintf(scf, "+memory +io\n") > 0) have_leaf_cg = 1;
+                    fclose(scf);
+                }
+            }
+        }
+
         sync();
         sleep_ns(200000000ULL);
         read_mmc_stat(&mmc_wios_b, &mmc_wbytes_b);
@@ -2194,6 +2333,15 @@ int main(int argc, char **argv)
 
             close(sv[1]);
             ts->pid = pid;
+            if (have_leaf_cg) {
+                char ldir[320], lprocs[352];
+                snprintf(ldir, sizeof(ldir), "%s/t_%d", cg_parent, i);
+                if (mkdir(ldir, 0755) == 0 || errno == EEXIST) {
+                    snprintf(lprocs, sizeof(lprocs), "%s/cgroup.procs", ldir);
+                    FILE *pf = fopen(lprocs, "w");
+                    if (pf) { fprintf(pf, "%d\n", (int)pid); fclose(pf); }
+                }
+            }
             ts->listener_fd = recv_fd(sv[0]);
             close(sv[0]);
             if (ts->listener_fd < 0) {
@@ -2235,6 +2383,14 @@ int main(int argc, char **argv)
         for (int i = 0; i < g_num_tenants; i++) {
             pthread_join(g_tenants[i].thread, NULL);
             close(g_tenants[i].listener_fd);
+        }
+        if (have_leaf_cg) {
+            for (int i = 0; i < g_num_tenants; i++) {
+                char ldir[320];
+                snprintf(ldir, sizeof(ldir), "%s/t_%d", cg_parent, i);
+                (void)rmdir(ldir);
+            }
+            (void)rmdir(cg_parent);
         }
     }
 

@@ -2,139 +2,145 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% (a) 60-second Steady-State Add-on Trajectory (Past dirty_expire = 30s)
+% (a) 90-Second 3-Phase Dynamic Regime Shift (Z-LFS Fig. 12 style!)
 \begin{axis}[
     fastaxis,
     name=ax1,
-    width=5.45cm,
-    height=3.55cm,
-    xmin=0, xmax=59,
-    ymin=0, ymax=7000,
-    title={(a) 60~s Add-on Trajectory},
+    width=5.65cm,
+    height=3.65cm,
+    xmin=0, xmax=90,
+    ymin=0, ymax=1550,
+    title={(a) 90~s 3-Phase Regime Shift},
     title style={font=\scriptsize\bfseries},
     xlabel={Elapsed Time (s)},
-    ylabel={Add-on Ledger (KiB/s)},
+    ylabel={Add-on Write (KiB/s)},
     xlabel style={font=\scriptsize\bfseries, yshift=1pt},
     ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
-    xtick={0,15,30,45,60},
-    ytick={0,1500,3000,4500,6000},
-    xticklabel style={font=\tiny},
-    yticklabel style={font=\tiny},
-    legend style={
-        at={(0.5,1.18)}, anchor=south,
-        legend columns=3,
-        draw=none, fill=none,
-        font=\fontsize{5.8}{6.6}\selectfont,
-        /tikz/every even column/.append style={column sep=2.5pt}
-    },
-    legend image code/.code={
-      \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.14cm,0cm) (0.28cm,0cm)};
-    },
-]
-\draw[cAmber, dotted, line width=0.95pt] (axis cs:30,0) -- (axis cs:30,7000);
-\node[font=\tiny, text=cAmber, anchor=north west, inner sep=1pt] at (axis cs:30.6,6800) {30s exp.};
-\draw[cGreen, densely dashed, line width=0.85pt] (axis cs:0,700) -- (axis cs:59,700);
-
-\addplot[cNone, line width=0.95pt, mark=triangle*, mark size=1.2pt, mark repeat=5, mark phase=2] table[x=sec, y=none] {data_ts60.dat};
-\addplot[cBlue, line width=0.95pt, dashed, mark=square*, mark size=1.15pt, mark repeat=5, mark phase=3] table[x=sec, y=iomax] {data_ts60.dat};
-\addplot[cGlob, line width=1.0pt, dashdotted, mark=diamond*, mark size=1.3pt, mark repeat=5, mark phase=1] table[x=sec, y=padll16] {data_ts60.dat};
-\addplot[cWW, line width=1.35pt, mark=*, mark size=1.2pt, mark repeat=5, mark phase=2] table[x=sec, y=ww] {data_ts60.dat};
-\addlegendimage{cGreen, densely dashed, line width=0.9pt}
-
-\legend{Linux, Data \texttt{io.max}, PADLL-16K, \textbf{WW}, 700~Cap}
-\end{axis}
-
-% (b) 300-Second Physical Host Write Rate (Consistent MiB/s units, zero denominator mixing!)
-\begin{axis}[
-    fastaxis,
-    name=ax2,
-    at={(ax1.east)}, anchor=west, xshift=1.15cm,
-    width=5.45cm,
-    height=3.55cm,
-    xmin=0, xmax=300,
-    ymin=0, ymax=9.5,
-    title={(b) 300~s Host Write Rate (\texttt{mmcblk0})},
-    title style={font=\scriptsize\bfseries},
-    xlabel={Elapsed Time (s)},
-    ylabel={Write Rate (MiB/s)},
-    xlabel style={font=\scriptsize\bfseries, yshift=1pt},
-    ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
-    xtick={0,60,120,180,240,300},
-    ytick={0,2,4,6,8},
+    xtick={0,30,60,90},
+    ytick={0,350,700,1050,1400},
     xticklabel style={font=\tiny},
     yticklabel style={font=\tiny},
     legend style={
         at={(0.5,1.18)}, anchor=south,
         legend columns=2,
         draw=none, fill=none,
-        font=\fontsize{5.8}{6.6}\selectfont,
+        font=\fontsize{5.6}{6.4}\selectfont,
         /tikz/every even column/.append style={column sep=3pt}
     },
     legend image code/.code={
       \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.14cm,0cm) (0.28cm,0cm)};
     },
 ]
-\addplot[cNone, line width=1.0pt, mark=triangle*, mark size=1.25pt, mark repeat=4, mark phase=2] table[x=sec, y=none_host] {data_ts300.dat};
-\addplot[cWW, line width=1.35pt, mark=*, mark size=1.2pt, mark repeat=4, mark phase=2] table[x=sec, y=ww_host] {data_ts300.dat};
-\addplot[cTeal, densely dashed, line width=1.05pt] table[x=sec, y=ww_addon_mib] {data_ts300.dat};
+\draw[cAmber, dotted, line width=0.9pt] (axis cs:30,0) -- (axis cs:30,1550);
+\draw[cAmber, dotted, line width=0.9pt] (axis cs:60,0) -- (axis cs:60,1550);
+\draw[cGreen, densely dashed, line width=0.9pt] (axis cs:0,700) -- (axis cs:90,700);
+\node[font=\fontsize{5.0}{5.6}\selectfont\bfseries, text=mute] at (axis cs:15,1460) {P1: 4K App};
+\node[font=\fontsize{5.0}{5.6}\selectfont\bfseries, text=mute] at (axis cs:45,1460) {P2: JSON};
+\node[font=\fontsize{5.0}{5.6}\selectfont\bfseries, text=mute] at (axis cs:75,1460) {P3: 64K SST};
 
-\legend{None Host (2.14~GiB), \textbf{WW Host (1.65~GiB)}, WW Add-on (0.68~MiB/s)}
+\addplot[cGlob, line width=1.0pt, dashdotted, mark=triangle*, mark size=1.2pt, mark repeat=4, mark phase=2] table[x=sec, y=pad_add] {data_regime90.dat};
+\addplot[cTeal, line width=1.05pt, dashed, mark=square*, mark size=1.1pt, mark repeat=4, mark phase=3] table[x=sec, y=fres_add] {data_regime90.dat};
+\addplot[cWW, line width=1.3pt, mark=*, mark size=1.15pt, mark repeat=4, mark phase=1] table[x=sec, y=ww_add] {data_regime90.dat};
+\addlegendimage{cGreen, densely dashed, line width=0.9pt}
 
-\node[font=\tiny\bfseries, text=cNone, anchor=south east] at (axis cs:296,7.62) {7.29~MiB/s avg};
-\node[font=\tiny\bfseries, text=cWW, anchor=north east] at (axis cs:296,5.32) {5.62~MiB/s ($-$22.7\%)};
+\legend{PADLL-Diff (38\% MAE), \textbf{WW-FixedRes (3.9\%)}, \textbf{WW-RLS (7.4\%)}, 700~KiB/s Cap}
 \end{axis}
 
-% (c) 5-Point Pareto Frontier: Core SQLite QoS vs Measured Total Host Write Rate (MiB/s)
+% (b) Realistic Intermittent Edge DB (20 Hz & 5 Hz, 60s x 3)
+\begin{axis}[
+    fastaxis,
+    name=ax2,
+    at={(ax1.east)}, anchor=west, xshift=1.20cm,
+    ybar,
+    area legend,
+    bar width=9.5pt,
+    width=5.35cm,
+    height=3.65cm,
+    ymin=0, ymax=9.5,
+    title={(b) Intermittent DB Host Writes (60~s)},
+    title style={font=\scriptsize\bfseries},
+    xlabel={Core SQLite Rate},
+    ylabel={Host Write (MiB/s)},
+    xlabel style={font=\scriptsize\bfseries, yshift=1pt},
+    ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
+    symbolic x coords={R20, R5},
+    xtick={R20, R5},
+    xticklabels={20~Hz SQLite, 5~Hz SQLite},
+    xticklabel style={font=\tiny},
+    ytick={0,2,4,6,8},
+    yticklabel style={font=\tiny},
+    enlarge x limits=0.38,
+    legend style={
+        at={(0.5,1.18)}, anchor=south,
+        legend columns=2,
+        draw=none, fill=none,
+        font=\fontsize{5.6}{6.4}\selectfont,
+        /tikz/every even column/.append style={column sep=3pt}
+    },
+]
+\addplot+[barNone] coordinates {(R20, 7.648) (R5, 7.795)};
+\addplot+[barIOMax] coordinates {(R20, 7.630) (R5, 7.843)};
+\addplot+[barWW]   coordinates {(R20, 2.390) (R5, 2.275)};
+
+\legend{Linux Def., BFQ+\texttt{io.max}, \textbf{WearWall}}
+
+\node[font=\tiny\bfseries, text=ink] at (axis cs:R20, 8.20) {\hspace{-22pt}7.65};
+\node[font=\tiny\bfseries, text=cBlue] at (axis cs:R20, 8.20) {7.63};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:R20, 3.05) {\hspace{28pt}2.39};
+\node[font=\fontsize{4.8}{5.4}\selectfont\bfseries, text=cWW] at (axis cs:R20, 3.85) {\hspace{29pt}($-$69\%)};
+
+\node[font=\tiny\bfseries, text=ink] at (axis cs:R5, 8.35) {\hspace{-24pt}7.80};
+\node[font=\tiny\bfseries, text=cBlue] at (axis cs:R5, 8.35) {7.84};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:R5, 2.95) {\hspace{28pt}2.28};
+\node[font=\fontsize{4.8}{5.4}\selectfont\bfseries, text=cWW] at (axis cs:R5, 3.75) {\hspace{29pt}($-$71\%)};
+\end{axis}
+
+% (c) QoS vs. Host-Write Cap Pareto (60s x 3-5, with explicit P99 annotations!)
 \begin{axis}[
     fastaxis,
     name=ax3,
-    at={(ax2.east)}, anchor=west, xshift=1.15cm,
+    at={(ax2.east)}, anchor=west, xshift=1.20cm,
     width=5.45cm,
-    height=3.55cm,
-    xmin=1.0, xmax=8.2,
-    ymin=80, ymax=530,
-    title={(c) QoS vs.\ Host-Write Cap Pareto},
+    height=3.65cm,
+    xmin=1.8, xmax=7.8,
+    ymin=120, ymax=520,
+    title={(c) QoS vs.\ Cap Pareto (60~s)},
     title style={font=\scriptsize\bfseries},
     xlabel={Measured Host Write (MiB/s)},
     ylabel={Core SQLite (TPS)},
     xlabel style={font=\scriptsize\bfseries, yshift=1pt},
     ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
-    xtick={1.5,3.0,4.5,6.0,7.5},
-    ytick={100,200,300,400,500},
+    xtick={2.5,4.0,5.5,7.0},
+    ytick={150,250,350,450},
     xticklabel style={font=\tiny},
     yticklabel style={font=\tiny},
     legend style={
         at={(0.5,1.18)}, anchor=south,
         legend columns=2,
         draw=none, fill=none,
-        font=\fontsize{5.8}{6.6}\selectfont,
+        font=\fontsize{5.6}{6.4}\selectfont,
         /tikz/every even column/.append style={column sep=3pt}
     },
     legend image code/.code={
       \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.14cm,0cm) (0.28cm,0cm)};
     },
 ]
-% WearWall Pareto Curve (R_dev = 1.5, 2.5, 4.0, 5.5 MiB/s + QoS Mode)
-\addplot[cWW, line width=1.4pt, mark=*, mark size=1.7pt]
-    coordinates {(1.565,129.4) (2.355,196.8) (3.698,314.2) (4.793,422.0) (5.745,463.0)};
-% Native BFQ 1000:1 (saturated point; leaks 6.62 MiB/s at 20 Hz)
+\addplot[cWW, line width=1.4pt, mark=*, mark size=1.8pt]
+    coordinates {(2.503,242.7) (3.965,378.0) (5.768,453.5)};
 \addplot[cTeal, only marks, mark=diamond*, mark size=2.1pt]
-    coordinates {(6.000,457.3)};
-% Native io.max & ext4 commit=60
+    coordinates {(5.796,451.4)};
 \addplot[cBlue, only marks, mark=square*, mark size=1.8pt]
-    coordinates {(7.510,195.6) (7.210,195.0)};
-% Unprotected Linux
+    coordinates {(6.830,197.5) (7.096,174.4)};
 \addplot[cNone, only marks, mark=triangle*, mark size=2.1pt]
-    coordinates {(7.286,190.3)};
+    coordinates {(7.098,173.9)};
 
-\legend{\textbf{WW ($R_{\text{dev}}$--QoS)}, BFQ 1000:1, \texttt{io.max}/\texttt{c=60}, Linux Def.}
+\legend{\textbf{WW ($R_{\text{dev}}$--QoS)}, BFQ+\texttt{io.max}, \texttt{io.max}/\texttt{c=60}, Linux Def.}
 
-\node[font=\tiny\bfseries, text=cWW, anchor=west, inner sep=0.5pt] at (axis cs:1.68,125) {1.5M};
-\node[font=\tiny\bfseries, text=cWW, anchor=north west, inner sep=0.5pt] at (axis cs:2.42,193) {2.5M ($-$68\%)};
-\node[font=\tiny\bfseries, text=cWW, anchor=south east, inner sep=0.5pt] at (axis cs:3.72,324) {4.0M};
-\node[font=\tiny\bfseries, text=cWW, anchor=south east, inner sep=0.5pt] at (axis cs:5.72,472) {QoS};
-\node[font=\tiny, text=cTeal, anchor=north west, inner sep=0.5pt] at (axis cs:5.85,442) {BFQ};
-\node[font=\tiny, text=ink, anchor=south east, inner sep=0.5pt] at (axis cs:8.05,212) {Def/\texttt{io.max}/\texttt{c=60}};
+\node[font=\fontsize{5.0}{5.6}\selectfont\bfseries, text=cWW, anchor=north west, inner sep=0.5pt] at (axis cs:2.52,236) {2.5M (69~ms P99)};
+\node[font=\fontsize{5.0}{5.6}\selectfont\bfseries, text=cWW, anchor=south east, inner sep=0.5pt] at (axis cs:3.95,388) {4.0M (25~ms)};
+\node[font=\fontsize{5.0}{5.6}\selectfont\bfseries, text=cWW, anchor=south east, inner sep=0.5pt] at (axis cs:5.75,464) {QoS (7.5~ms)};
+\node[font=\fontsize{5.0}{5.6}\selectfont, text=cTeal, anchor=north west, inner sep=0.5pt] at (axis cs:5.85,442) {BFQ};
+\node[font=\fontsize{5.0}{5.6}\selectfont, text=ink, anchor=south east, inner sep=0.5pt] at (axis cs:7.65,205) {Def/\texttt{io.max}/\texttt{c=60}};
 \end{axis}
 \end{tikzpicture}
 \end{document}

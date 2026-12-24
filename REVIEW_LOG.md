@@ -61,3 +61,25 @@ This document consolidates **all** external and internal reviews (USENIX FAST 5-
 ## 5. Known Hardware Scope Boundaries (Explicitly Scoped in §5 Discussion)
 - Single physical board (Raspberry Pi 5) and single microSD model (`Samsung EE4S5` 256 GB, validated up to 79% occupancy + 2.0 GiB 4 KiB random `O_DIRECT` preconditioning); multi-vendor soldered eMMC, raw-partition per-container `ext4` (without resizing live `/`), and multi-TBW destructive NAND aging remain explicitly scoped in §5.
 - `SECCOMP_RET_USER_NOTIF` provides QoS admission rather than a TOCTOU-free security sandbox, and `SIGSTOP` duty-cycling on un-gated `O_SYNC`/`O_DIRECT` loops pauses the container process group cleanly at userspace return while temporarily suspending sibling non-I/O threads inside that container.
+
+
+---
+
+## v14 — Equation-Free STATOR-Style Systems Rewrite & Complete Replicated Hardware Suite (2026-12-25)
+
+### Root Code & Mechanism Upgrades
+1. **Direct VFS `I_DIRTY_DATASYNC` Inspection (`wearwall_gate.c`)**: Replaced the heuristic transaction-conservation `s_data_cand` formula with direct in-RAM `stat("/proc/<pid>/fd/<fd>")` (`st_size` / `st_blocks`) inspection against an 8-entry per-container inode cache on `fdatasync`/`sync_file_range`. Pre-allocated warm `SQLite WAL` stays at 0 metadata cost while extending `SensorLogger` appends attribute their own 1,180 KiB/s `jbd2` commits directly to the logger—curing the v13 `+41%–59%` add-on over-charging down to **`-3.0%` over 60 s** and **`+2.0%` over 300 s × 3**.
+2. **Tier-1 Auto Leaf-Cgroup `io.stat` + Zero-Constant Block Geometry**: Fixed `used_iostat = 1` unconditional guard, added dynamic `/sys/block/<dev>/dev` major:minor detection and automatic leaf cgroups for standalone spawns, and simplified Tier-2 folio de-inflation to pure block geometry (`n_folios`, `aligned_total`, `sync_blks`).
+3. **Cross-Epoch `trailing_score` + Writable `openat` + Process-Targeted `SIGSTOP`**: Added 500 ms decaying `trailing_score` for zero-active epochs, trapped writable `openat(O_WRONLY|O_RDWR)` in cBPF (sealing 30 s Docker `overlay2 copy_up` by **`-97.3%`**, `14,222.1 -> 380.3 KiB/s`), and targeted `SIGSTOP` to `ungated_writer_pid` (keeping co-located `eclipse-mosquitto` QoS-1 at **`249/249 PUBACK`s, 0 disconnects, 0.26 ms P99** during 82.7% `SIGSTOP` duty cycle while honestly disclosing 501.5 ms same-`tgid` thread pause).
+
+### Replicated Hardware Suite (`Warewall-code/results/exp_v14_stator_grade_suite.json`, All 60–300 s)
+- **60 s × 3–5 Steady-State Mix A**: `Unprotected` 173.9 TPS / 7.098 MiB/s vs. `Native memcg io.max` 197.5 TPS / 6.830 MiB/s vs. `ext4 commit=60` 174.4 TPS vs. `BFQ 1000:1 + io.max` 451.4 TPS (leaking 2.28× add-ons) vs. **`WearWall QoS` 453.5±14.1 TPS (2.61×, P99 7.51 ms, 5.768 MiB/s, -3.0% ledger alignment, $p = 1\times 10^{-6}$)**.
+- **300 s × 3 Endurance**: `Unprotected` 174.7 TPS / 7.319 MiB/s vs. **`WearWall QoS` 454.7±18.2 TPS (2.60×, P99 7.44 ms, 5.766 MiB/s, -21.2%, 3.30× tx/GiB, +2.0% ledger alignment)**.
+- **Realistic Intermittent DB (60 s × 3)**: At 20 Hz and 5 Hz `SQLite`, `BFQ 1000:1 + io.max` leaks 7.630 and 7.843 MiB/s (0% reduction), whereas **`WearWall` lowers host writes 68.7% (2.390 MiB/s) and 71.0% (2.275 MiB/s)** ($p < 0.001$).
+- **Unseen Mix B (`fio-32K + ZeroXattr`, 60 s × 3) & 90 s 3-Phase Regime Shift (90 s × 3)**: Fixed `PADLL-Diff` fails with 84.2% held-out error (`fio +101%`) and 38.2% regime-shift MAE (`Phase 3 +81%`), whereas **50 ms residual feedback (`WearWall-FixedRes`) cuts error 4.2× (19.8%) and 9.8× (3.9% MAE)** ($p < 0.001$).
+- **Aggregate Caps (`R_dev = 2.5, 4.0 MiB/s`, 60 s × 3)**: Locks host writes to `2.503` (+0.13%) and `3.965` (-0.88%) MiB/s (-64.7% and -44.1% host traffic) while lifting `SQLite` 1.40×–2.17× (242.7–378.0 TPS) at the explicitly disclosed P99 latency trade-off (24.5–68.7 ms).
+- **Real Open-Source 4-Container Docker `overlay2` (`memcg ON`, 60 s × 3)**: `Docker Alone` 259.6 TPS, `Docker Default` 93.4 TPS, `Docker API io.max` 93.9 TPS (7.412 MiB/s), **`Docker + WearWall` 199.1±7.9 TPS (2.12×, P99 12.38 ms, 4.818 MiB/s, -35.0%)**.
+- **Performance-Governor RTT (`5 × 5,000`) & Unified 60 s × 3 Sensitivity**: Fast-path `openat(O_RDONLY)` 0.786 vs. 0.846 µs (+60 ns monotonic), trapped `ftruncate` 5.71 µs P50; unified sensitivity confirms `440.5–454.4 TPS` across $\tau_{\max}$, $\pm 50\%$ prior, and $\beta_{\text{rls}}$.
+
+### Equation-Free Paper Verification
+- **0 `\begin{equation}` blocks**, consolidated to **7 tables + Algorithm 1**, **0 `Overfull \hbox`**, **0 warnings**, **`0 finding(s)`** in `scripts/check_style.py`, **`DOUBLE_BLIND_CLEAN`**, 13 pages total (11.15 body pages + 1.85 References), visually inspected across all 13 pages.

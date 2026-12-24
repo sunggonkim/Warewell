@@ -673,8 +673,9 @@ int main(int argc, char **argv)
         free(ha.lats_ms); close(dir_fd); free(lats); return 0;
     } else if (strcmp(mode, "syscall_rtt") == 0) {
         /* Honest tracee-side end-to-end RTT microbenchmark on tmpfs (/dev/shm) -> 0 disk I/O!
-         * Measures BOTH intercepted syscall (ftruncate) AND fast-path syscall (openat O_RDONLY). */
-        int N = (extra > 100) ? extra : 2000;
+         * Interleaves fast-path openat(O_RDONLY), conditional openat2(O_RDONLY), and trapped ftruncate
+         * after warmup so CPU frequency scaling / cache state cannot bias Bare vs WearWall! */
+        int N = (extra > 100) ? extra : 5000;
         snprintf(p1, sizeof(p1), "/dev/shm/ww_rtt_%d.tmp", (int)getpid());
         int fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
         if (fd < 0) {
@@ -682,36 +683,51 @@ int main(int argc, char **argv)
             fd = open(p1, O_CREAT | O_RDWR | O_TRUNC, 0644);
         }
         (void)ftruncate(fd, 4096);
+        /* Warmup 500 iterations */
+        for (int w = 0; w < 500; w++) {
+            int rfd = open(p1, O_RDONLY);
+            if (rfd >= 0) close(rfd);
+        }
         double *it_us = calloc((size_t)N, sizeof(double));
         double *fp_us = calloc((size_t)N, sizeof(double));
+        double *oa2_us = calloc((size_t)N, sizeof(double));
+        struct { uint64_t flags; uint64_t mode; uint64_t resolve; } ohow = { O_RDONLY, 0, 0 };
         for (int i = 0; i < N; i++) {
+            double s1 = now_s();
+            int rfd = open(p1, O_RDONLY);
+            fp_us[i] = (now_s() - s1) * 1e6;
+            if (rfd >= 0) close(rfd);
+
             double s0 = now_s();
             (void)ftruncate(fd, 4096);
             it_us[i] = (now_s() - s0) * 1e6;
-        }
-        for (int i = 0; i < N; i++) {
-            double s0 = now_s();
-            int rfd = open(p1, O_RDONLY);
-            fp_us[i] = (now_s() - s0) * 1e6;
-            if (rfd >= 0) close(rfd);
+
+            double s2 = now_s();
+            long r2 = syscall(__NR_openat2, AT_FDCWD, p1, &ohow, sizeof(ohow));
+            oa2_us[i] = (now_s() - s2) * 1e6;
+            if (r2 >= 0) close((int)r2);
         }
         close(fd); unlink(p1);
         qsort(it_us, (size_t)N, sizeof(double), cmp_dbl);
         qsort(fp_us, (size_t)N, sizeof(double), cmp_dbl);
-        double it_sum = 0, fp_sum = 0;
-        for (int i = 0; i < N; i++) { it_sum += it_us[i]; fp_sum += fp_us[i]; }
+        qsort(oa2_us, (size_t)N, sizeof(double), cmp_dbl);
+        double it_sum = 0, fp_sum = 0, oa2_sum = 0;
+        for (int i = 0; i < N; i++) { it_sum += it_us[i]; fp_sum += fp_us[i]; oa2_sum += oa2_us[i]; }
         if (mpath && strcmp(mpath, "-") != 0) {
             FILE *mf = fopen(mpath, "w");
             if (mf) {
                 fprintf(mf, "{\"workload\":\"syscall_rtt\",\"samples\":%d,"
-                            "\"intercepted_ftruncate_us\":{\"avg\":%.2f,\"p50\":%.2f,\"p95\":%.2f,\"p99\":%.2f},"
-                            "\"fastpath_openat_rdonly_us\":{\"avg\":%.2f,\"p50\":%.2f,\"p95\":%.2f,\"p99\":%.2f}}\n",
-                        N, it_sum / N, it_us[(size_t)(0.50 * N)], it_us[(size_t)(0.95 * N)], it_us[(size_t)(0.99 * N)],
+                            "\"intercepted_ftruncate_us\":{\"avg\":%.3f,\"p50\":%.3f,\"p95\":%.3f,\"p99\":%.3f},"
+                            "\"intercepted_openat2_rdonly_us\":{\"avg\":%.3f,\"p50\":%.3f,\"p95\":%.3f,\"p99\":%.3f},"
+                            "\"fastpath_openat_rdonly_us\":{\"avg\":%.3f,\"p50\":%.3f,\"p95\":%.3f,\"p99\":%.3f}}\n",
+                        N,
+                        it_sum / N, it_us[(size_t)(0.50 * N)], it_us[(size_t)(0.95 * N)], it_us[(size_t)(0.99 * N)],
+                        oa2_sum / N, oa2_us[(size_t)(0.50 * N)], oa2_us[(size_t)(0.95 * N)], oa2_us[(size_t)(0.99 * N)],
                         fp_sum / N, fp_us[(size_t)(0.50 * N)], fp_us[(size_t)(0.95 * N)], fp_us[(size_t)(0.99 * N)]);
                 fclose(mf);
             }
         }
-        free(it_us); free(fp_us); close(dir_fd); free(lats); return 0;
+        free(it_us); free(fp_us); free(oa2_us); close(dir_fd); free(lats); return 0;
     } else if (strcmp(mode, "phased_atomic") == 0) {
         /* Active ONLY during middle third [dur/3, 2*dur/3] for work-conserving idle-borrowing test */
         double t_sleep1 = dur / 3.0;
@@ -921,6 +937,89 @@ int main(int argc, char **argv)
             }
         }
         unlink(p1); unlink(p2);
+    } else if (strcmp(mode, "regime_shift_3phase") == 0) {
+        /* Z-LFS Fig. 12 style non-stationary 3-phase container workload:
+         * Phase 1 [0, T/3): low-amplification batched append_log (4 KiB + fdatasync)
+         * Phase 2 [T/3, 2T/3): high-amplification atomic_json (create+fsync+rename+dir fsync, ~80 KiB/op)
+         * Phase 3 [2T/3, T]: data-heavy 64 KiB SSTable compaction + rename + dir fsync (~110 KiB/op) */
+        double p1_end = t0 + dur / 3.0;
+        double p2_end = t0 + (2.0 * dur) / 3.0;
+        uint64_t p1_ops = 0, p2_ops = 0, p3_ops = 0;
+
+        /* Phase 1 */
+        snprintf(p1, sizeof(p1), "%s/rs_app_%d.log", dir, (int)getpid());
+        int lfd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+        char lbuf[4096];
+        memset(lbuf, 'A', sizeof(lbuf));
+        while (now_s() < p1_end) {
+            double ts = now_s();
+            (void)write(lfd, lbuf, sizeof(lbuf));
+            fdatasync(lfd);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            logical_bytes += sizeof(lbuf);
+            p1_ops++; ops++;
+        }
+        close(lfd); unlink(p1);
+
+        /* Phase 2 */
+        snprintf(p1, sizeof(p1), "%s/rs_st_%d.tmp", dir, (int)getpid());
+        snprintf(p2, sizeof(p2), "%s/rs_st_%d.json", dir, (int)getpid());
+        char jbuf[256];
+        while (now_s() < p2_end) {
+            double ts = now_s();
+            int n = snprintf(jbuf, sizeof(jbuf), "{\"phase\":2,\"seq\":%llu,\"pad\":\"%090llu\"}\n",
+                             (unsigned long long)ops, (unsigned long long)ops);
+            int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            (void)write(fd, jbuf, (size_t)n);
+            fsync(fd); close(fd);
+            rename(p1, p2);
+            fsync(dir_fd);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            logical_bytes += (uint64_t)n;
+            p2_ops++; ops++;
+        }
+        unlink(p1); unlink(p2);
+
+        /* Phase 3 */
+        char sst[65536];
+        memset(sst, 'S', sizeof(sst));
+        while (now_s() < t_end) {
+            double ts = now_s();
+            snprintf(p1, sizeof(p1), "%s/rs_sst_%d.tmp", dir, (int)getpid());
+            snprintf(p2, sizeof(p2), "%s/rs_sst_%d_%llu.sst", dir, (int)getpid(), (unsigned long long)(p3_ops % 4));
+            int fd = open(p1, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            (void)write(fd, sst, sizeof(sst));
+            fsync(fd); close(fd);
+            rename(p1, p2);
+            fsync(dir_fd);
+            if (nlat < max_lats) lats[nlat++] = (now_s() - ts) * 1000.0;
+            logical_bytes += sizeof(sst);
+            p3_ops++; ops++;
+        }
+        for (int k = 0; k < 4; k++) {
+            snprintf(p2, sizeof(p2), "%s/rs_sst_%d_%d.sst", dir, (int)getpid(), k);
+            unlink(p2);
+        }
+        if (mpath && strcmp(mpath, "-") != 0) {
+            double el = now_s() - t0;
+            double p50 = 0, p99 = 0;
+            if (nlat > 0) {
+                qsort(lats, nlat, sizeof(double), cmp_dbl);
+                p50 = lats[(size_t)(0.50 * nlat)];
+                p99 = lats[(size_t)(0.99 * nlat)];
+            }
+            FILE *mf = fopen(mpath, "w");
+            if (mf) {
+                fprintf(mf, "{\"workload\":\"regime_shift_3phase\",\"ops\":%llu,\"p1_ops\":%llu,"
+                            "\"p2_ops\":%llu,\"p3_ops\":%llu,\"logical_bytes\":%llu,"
+                            "\"elapsed_s\":%.4f,\"p50_ms\":%.3f,\"p99_ms\":%.3f}\n",
+                        (unsigned long long)ops, (unsigned long long)p1_ops,
+                        (unsigned long long)p2_ops, (unsigned long long)p3_ops,
+                        (unsigned long long)logical_bytes, el, p50, p99);
+                fclose(mf);
+            }
+            close(dir_fd); free(lats); return 0;
+        }
     } else {
         fprintf(stderr, "Unknown workload mode: %s\n", mode);
         close(dir_fd);

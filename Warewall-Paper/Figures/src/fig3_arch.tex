@@ -6,7 +6,7 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, positioning, fit, calc, patterns, shapes.geometric, backgrounds}
 
-% Exact HITO two-band architecture style (1:1 print scale = 17.85 x 5.05 cm)
+% Clean systems architecture style (1:1 print scale = 17.85 x 5.24 cm)
 \newcommand{\fsix}{\fontsize{6.3}{7.4}\selectfont}
 \newcommand{\fsev}{\fontsize{7.0}{8.2}\selectfont}
 \newcommand{\fsevh}{\fontsize{7.5}{8.8}\selectfont}
@@ -24,7 +24,6 @@
 \definecolor{passL}{HTML}{D4ECD3}
 \definecolor{failC}{HTML}{D6453A}   % crimson
 \definecolor{failL}{HTML}{F8D2CE}
-\definecolor{hintY}{HTML}{FFE873}
 
 \tikzset{
   lab/.style={font=\fsix, text=ink},
@@ -32,20 +31,17 @@
   it/.style={font=\fsix\itshape, text=mute},
   dect/.style={font=\fontsize{6.1}{6.9}\selectfont, align=center, inner sep=0pt, text=ink},
   yn/.style={font=\fsix\itshape, inner sep=0.5pt, text=ink},
-  stp/.style={circle, fill=ink, text=white, font=\fsix\bfseries, inner sep=0pt, minimum size=0.28cm},
   pill/.style={draw=ink, line width=0.4pt, rounded corners=1.2pt, fill=white, font=\fsix\bfseries, inner xsep=2pt, inner ysep=0.7pt, anchor=center},
   pillG/.style={pill, draw=passC, fill=passL, text=passC},
   pillO/.style={pill, draw=tgtC, fill=specC!45, text=tgtC},
   pillB/.style={pill, draw=srcC, fill=modC!35, text=srcC},
   pillR/.style={pill, draw=failC, fill=failL, text=failC},
-  rmv/.style={draw=failC, line width=0.55pt, rounded corners=1.5pt, fill=white, font=\fsix, inner xsep=2.5pt, inner ysep=1.2pt, dash pattern=on 1.7pt off 1.1pt},
   flow/.style={-{Stealth[length=1.6mm,width=1.4mm]}, line width=0.8pt, draw=ink},
   bflow/.style={-{Stealth[length=1.6mm,width=1.4mm]}, line width=0.85pt, draw=srcC},
   oflow/.style={-{Stealth[length=1.6mm,width=1.4mm]}, line width=0.85pt, draw=tgtC},
   gflow/.style={-{Stealth[length=1.6mm,width=1.4mm]}, line width=0.85pt, draw=passC},
 }
 
-% HITO component card with tinted top title strip
 \newcommand{\comp}[5]{% x0 y0 x1 y1 title
   \draw[draw=ink, line width=0.5pt, fill=white, rounded corners=2pt] (#1,#2) rectangle (#3,#4);
   \fill[modC!32, rounded corners=2pt] (#1,#4-0.31) rectangle (#3,#4);
@@ -54,14 +50,12 @@
   \draw[ink, line width=0.35pt] (#1,#4-0.31) -- (#3,#4-0.31);
   \node[font=\fsevh\bfseries, text=ink, anchor=center] at ({(#1+#3)/2},#4-0.155) {#5};}
 
-% Decision diamond
 \newcommand{\dec}[4]{% name x y text
   \draw[ink, line width=0.55pt, fill=white] (#2-0.78,#3) -- (#2,#3+0.42) -- (#2+0.78,#3) -- (#2,#3-0.42) -- cycle;
   \coordinate (#1w) at (#2-0.78,#3); \coordinate (#1e) at (#2+0.78,#3);
   \coordinate (#1n) at (#2,#3+0.42); \coordinate (#1s) at (#2,#3-0.42);
   \node[dect] at (#2,#3) {#4};}
 
-% Mini RLS interval bar
 \newcommand{\rlsbar}[4]{% x0 y lam label
   \node[lab, anchor=east] at (#1-0.06,#2) {#4};
   \draw[mute!70, line width=0.35pt] (#1,#2) -- (#1+1.55,#2);
@@ -74,7 +68,7 @@
 \useasboundingbox (0,0) rectangle (17.85,5.24);
 
 % =========================================================================
-% TOP BAND: 50 ms CLOSED-LOOP CONTROL PLANE (Steel Blue, HITO Offline style)
+% TOP BAND: 50 ms CLOSED-LOOP CONTROL PLANE
 % =========================================================================
 \draw[draw=srcC, line width=0.95pt, fill=srcC!4, rounded corners=3pt] (0,2.98) rectangle (17.80,5.20);
 \fill[srcC, rounded corners=3pt] (0,2.98) rectangle (0.42,5.20);
@@ -86,53 +80,49 @@
 \node[pillB] at (1.35,4.52) {\texttt{mmcblk0/stat}};
 \node[pillB] at (3.20,4.52) {\texttt{jbd2/*/info}};
 \node[pillG] at (1.35,4.14) {\texttt{io.stat} (Tier~1)};
-\node[pillO] at (3.25,4.14) {\texttt{/proc/io} Guard};
-\node[lab, anchor=west] at (0.70,3.72) {$\bullet$ 16~KiB folio + \texttt{netns} guard};
-\node[lab, anchor=west] at (0.70,3.42) {$\bullet$ $O(N)$ \texttt{cgroup} + 1-pass \texttt{/proc}};
-\node[font=\fontsize{5.8}{6.6}\selectfont\itshape, text=srcC] at (2.42,3.20) {Zero kernel mod., unprivileged};
+\node[pillO] at (3.25,4.14) {\texttt{/proc/io} (Tier~2)};
+\node[lab, anchor=west] at (0.70,3.72) {$\bullet$ Block-geometry folio guard};
+\node[lab, anchor=west] at (0.70,3.42) {$\bullet$ $O(N)$ \texttt{cgroup.procs} + \texttt{netns}};
+\node[font=\fontsize{5.8}{6.6}\selectfont\itshape, text=srcC] at (2.42,3.20) {Stock Linux, zero kernel mod.};
 
 % Card 2: Layer 3a Causality & Delayed-WB (x: 4.58..8.32)
-\comp{4.58}{3.10}{8.32}{5.08}{\ding{183}~Causality \& Delay-WB}
-% Mini segmented feature vector (HITO Encoder style!)
-\node[lab, anchor=west] at (4.66,4.52) {$\hat{C}_i$:};
-\draw[draw=ink, line width=0.35pt, fill=planC] (5.16,4.43) rectangle ++(0.64,0.18);
-\draw[draw=ink, line width=0.35pt, fill=specC] (5.80,4.43) rectangle ++(0.64,0.18);
-\draw[draw=ink, line width=0.35pt, fill=intC]  (6.44,4.43) rectangle ++(0.90,0.18);
-\draw[draw=ink, line width=0.35pt, fill=modC]  (7.34,4.43) rectangle ++(0.84,0.18);
-\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (5.48,4.52) {$\Delta H$};
-\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (6.12,4.52) {$\Delta M$};
-\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (6.89,4.52) {$\Delta S_{\text{meta}}$};
-\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (7.76,4.52) {$\tilde{S}_{\text{data}}$};
+\comp{4.58}{3.10}{8.32}{5.08}{\ding{183}~VFS Causality \& Queues}
+\node[lab, anchor=west] at (4.66,4.52) {Ops:};
+\draw[draw=ink, line width=0.35pt, fill=planC] (5.20,4.43) rectangle ++(0.95,0.18);
+\draw[draw=ink, line width=0.35pt, fill=specC] (6.15,4.43) rectangle ++(0.95,0.18);
+\draw[draw=ink, line width=0.35pt, fill=intC]  (7.10,4.43) rectangle ++(1.06,0.18);
+\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (5.675,4.52) {Handles};
+\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (6.625,4.52) {Meta Blks};
+\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (7.63,4.52) {Syncs};
 
-\node[lab, align=left, anchor=west] at (4.70,4.08) {Primitive-only NNLS prior};
-\node[lab, align=left, anchor=west] at (4.70,3.78) {Sync-only sub. + 30~s $D_{\text{pend},i}$};
+\node[lab, align=left, anchor=west] at (4.70,4.08) {\texttt{/proc/pid/fd} size/blk check};
+\node[lab, align=left, anchor=west] at (4.70,3.78) {1-epoch sync + 30~s async queue};
 \draw[draw=ink, line width=0.35pt, fill=modC!25, rounded corners=1.2pt] (4.70,3.21) rectangle (8.18,3.58);
-\node[lab, anchor=center] at (6.44,3.395) {$\Delta B_{\text{unacc}} \ge B_{\text{jbd2}}^{\min}$ (16/4~KiB)};
+\node[lab, anchor=center] at (6.44,3.395) {500~ms trailing-score memory};
 
-% Card 3: Layer 3b Exact-PSD MAP-RLS (x: 8.62..12.18)
-\comp{8.62}{3.10}{12.18}{5.08}{\ding{184}~Exact-PSD MAP-RLS}
-\rlsbar{9.45}{4.54}{0.62}{$\lambda_{\text{DB}}$}
-\rlsbar{9.45}{4.24}{1.28}{$\lambda_{\text{JSON}}$}
-\rlsbar{9.45}{3.94}{1.12}{$\lambda_{\text{MQTT}}$}
-\node[font=\fontsize{5.5}{6.3}\selectfont, text=mute, anchor=west] at (11.08,4.54) {0.85};
-\node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,4.24) {2.41};
-\node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,3.94) {2.05};
-\node[lab, anchor=center] at (10.40,3.62) {Jacobi $P \!\succeq\! 0.01I$, Huber clip};
+% Card 3: Layer 3b Residual Feedback & Bounded RLS (x: 8.62..12.18)
+\comp{8.62}{3.10}{12.18}{5.08}{\ding{184}~Residual Feedback}
+\rlsbar{9.45}{4.54}{0.62}{DB}
+\rlsbar{9.45}{4.24}{1.18}{JSON}
+\rlsbar{9.45}{3.94}{1.10}{MQTT}
+\node[font=\fontsize{5.5}{6.3}\selectfont, text=mute, anchor=west] at (11.08,4.54) {1.00};
+\node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,4.24) {1.92};
+\node[font=\fontsize{5.5}{6.3}\selectfont\bfseries, text=tgtC, anchor=west] at (11.08,3.94) {1.76};
+\node[lab, anchor=center] at (10.40,3.62) {Optional Jacobi-PSD RLS};
 \draw[draw=ink, line width=0.35pt, fill=specC!35, rounded corners=1.2pt] (8.76,3.21) rectangle (12.04,3.50);
-\node[lab, anchor=center] at (10.40,3.355) {50~ms Residual Debit $\Delta_{\text{err},i}$};
+\node[lab, anchor=center] at (10.40,3.355) {\textbf{Primary:} 50~ms Residual Debit};
 
-% Card 4: Layer 3c Elastic Wear Quotas (x: 12.48..15.48)
+% Card 4: Layer 3c Elastic Quotas (x: 12.48..15.48)
 \comp{12.48}{3.10}{15.48}{5.08}{\ding{185}~Elastic Quotas}
-\node[lab, anchor=west] at (12.60,4.58) {Strict refill conservation:};
-% Mini stacked donor -> borrower bar
+\node[lab, anchor=west] at (12.60,4.58) {Conserved refill budget:};
 \draw[draw=passC, line width=0.4pt, fill=passL] (12.60,4.18) rectangle ++(1.55,0.24);
 \draw[draw=tgtC, line width=0.4pt, fill=specC!70] (14.15,4.18) rectangle ++(0.60,0.24);
 \draw[draw=srcC, line width=0.4pt, fill=modC!50] (14.75,4.18) rectangle ++(0.58,0.24);
-\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries, text=passC] at (13.37,4.30) {SQLite ($Q^{\text{eff}}$)};
+\node[font=\fontsize{5.4}{6.2}\selectfont\bfseries, text=passC] at (13.37,4.30) {SQLite (Active)};
 \node[font=\fontsize{5.3}{6.0}\selectfont\bfseries] at (14.45,4.30) {Add};
-\node[font=\fontsize{5.3}{6.0}\selectfont\bfseries, text=srcC] at (15.04,4.30) {$R_{\text{res}}$};
-\node[lab, anchor=center] at (13.98,3.88) {$\sum_i Q_i^{\text{eff}} \equiv R_{\text{dev}} = \text{TBW}/T_{\text{life}}$};
-\node[font=\fontsize{5.8}{6.6}\selectfont, text=mute, anchor=center] at (13.98,3.58) {Disjoint donors $\mathcal{D}$ / borrowers $\mathcal{A}$};
+\node[font=\fontsize{5.3}{6.0}\selectfont\bfseries, text=srcC] at (15.04,4.30) {Idle};
+\node[lab, anchor=center] at (13.98,3.88) {QoS Mode or Cap Mode ($R_{\text{dev}}$)};
+\node[font=\fontsize{5.8}{6.6}\selectfont, text=mute, anchor=center] at (13.98,3.58) {Disjoint donors $\to$ borrowers};
 \node[pillG] at (13.98,3.28) {1-epoch reclaim};
 
 % Card 5: Compact Legend / Key (x: 15.66..17.68)
@@ -143,9 +133,9 @@
 \node[pillO] at (16.12,4.18) {Add}; \node[lab, anchor=west] at (16.44,4.18) {Over cap};
 \draw[draw=ink, line width=0.35pt, fill=modC] (15.80,3.82) rectangle ++(0.32,0.12);
 \draw[failC, line width=0.8pt] (16.12,3.79) -- ++(0,0.18);
-\node[lab, anchor=west] at (16.22,3.88) {$\lambda_i$, clamp};
-\draw[bflow] (15.78,3.56) -- ++(0.42,0); \node[lab, anchor=west] at (16.25,3.56) {Telemetry};
-\draw[oflow] (15.78,3.28) -- ++(0.42,0); \node[lab, anchor=west] at (16.25,3.28) {$\lambda_i, Q_i^{\text{eff}}, \tau$};
+\node[lab, anchor=west] at (16.22,3.88) {Scale, cap};
+\draw[bflow] (15.78,3.56) -- ++(0.42,0); \node[lab, anchor=west] at (16.25,3.56) {Counters};
+\draw[oflow] (15.78,3.28) -- ++(0.42,0); \node[lab, anchor=west] at (16.25,3.28) {Rates/Debit};
 
 % Top band horizontal flow arrows
 \draw[bflow] (4.28,4.09) -- (4.58,4.09);
@@ -153,7 +143,7 @@
 \draw[bflow] (12.18,4.09) -- (12.48,4.09);
 
 % =========================================================================
-% BOTTOM BAND: SYNCHRONOUS DATA PATH & PRE-LOCK GATE (Warm Orange)
+% BOTTOM BAND: SYNCHRONOUS DATA PATH & PRE-LOCK GATE
 % =========================================================================
 \draw[draw=tgtC, line width=0.95pt, fill=tgtC!4, rounded corners=3pt] (0,0.04) rectangle (17.80,2.46);
 \fill[tgtC, rounded corners=3pt] (0,0.04) rectangle (0.42,2.46);
@@ -171,33 +161,32 @@
 \comp{3.55}{0.16}{13.25}{2.34}{\ding{186}~Layer 2: Async Pre-Lock Gate (\texttt{SECCOMP\_RET\_USER\_NOTIF}, \texttt{epoll+timerfd})}
 
 % Decision 1: cBPF Flag Filter (x=4.68, y=1.35)
-\dec{d1}{4.68}{1.35}{cBPF\\meta/sync?}
+\dec{d1}{4.68}{1.35}{cBPF\\write/sync?}
 \draw[gflow] (d1s) -- (4.68,0.52);
 \node[yn, anchor=west] at (4.73,0.74) {no};
-\node[pillG] at (4.68,0.38) {\texttt{ALLOW} (0~RTT)};
+\node[pillG] at (4.68,0.38) {\texttt{ALLOW} (+60~ns)};
 
 % Arrow d1 -> d2
 \draw[flow] (d1e) -- (6.52,1.35);
 \node[yn, anchor=south] at (5.95,1.39) {yes (trap)};
 
 % Decision 2: Token Bucket Check (x=7.30, y=1.35)
-\dec{d2}{7.30}{1.35}{$T_i \ge c_{\text{gate}}$?}
+\dec{d2}{7.30}{1.35}{Tokens\\$\ge$ cost?}
 
 % Yes branch -> Fast Pass
 \draw[gflow] (d2e) -- (8.82,1.35);
 \node[yn, anchor=south] at (8.42,1.39) {yes};
 \draw[draw=passC, line width=0.55pt, fill=passL!65, rounded corners=1.8pt] (8.82,1.02) rectangle (12.98,1.68);
 \node[blab, text=passC, anchor=center] at (10.90,1.47) {\texttt{USER\_NOTIF\_CONTINUE} (Fast Pass)};
-\node[lab, anchor=center] at (10.90,1.19) {7.3~$\mu$s P50 RTT $\cdot$ Debit $\lambda_i \hat{c}_{\text{op}}$};
+\node[lab, anchor=center] at (10.90,1.19) {5.7~$\mu$s P50 RTT $\cdot$ Reserve op cost};
 
 % No branch -> Async Deferral Min-Heap (dashed crimson box)
 \draw[flow, draw=failC] (d2s) -- (7.30,0.56) -- (8.82,0.56);
 \node[yn, text=failC, anchor=west] at (7.36,0.74) {no};
 \draw[draw=failC, line width=0.6pt, dash pattern=on 2pt off 1.2pt, fill=failL!40, rounded corners=1.8pt] (8.82,0.26) rectangle (12.98,0.88);
 \node[blab, text=failC, anchor=center] at (10.90,0.68) {Defer on \texttt{epoll+timerfd} Min-Heap};
-\node[lab, anchor=center] at (10.90,0.42) {0 kernel locks $\cdot$ 2-phase recheck $\cdot$ FD-Holder};
+\node[lab, anchor=center] at (10.90,0.42) {0 syscall locks $\cdot$ 2-phase recheck $\cdot$ FD-Holder};
 
-% Re-check loop arrow from Defer back up to Fast Pass
 \draw[oflow] (12.40,0.88) -- (12.40,1.02);
 
 % Right Card: Stock Linux 6.18 Kernel (x: 13.58..17.66)
@@ -205,7 +194,7 @@
 \draw[draw=srcC, line width=0.5pt, fill=modC!22, rounded corners=1.8pt] (13.74,1.16) rectangle (17.50,1.88);
 \node[blab, anchor=center] at (15.62,1.66) {VFS / \texttt{ext4} / Shared \texttt{jbd2}};
 \node[lab, anchor=center] at (15.62,1.36) {Zero journal lock held while paced};
-\node[lab, anchor=west] at (13.74,0.86) {$\bullet$ \texttt{O\_SYNC}/\texttt{O\_DIRECT} safety net};
+\node[lab, anchor=west] at (13.74,0.86) {$\bullet$ Process-targeted \texttt{O\_DIRECT}/\texttt{O\_SYNC}};
 \node[lab, anchor=west] at (13.74,0.56) {$\bullet$ \texttt{io\_uring\_setup} $\to$ \texttt{-ENOSYS}};
 \node[pillB] at (15.62,0.31) {microSD / eMMC (\texttt{mmcblk0})};
 
@@ -213,13 +202,11 @@
 \draw[flow] (3.25,1.35) -- (d1w);
 \draw[gflow] (12.98,1.35) -- (13.58,1.35);
 
-% Control -> Gate feedback (lower lane y=2.60, zero overlap!)
 \draw[oflow] (13.98,3.10) -- (13.98,2.60) -- (7.30,2.60) -- (7.30,2.34);
-\node[font=\fsix\bfseries, text=tgtC, fill=white, inner sep=1pt] at (10.64,2.60) {$\lambda_i$, $Q_i^{\text{eff}}$, $\Delta_{\text{err},i}$ (every 50~ms)};
+\node[font=\fsix\bfseries, text=tgtC, fill=white, inner sep=1pt] at (10.64,2.60) {Residual debit \& refill rates (50~ms)};
 
-% Kernel -> Telemetry feedback (upper lane y=2.84, zero overlap!)
 \draw[bflow] (15.62,2.34) -- (15.62,2.84) -- (2.42,2.84) -- (2.42,3.10);
-\node[font=\fsix\bfseries, text=srcC, fill=white, inner sep=1pt] at (5.60,2.84) {50~ms $\Delta B_{\text{host}}, \Delta N_{\text{tx}}, \texttt{io.stat}$};
+\node[font=\fsix\bfseries, text=srcC, fill=white, inner sep=1pt] at (5.60,2.84) {50~ms host bytes, \texttt{jbd2} tx, \texttt{io.stat}};
 
 \end{tikzpicture}
 \end{document}

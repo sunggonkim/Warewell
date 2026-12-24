@@ -10,12 +10,12 @@
     bar shift=0pt,
     width=5.6cm,
     height=3.85cm,
-    ymin=0, ymax=770,
+    ymin=0, ymax=740,
     ylabel={Core SQLite (TPS)},
     ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
-    symbolic x coords={Alone, None, IOMax, C60, P24, WW},
-    xtick={Alone, None, IOMax, C60, P24, WW},
-    xticklabels={Solo\\Ref., Linux\\Def., Native\\io.max, ext4\\c=60, PADLL\\24K, \textbf{WW}},
+    symbolic x coords={Alone, None, IOMax, C60, BFQ, WW},
+    xtick={Alone, None, IOMax, C60, BFQ, WW},
+    xticklabels={Solo\\Ref., Linux\\Def., Native\\io.max, ext4\\c=60, BFQ+\\io.max, \textbf{WW}},
     xticklabel style={font=\tiny, align=center, yshift=1pt},
     ytick={0,200,400,600},
     yticklabel style={font=\tiny},
@@ -26,18 +26,19 @@
         font=\tiny, /tikz/every even column/.append style={column sep=4pt}
     },
 ]
-\addplot+[barGreen] coordinates {(Alone, 646.7)};
-\addplot+[barNone]  coordinates {(None, 184.9) (IOMax, 195.6) (C60, 195.0) (P24, 339.5)};
-\addplot+[barWW]    coordinates {(WW, 468.3)};
+\addplot+[barGreen] coordinates {(Alone, 600.5)};
+\addplot+[barNone]  coordinates {(None, 173.9) (IOMax, 197.5) (C60, 174.4) (BFQ, 451.4)};
+\addplot+[barWW]    coordinates {(WW, 453.5)};
 
 \legend{Solo Ref., Baselines, \textbf{WearWall}}
 
-\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 695) {647};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 232) {185};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 244) {196};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:C60, 244) {195};
-\node[font=\tiny\bfseries, text=ink] at (axis cs:P24, 386) {340};
-\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 518) {468};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:Alone, 646) {601};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:None, 218) {174};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:IOMax, 242) {198};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:C60, 218) {174};
+\node[font=\tiny\bfseries, text=ink] at (axis cs:BFQ, 496) {451*};
+\node[font=\tiny\bfseries, text=cWW] at (axis cs:WW, 502) {454};
+\node[font=\fontsize{4.8}{5.4}\selectfont\itshape, text=mute] at (axis cs:BFQ, 560) {*2.3$\times$ leak};
 \end{axis}
 \end{tikzpicture}
 \end{document}
