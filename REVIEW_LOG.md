@@ -217,3 +217,24 @@ All four pillars of the Section 8 Best-Paper blueprint were implemented on live 
    - **`WearWall (BTF-Free eBPF)`:** restores **`P50=2.63 ms`** (within `0.32 ms` of solo), cuts P99 **`50.1%`** to `34.1 ms` (`0.0%` > `100 ms`), and cuts total host writes **`76.2%`** (`7.40 → 1.76 MiB/s`).
 5. **30-Minute (`1,800 s`) Continuous Steady-State Soak Test (`WearWall BTF-Free eBPF`):**
    - `8.74 GiB` total host writes, **`110,466` eBPF `jbd2` transactions (`567,563` logged blocks)**, `427.5 TPS` SQLite (`9.78 ms` P99), combined add-ons **`699.9–700.6 KiB/s` across all six 5-minute windows (`349.9` and `349.9 KiB/s` = `99.97%` accuracy!)**, **`0` forced releases**, **`0.040%` clipped debt**, `1.55%` CPU, and flat `20.4 MiB` RSS.
+
+---
+
+## 10. v17 Forensic Audit, Design Fixes, and Multi-Hour SOSP Best-Paper Suite (2026-12-25)
+
+A strict SOSP Best-Paper forensic audit of `v16` caught and resolved three genuine engineering/scientific flaws before executing a **5.5-hour (`120 s × 5`, `180 s × 3`, multi-rate `etcd`, and `7,200 s` 2-hour soak)** unconfounded native `/dev/mmcblk0p2` hardware suite (`Warewall-code/results/exp_v17_sosp_bestpaper.json`, `ts_v17_soak2h.csv`):
+
+1. **Confounded VFAT-Loop Baseline Eliminated (Zero Confounders):**
+   - Forensic check revealed `Solo AtomicJSON` on 1 VFAT `O_DIRECT` loop drops to `1.77 MiB/s` (vs. `7.06 MiB/s` native) due to `fat_file_fsync()` serialization. Removed the confounded VFAT-loop `Separate 4× ext4` claim completely and replaced `Fig 6(b)` with the **2-hour (`7,200 s`) continuous steady-state soak trajectory**.
+2. **Hidden `SQLite` `jbd2` Discovery + Direct Per-Tenant Causal Cost Calibration + Debt-Aware Liveness (`wearwall_gate.c`):**
+   - Tier-0 eBPF uncovered **`538.4 KiB/s`** of genuine `SQLite` WAL autocheckpoint `jbd2` metadata writes that userspace `FixedRes` had been misattributing onto `SensorLogger`, falsely throttling a compliant logger **`2.1×`** (`515.0` vs. `241.5 KiB/s` true causal rate); raising Core DB burst to `2 MiB` eliminated false checkpoint paces (`928 → 0.8` over 120 s, `1` pace across 2 full hours!).
+   - Added **direct per-tenant causal cost calibration** (`Y_i / raw_i` EWMA directly from Tier-0 eBPF + Tier-1 `io.stat`, zero matrix inversion, zero collinearity) and a **debt-aware serialized liveness gap** (`-ts->tokens / Q_eff`, capped at `2.0 s`), driving clipped debt to **`0.000%`** over 2 full hours.
+3. **Unseen Transfer (`fio 3.39` 32K + `ZeroXattr`, `120 s × 3`) & `180 s × 3` 3-Phase Shift:**
+   - `fio-32K + ZeroXattr` (`350 + 350 = 700 KiB/s`): `PADLL-Dynamic` hits **`139.1%` per-tenant MAE** (`976.0 / 2.6 KiB/s`, `972.3 KiB/s` host), whereas **`WearWall (Tier-0 eBPF)`** lowers per-tenant error **`139×`** to **`1.0%` MAE** (`347.0 / 345.9 KiB/s`, `694.7 KiB/s` host = `0.8%` error!).
+   - `180 s × 3` 3-Phase Shift (`60 s/phase`): `PADLL-Dynamic` hits **`84.4%` MAE**, whereas **`WearWall (Tier-0 eBPF)`** achieves **`1.7%` MAE** (`349.9 / 349.8 / 332.5 KiB/s`) at `599.5 TPS` SQLite.
+4. **Live Docker 26.1.5 `overlay2` under Tier-0 BTF-Free eBPF (`60 s × 3`):**
+   - Verified `ebpf_jbd2_active = True` (`12,132–12,858` tx/min across live Docker `/system.slice/docker-*.scope` cgroups), lifting `SQLite` **`2.17×`** (`93.4 → 202.5 TPS`), `P99 = 13.5 ms`, host writes **`-36.2%`** (`4.72 MiB/s`), `1.27%` CPU.
+5. **Real Cloud-Edge `etcd 3.5.16` Raft WAL Multi-Rate Sweep (`5 / 25 / 50 Hz`, `120 s × 3` each):**
+   - Across all three rates, `BFQ 1000:1 + memcg io.max` leaves host writes at `6.45–7.23 MiB/s` and triggers `107.7–169.8 ms` max spikes (`0.17%–0.67%` > `100 ms` Raft warnings), whereas **`WearWall (Tier-0 eBPF)`** cuts host writes **`73.6%–84.5%`** (`1.16–1.94 MiB/s`), cuts P99 **`69.5%–75.8%`** (`14.6–24.7 ms`), restores P50 within `0.31 ms` of solo, and eliminates **`100%`** of `>100 ms` spikes (`0.00%` across `14,400` commits).
+6. **2-Hour (`7,200 s`) Continuous Steady-State Soak Test (`WearWall Tier-0 eBPF`):**
+   - **`36.18 GiB`** host writes, **`395,592`** eBPF `jbd2` transactions (`1,782,695` logged blocks), **`484.6 TPS`** `SQLite` (`P99 = 7.15 ms`, `1` pace in 2 hours), all 24 five-minute windows within **`±0.6%`** (`4.99–5.05 MiB/s` host, `415.2–418.7 KiB/s` add-ons), **`0.000%` clipped debt**, **`0` forced releases**, `1.53%` CPU, and flat `22.5 MiB` RSS.

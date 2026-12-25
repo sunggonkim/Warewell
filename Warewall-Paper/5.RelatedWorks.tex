@@ -11,7 +11,7 @@ Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening}
 Jeong et al.~\cite{jeong2013sqlite} and WALDIO~\cite{lee2015waldio} characterize journaling-of-journal write amplification in \textit{SQLite} on mobile flash, Mohan et al.~\cite{mohan2017ioamp} separate synchronous and checkpoint I/O amplification, and LockScope~\cite{anjali2025lockscope} and Sync+Sync~\cite{jiang2024syncsync} quantify shared journal lock and \texttt{fsync} device contention.
 BarrierFS~\cite{won2018barrierfs}, F2FS~\cite{lee2015f2fs}, IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} redesign, compress, or partition filesystem journals.
 
-Our hardware evaluations (\S\ref{sec:eval_docker}) show that \texttt{ext4 commit=60} fails on explicit \texttt{fsync()} and FastCommit reverts to full commits under co-located extended attributes, whereas \WEARWALL paces noisy tenants pre-lock on stock \texttt{ext4} without filesystem migration.
+Our evaluations (\S\ref{sec:eval_docker}) show that \texttt{ext4 commit=60} fails on \texttt{fsync()} and FastCommit reverts under xattrs, whereas \WEARWALL paces noisy tenants pre-lock on stock \texttt{ext4}.
 
 \noindent\textbf{Flash endurance, container isolation, and SLO pacing.}
 FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} isolate multi-tenant SSDs using multi-channel flash controllers, NVMe streams, or FDP placement hardware absent from single-queue microSD and eMMC media.

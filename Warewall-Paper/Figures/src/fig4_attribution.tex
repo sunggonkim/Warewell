@@ -37,7 +37,7 @@
 \node[font=\tiny\bfseries, text=cWW] at (axis cs:M8, 5.9)  {\hspace{13pt}3.4};
 \end{axis}
 
-% Right: (b) Physical Host Byte Balance: External Noise Isolation & 30-Min Soak (v16)
+% Right: (b) Physical Host Byte Balance: 120s External Noise Isolation & 2-Hour Soak (v17)
 \begin{axis}[
     fastaxis,
     name=ax2,
@@ -48,34 +48,34 @@
     width=8.5cm,
     height=3.65cm,
     ymin=0, ymax=118,
-    title={(b) Host Byte Balance: Ext.~Noise Isolation \& 30~m Soak},
+    title={(b) Host Byte Balance: 120~s Ext.~Noise \& 2~h Soak},
     ylabel={Share of Host Bytes (\%)},
     ylabel style={yshift=-2pt},
-    symbolic x coords={CleanE, ExtU, ExtE, Soak30},
+    symbolic x coords={CleanE, ExtU, ExtE, Soak2h},
     xtick=data,
-    xticklabels={Clean\\eBPF, +2.5M Ext.\\Userspace, +2.5M Ext.\\eBPF, 30~min\\Soak eBPF},
+    xticklabels={Clean\\eBPF, +2.5M Ext.\\Userspace, +2.5M Ext.\\eBPF, 2-Hour\\Soak eBPF},
     xticklabel style={align=center, font=\scriptsize},
     ytick={0,25,50,75,100},
     enlarge x limits=0.19,
     legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, font=\scriptsize, /tikz/every even column/.append style={column sep=3pt}},
 ]
-\addplot+[barHandle] coordinates {(CleanE,74.7) (ExtU,54.6) (ExtE,41.0) (Soak30,74.5)};
-\addplot+[barWW]     coordinates {(CleanE,23.8) (ExtU,45.4) (ExtE,23.8) (Soak30,24.7)};
-\addplot+[barNone]   coordinates {(CleanE,1.5)  (ExtU,0.0)  (ExtE,35.2) (Soak30,0.8)};
+\addplot+[barHandle] coordinates {(CleanE,74.7) (ExtU,56.8) (ExtE,44.0) (Soak2h,80.7)};
+\addplot+[barWW]     coordinates {(CleanE,23.8) (ExtU,43.2) (ExtE,21.0) (Soak2h,18.7)};
+\addplot+[barNone]   coordinates {(CleanE,1.5)  (ExtU,0.0)  (ExtE,35.0) (Soak2h,0.6)};
 \legend{Direct \texttt{io.stat}, Tenant \texttt{jbd2}, External Slot~40}
 
 \node[font=\tiny\bfseries, text=white] at (axis cs:CleanE, 37) {74.7\%};
 \node[font=\tiny\bfseries, text=white] at (axis cs:CleanE, 86) {25.7\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:ExtU, 27) {54.6\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:ExtU, 77) {45.4\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:ExtE, 20) {41.0\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:ExtE, 53) {23.8\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:ExtE, 83) {35.2\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:Soak30, 37) {74.5\%};
-\node[font=\tiny\bfseries, text=white] at (axis cs:Soak30, 86) {25.8\%};
-\node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cNaive] at (axis cs:ExtU, 108) {+23~pp poll.};
+\node[font=\tiny\bfseries, text=white] at (axis cs:ExtU, 28) {56.8\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:ExtU, 78) {43.2\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:ExtE, 22) {44.0\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:ExtE, 54) {21.0\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:ExtE, 83) {35.0\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Soak2h, 40) {80.7\%};
+\node[font=\tiny\bfseries, text=white] at (axis cs:Soak2h, 90) {19.7\%};
+\node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cNaive] at (axis cs:ExtU, 108) {+22~pp poll.};
 \node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cGreen] at (axis cs:ExtE, 108) {349~KiB/s!};
-\node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cWW]    at (axis cs:Soak30, 108) {0.04\% clip};
+\node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cWW]    at (axis cs:Soak2h, 108) {0.00\% clip};
 \end{axis}
 \end{tikzpicture}
 \end{document}

@@ -2,75 +2,66 @@
 \input{figstyle_tikz}
 \begin{document}
 \begin{tikzpicture}
-% Left: (a) Real etcd 3.5.16 Raft WAL (25 Hz, 60s x 3): P99 Latency & Host Writes
+% Left: (a) Real etcd 3.5.16 Raft WAL Multi-Rate Sweep (5, 25, 50 Hz; 120s x 3)
 \begin{axis}[
     fastaxis,
     name=ax1,
-    ybar,
-    bar shift=0pt,
+    ybar=1.6pt,
     area legend,
-    bar width=14pt,
-    width=7.8cm,
+    bar width=7.5pt,
+    width=8.2cm,
     height=3.65cm,
-    ymin=0, ymax=98,
-    title={(a) Real \texttt{etcd}~3.5.16 Raft WAL (25~Hz, 60~s $\times$ 3)},
-    ylabel={P99 Commit Latency (ms)},
+    ymin=0, ymax=9.5,
+    title={(a) Real \texttt{etcd}~3.5.16 Raft WAL (120~s $\times$ 3)},
+    ylabel={Host Write (MiB/s)},
     ylabel style={yshift=-2pt},
-    symbolic x coords={Alone, Unprot, BFQ, WW},
+    symbolic x coords={5Hz, 25Hz, 50Hz},
     xtick=data,
-    xticklabels={\texttt{etcd}\\Alone, Unprot.\\Linux, \texttt{BFQ}+\\\texttt{io.max}, \textbf{WearWall}\\\textbf{eBPF}},
+    xticklabels={5~Hz\\(\texttt{k3s} idle), 25~Hz\\(steady), 50~Hz\\(burst)},
     xticklabel style={align=center, font=\scriptsize},
-    ytick={0,25,50,75},
-    enlarge x limits=0.19,
-    legend style={at={(0.5,1.18)}, anchor=south, legend columns=2, font=\scriptsize, /tikz/every even column/.append style={column sep=6pt}},
+    ytick={0,2,4,6,8},
+    enlarge x limits=0.24,
+    legend style={at={(0.5,1.18)}, anchor=south, legend columns=3, font=\scriptsize, /tikz/every even column/.append style={column sep=4pt}},
 ]
-\addplot+[barNone] coordinates {(Alone, 13.1) (Unprot, 62.7) (BFQ, 68.3)};
-\addplot+[barWW]   coordinates {(WW, 34.1)};
-\legend{Baselines (P99 ms), \textbf{WearWall eBPF}}
+\addplot+[barNone]  coordinates {(5Hz, 7.50) (25Hz, 7.43) (50Hz, 7.34)};
+\addplot+[barIOMax] coordinates {(5Hz, 7.23) (25Hz, 6.89) (50Hz, 6.45)};
+\addplot+[barWW]    coordinates {(5Hz, 1.16) (25Hz, 1.61) (50Hz, 1.94)};
+\legend{Unprot., \texttt{BFQ}+\texttt{io.max}, \textbf{WW-eBPF}}
 
-\node[font=\tiny\bfseries, text=ink]    at (axis cs:Alone,  20.0) {13.1~ms};
-\node[font=\tiny, text=mute]            at (axis cs:Alone,  29.5) {(0.75~M/s)};
-\node[font=\tiny\bfseries, text=ink]    at (axis cs:Unprot, 70.0) {62.7~ms};
-\node[font=\tiny, text=cNaive]          at (axis cs:Unprot, 79.5) {(7.40~M/s)};
-\node[font=\tiny\bfseries, text=cNaive] at (axis cs:BFQ,    75.5) {68.3~ms};
-\node[font=\tiny, text=cNaive]          at (axis cs:BFQ,    85.0) {Max 149~ms};
-\node[font=\tiny\bfseries, text=cWW]    at (axis cs:WW,     41.5) {34.1~ms};
-\node[font=\tiny\bfseries, text=cGreen] at (axis cs:WW,     51.0) {$-$76\% host!};
+\node[font=\tiny\bfseries, text=cGreen] at (axis cs:5Hz,  2.3) {\hspace{18pt}$-$85\%};
+\node[font=\tiny\bfseries, text=cGreen] at (axis cs:25Hz, 2.8) {\hspace{18pt}$-$78\%};
+\node[font=\tiny\bfseries, text=cGreen] at (axis cs:50Hz, 3.1) {\hspace{18pt}$-$74\%};
+\node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cNaive] at (axis cs:25Hz, 8.6) {BFQ: 81~ms P99, 170~ms max};
+\node[font=\fontsize{4.9}{5.5}\selectfont\bfseries, text=cWW]    at (axis cs:5Hz,  8.6) {WW: 0\% $>$100~ms};
 \end{axis}
 
-% Right: (b) Zero-Double-Journaling Separate 4x ext4 Decomposition (60s x 3)
+% Right: (b) 2-Hour (7,200 s) Continuous Steady-State Soak (24 x 5-min windows)
 \begin{axis}[
     fastaxis,
     name=ax2,
     at={(ax1.east)}, anchor=west, xshift=1.45cm,
-    ybar,
-    bar shift=0pt,
-    area legend,
-    bar width=15pt,
     width=8.2cm,
     height=3.65cm,
-    ymin=0, ymax=540,
-    title={(b) Separate $4\times$ \texttt{ext4} Decomposition (60~s $\times$ 3)},
-    ylabel={Core \textit{SQLite} TPS},
+    xmin=0, xmax=120,
+    ymin=0, ymax=6.4,
+    title={(b) 2-Hour Continuous Soak (36.2~GiB, 396k eBPF tx)},
+    xlabel={Elapsed Time (minutes)},
+    ylabel={Write Rate (MiB/s)},
+    xlabel style={yshift=1pt},
     ylabel style={yshift=-2pt},
-    symbolic x coords={ShUnp, SepUnp, SepIO, ShWW},
-    xtick=data,
-    xticklabels={Shared\\Unprot., Sep.~$4\times$\\Unprot., Sep.~$4\times$\\\texttt{io.max}, \textbf{Shared}\\\textbf{WW-eBPF}},
-    xticklabel style={align=center, font=\scriptsize},
-    ytick={0,150,300,450},
-    enlarge x limits=0.20,
+    xtick={0,30,60,90,120},
+    ytick={0,2,4,6},
     legend style={at={(0.5,1.18)}, anchor=south, legend columns=2, font=\scriptsize, /tikz/every even column/.append style={column sep=6pt}},
+    legend image code/.code={
+      \draw[mark repeat=2, mark phase=2, #1] plot coordinates {(0cm,0cm) (0.16cm,0cm) (0.32cm,0cm)};
+    },
 ]
-\addplot+[barNone] coordinates {(ShUnp, 174.6) (SepUnp, 126.9) (SepIO, 128.0)};
-\addplot+[barWW]   coordinates {(ShWW, 427.2)};
-\legend{Linux / Separate $4\times$ \texttt{ext4}, \textbf{WearWall eBPF}}
+\addplot[cWW, line width=1.4pt, mark=*, mark size=1.1pt, mark repeat=2] table[x=min, y=host] {data_soak2h.dat};
+\addplot[cTeal, line width=1.3pt, mark=square*, mark size=1.1pt, mark repeat=2] table[x=min, y=addons] {data_soak2h.dat};
+\legend{\textbf{Host Total} (5.02~MiB/s), \textbf{Add-ons} (0.41~MiB/s)}
 
-\node[font=\tiny\bfseries, text=ink]    at (axis cs:ShUnp,  212) {174.6};
-\node[font=\tiny\bfseries, text=cNaive] at (axis cs:SepUnp, 165) {126.9};
-\node[font=\tiny\bfseries, text=cNaive] at (axis cs:SepIO,  166) {128.0};
-\node[font=\tiny\bfseries, text=cWW]    at (axis cs:ShWW,   470) {\textbf{427.2 (3.34$\times$)}};
-\node[font=\fontsize{4.9}{5.5}\selectfont\itshape, text=mute] at (axis cs:SepUnp, 305) {4$\times$ \texttt{jbd2} + \texttt{REQ\_PREFLUSH}};
-\node[font=\fontsize{4.9}{5.5}\selectfont\itshape, text=mute] at (axis cs:SepUnp, 260) {still serialize microSD};
+\node[font=\tiny\bfseries, text=cWW]   at (axis cs:60, 5.75) {484.6~TPS SQLite (7.15~ms P99, $\pm$0.6\% drift)};
+\node[font=\tiny\bfseries, text=cTeal] at (axis cs:60, 1.35) {0.000\% clipped debt $\cdot$ 0 forced $\cdot$ 1.53\% CPU};
 \end{axis}
 \end{tikzpicture}
 \end{document}

@@ -83,6 +83,7 @@ Although stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and d
 On \texttt{jbd2\_handle\_stats} ($\sim$35 instructions), the first program looks up \texttt{bpf\_get\_current\_cgroup\_id()} in a 128-entry hash map mapping each supervised container's cgroup inode to slots 0 to 39 (routing all untracked host processes to dedicated external slot~40) and atomically adds \texttt{dirtied\_blocks} into a 256-slot transaction ring indexed by $\texttt{tid}\ \&\ 255$.
 On \texttt{jbd2\_run\_stats} ($\sim$16 instructions), the second program records packed $(\texttt{tid} \ll 32) \mid \texttt{blocks\_logged}$.
 Every 50~ms, Layer~3 drains newly committed transactions, crediting each container with exact causal journal bytes $(\texttt{blocks\_logged} \cdot f_{\text{bsize}}) \cdot (\text{dirty}_i / \text{dirty}_{\text{tot}})$ and isolating external host writes in slot~40 (0\% cross-tenant pollution, \S\ref{sec:eval_attrib}).
+Because Tier-0 eBPF plus Tier-1 \texttt{io.stat} directly expose each container's exact physical write bytes $Y_i(t)$ without aggregate collinearity, Layer~3 updates each tenant's per-op scaling factor directly via a decoupled EWMA against its raw syscall prior (zero matrix inversion), locking unseen \texttt{fio-32K} and \texttt{ZeroXattr} workloads to 1.0\% per-tenant MAE (\S\ref{sec:eval_transfer}).
 On unprivileged hosts without \texttt{CAP\_BPF}/\texttt{CAP\_PERFMON}, \WEARWALL transparently reverts to Tier-1/2 userspace \texttt{FixedRes}.
 
 \noindent\textbf{Two-tier data accounting with zero-constant folio geometry.}

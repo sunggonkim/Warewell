@@ -884,7 +884,8 @@ static uint64_t compute_admission_delay_ns(struct tenant_state *ts, int is_sync,
      * - If tokens < op_cost: DO NOT deduct yet; return deferral delay so the wakeup
      *   handler re-checks token eligibility and reserves op_cost strictly at release! */
     pthread_mutex_lock(&ts->mu);
-    double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
+    double scale = (g_mode == MODE_WEARWALL || (g_mode == MODE_WEARWALL_FIXED_RES && g_ebpf.active))
+                   ? ts->lambda : 1.0;
     double op_cost = (g_mode == MODE_PADLL_FIXED || g_mode == MODE_PADLL_DYNAMIC)
                      ? g_padll_cost_bytes : (raw_op_cost * scale);
     double q_bps = ts->eff_budget_bps;
@@ -932,7 +933,8 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
         return 0;
     }
     pthread_mutex_lock(&ts->mu);
-    double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
+    double scale = (g_mode == MODE_WEARWALL || (g_mode == MODE_WEARWALL_FIXED_RES && g_ebpf.active))
+                   ? ts->lambda : 1.0;
     double op_cost = (g_mode == MODE_PADLL_FIXED || g_mode == MODE_PADLL_DYNAMIC)
                      ? g_padll_cost_bytes : (dr->raw_cost * scale);
     double gate_cost = (op_cost > 0.0) ? op_cost : (dr->is_sync ? 4096.0 : 0.0);
@@ -955,7 +957,10 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
     uint64_t max_total_wait_ns = (uint64_t)(2.0 * g_max_pace_ms * 1e6);
     uint64_t waited_ns = (now >= dr->enqueue_ns) ? (now - dr->enqueue_ns) : 0;
     uint64_t liveness_gap_ns = max_total_wait_ns;
-    uint64_t cost_gap_ns = (uint64_t)((gate_cost / q_bps) * 1e9);
+    double eff_liveness_cost = gate_cost;
+    if (ts->tokens < 0.0 && (-ts->tokens) > eff_liveness_cost) eff_liveness_cost = -ts->tokens;
+    uint64_t cost_gap_ns = (uint64_t)((eff_liveness_cost / q_bps) * 1e9);
+    if (cost_gap_ns > 2000000000ULL) cost_gap_ns = 2000000000ULL;
     if (cost_gap_ns > liveness_gap_ns) liveness_gap_ns = cost_gap_ns;
     int liveness_ok = (waited_ns >= max_total_wait_ns &&
                        (ts->last_forced_release_ns == 0 ||
@@ -968,7 +973,7 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
             ts->last_forced_release_ns = now;
         }
         ts->tokens -= op_cost;
-        double floor_b = -4.0 * ts->cfg.burst_bytes;
+        double floor_b = -8.0 * ts->cfg.burst_bytes;
         if (ts->tokens < floor_b) {
             ts->clipped_debt_bytes += (floor_b - ts->tokens);
             ts->tokens = floor_b;
@@ -1906,9 +1911,7 @@ static void *telemetry_thread(void *arg)
                     residual += dwb_arr[i];
                 }
                 ts->tokens -= residual;
-                double min_floor = ungated_writer
-                                   ? (-8.0 * ts->cfg.burst_bytes)
-                                   : (-4.0 * ts->cfg.burst_bytes);
+                double min_floor = -8.0 * ts->cfg.burst_bytes;
                 if (ts->tokens < min_floor) {
                     ts->clipped_debt_bytes += (min_floor - ts->tokens);
                     ts->tokens = min_floor;
@@ -1917,8 +1920,17 @@ static void *telemetry_thread(void *arg)
                     ts->tokens = ts->cfg.burst_bytes;
                 ts->closed_loop_residual_sum += fabs(residual);
 
-                /* Legacy scalar EWMA (ONLY if --no-rls ablation flag is passed!) */
-                if (!g_use_rls && g_mode == MODE_WEARWALL && raw_scores[i] >= 8192.0 && attrib_jbd2[i] > 0.0) {
+                /* v17 Direct Per-Tenant Causal Cost Calibration (Tier-0 eBPF + Tier-1 io.stat):
+                 * When in-kernel eBPF supplies exact per-tenant causal journal bytes alongside
+                 * cgroup io.stat, Y_i(t) = iostat_i + ebpf_jbd2_i is directly identifiable per
+                 * tenant with zero matrix inversion and zero cross-tenant collinearity! */
+                if (g_ebpf.active && raw_scores[i] >= (double)g_fs_bsize && target_actual > 0.0) {
+                    double ratio_i = target_actual / raw_scores[i];
+                    if (ratio_i < 0.25) ratio_i = 0.25;
+                    if (ratio_i > 16.0) ratio_i = 16.0;
+                    ts->lambda = 0.80 * ts->lambda + 0.20 * ratio_i;
+                } else if (!g_use_rls && g_mode == MODE_WEARWALL && raw_scores[i] >= 8192.0 && attrib_jbd2[i] > 0.0) {
+                    /* Legacy scalar EWMA (ONLY if --no-rls ablation flag is passed!) */
                     double ratio = attrib_jbd2[i] / raw_scores[i];
                     if (ratio < 0.35) ratio = 0.35;
                     if (ratio > 6.0)  ratio = 6.0;

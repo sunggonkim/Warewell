@@ -387,6 +387,8 @@ def run_real_docker_overlay2_trial(tag, policy, dur_s):
                 led_kib_s = (g["tenants"][1]["total_attributed_bytes"] + g["tenants"][2]["total_attributed_bytes"]) / 1024.0 / gw
                 out["ledger_addons_kib_s"] = round(led_kib_s, 1)
             out["supervisor_cpu_pct"] = round(100.0 * (g["supervisor_cpu_ms"] / 1000.0) / gw, 2)
+            out["ebpf_jbd2_active"] = bool(g.get("ebpf_jbd2_active", False))
+            out["ebpf_jbd2_tx_captured"] = int(g.get("ebpf_jbd2_tx_captured", 0))
         return out
     finally:
         stop_evt.set()

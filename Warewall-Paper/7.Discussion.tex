@@ -10,7 +10,7 @@ Finally, \texttt{SECCOMP\_RET\_USER\_NOTIF} provides QoS admission rather than a
 
 \noindent\textbf{Media scope and host-write vs.\ NAND wear.}
 Tracee RTT (5.71~$\mu$s P50 unloaded, 23.0~$\mu$s at $N=32$) adds $<$0.2\% to 3.05~ms microSD syncs vs.\ $\sim$11\% on 50~$\mu$s NVMe flushes, targeting millisecond edge flash.
-Although we validate 79\%-occupancy preconditioned flash, separate $4\times$ \texttt{ext4} volumes (\S\ref{sec:eval_docker}), a 30-min soak, and 4~KiB/16~KiB kernels, all runs use one Raspberry Pi 5 and one Samsung \texttt{EE4S5} microSD. Evaluating multi-vendor eMMC and multi-TBW NAND aging remains future study, so \WEARWALL bounds directly measured host writes without assuming $\text{WAF}_{\text{FTL}}=1$.
+Although we validate 79\%-occupancy preconditioned flash, a 2-hour continuous soak (36.2~GiB), multi-rate \texttt{etcd}~3.5.16, and 4~KiB/16~KiB kernels, all runs use one Raspberry Pi 5 and one Samsung \texttt{EE4S5} microSD. Evaluating multi-vendor eMMC, raw physical per-container partitions (avoiding loop-device \texttt{lo\_req\_flush} artifacts on a single-partition rootfs), and multi-TBW NAND aging remains future study, so \WEARWALL bounds directly measured host writes without assuming $\text{WAF}_{\text{FTL}}=1$.
 
 \noindent\textbf{Intra-tenant locks and paced-add-on latency.}
 Pre-entry deferral acquires zero kernel locks from the deferred syscall, shifting latency onto paced add-ons (313 to 328~ms P99 in QoS mode) without disconnecting async event-loop brokers such as live \texttt{eclipse-mosquitto} QoS-1 (\S\ref{sec:eval_overhead}).
