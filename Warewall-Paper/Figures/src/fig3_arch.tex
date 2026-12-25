@@ -77,13 +77,13 @@
 
 % Card 1: Layer 1 Telemetry (x: 0.56..4.28)
 \comp{0.56}{3.10}{4.28}{5.08}{\ding{182}~Layer 1: Telemetry}
-\node[pillB] at (1.35,4.52) {\texttt{mmcblk0/stat}};
-\node[pillB] at (3.20,4.52) {\texttt{jbd2/*/info}};
-\node[pillG] at (1.35,4.14) {\texttt{io.stat} (Tier~1)};
-\node[pillO] at (3.25,4.14) {\texttt{/proc/io} (Tier~2)};
-\node[lab, anchor=west] at (0.70,3.72) {$\bullet$ Block-geometry folio guard};
-\node[lab, anchor=west] at (0.70,3.42) {$\bullet$ $O(N)$ \texttt{cgroup.procs} + \texttt{netns}};
-\node[font=\fontsize{5.8}{6.6}\selectfont\itshape, text=srcC] at (2.42,3.20) {Stock Linux, zero kernel mod.};
+\node[pillG] at (1.50,4.52) {\texttt{eBPF jbd2} (T0)};
+\node[pillB] at (3.30,4.52) {\texttt{mmcblk0/stat}};
+\node[pillB] at (1.50,4.14) {\texttt{io.stat} (Tier~1)};
+\node[pillO] at (3.30,4.14) {\texttt{/proc/io} (Tier~2)};
+\node[lab, anchor=west] at (0.68,3.72) {$\bullet$ BTF-free raw BPF (\texttt{0 clang/BTF})};
+\node[lab, anchor=west] at (0.68,3.42) {$\bullet$ $O(N)$ \texttt{cgroup.procs} + folio guard};
+\node[font=\fontsize{5.8}{6.6}\selectfont\itshape, text=srcC] at (2.42,3.20) {Stock Linux 6.18, zero kernel mod.};
 
 % Card 2: Layer 3a Causality & Delayed-WB (x: 4.58..8.32)
 \comp{4.58}{3.10}{8.32}{5.08}{\ding{183}~VFS Causality \& Queues}
@@ -95,10 +95,10 @@
 \node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (6.625,4.52) {Meta Blks};
 \node[font=\fontsize{5.4}{6.2}\selectfont\bfseries] at (7.63,4.52) {Syncs};
 
-\node[lab, align=left, anchor=west] at (4.70,4.08) {\texttt{/proc/pid/fd} size/blk check};
-\node[lab, align=left, anchor=west] at (4.70,3.78) {1-epoch sync + 30~s async queue};
+\node[lab, align=left, anchor=west] at (4.70,4.08) {\texttt{tid}$\to$\texttt{cg\_id} causal \texttt{jbd2} (slot~40)};
+\node[lab, align=left, anchor=west] at (4.70,3.78) {\texttt{/proc/pid/fd} growth + 30~s queue};
 \draw[draw=ink, line width=0.35pt, fill=modC!25, rounded corners=1.2pt] (4.70,3.21) rectangle (8.18,3.58);
-\node[lab, anchor=center] at (6.44,3.395) {500~ms trailing-score memory};
+\node[lab, anchor=center] at (6.44,3.395) {0\% external-writer contamination};
 
 % Card 3: Layer 3b Primary 50 ms Residual Feedback (FixedRes Default) (x: 8.62..12.18)
 \comp{8.62}{3.10}{12.18}{5.08}{\ding{184}~50~ms Residual Feedback}

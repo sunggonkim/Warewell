@@ -15,7 +15,7 @@ all: $(BIN_GATE) $(BIN_WORK) $(BIN_SHIM) $(BIN_WORK_STATIC) $(BIN_FDHOLDER)
 bin:
 	mkdir -p bin
 
-$(BIN_GATE): src/wearwall_gate.c | bin
+$(BIN_GATE): src/wearwall_gate.c src/wearwall_ebpf_jbd2.h | bin
 	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
 
 $(BIN_FDHOLDER): src/wearwall_fdholder.c | bin

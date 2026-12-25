@@ -59,6 +59,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "wearwall_ebpf_jbd2.h"
 
 #ifndef SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV
 #define SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV (1UL << 5)
@@ -79,6 +80,7 @@ enum ww_mode {
     MODE_PADLL_FIXED = 6,
     MODE_WEARWALL_FIXED_RES = 7,
     MODE_PADLL_DIFF = 8,
+    MODE_PADLL_DYNAMIC = 9,
 };
 
 struct delayed_req {
@@ -207,6 +209,9 @@ struct tenant_state {
     double   pending_dirty_bytes; /* Cross-epoch async un-synced page-cache writeback queue */
     double   exact_jbd2_bytes;
     double   prop_jbd2_bytes;
+    double   ebpf_causal_jbd2_bytes;
+    double   trailing_ebpf_jbd2;
+    int      ebpf_cg_registered;
     double   model_est_bytes;
     double   closed_loop_residual_sum;
 
@@ -283,6 +288,10 @@ static double g_padll_cost_bytes = 16384.0; /* v10: configurable fixed-cost swee
 static double g_padll_diff_scale = 1.0; /* v14: frozen calibration scale for matched-service padll_diff */
 static double g_rls_beta = 0.96; /* v13: configurable RLS forgetting factor for sensitivity sweep */
 static double g_rls_P[MAX_TENANTS][MAX_TENANTS];
+static struct ww_ebpf_ctx g_ebpf;
+static int    g_use_ebpf_jbd2 = 1; /* v16: Tier-0 BTF-free in-kernel eBPF jbd2 causal attribution */
+static double g_external_ebpf_jbd2_bytes = 0.0;
+static double g_trailing_ext_ebpf = 0.0;
 
 /* v9: Exact Cyclic Jacobi Eigendecomposition PSD Projection for N x N symmetric covariance P.
  * Mathematically guarantees P >= lo*I > 0 (and <= hi*I) for ALL N >= 1 (fixes N>=3 non-PSD
@@ -596,6 +605,12 @@ static void init_tenant_telemetry_paths(struct tenant_state *ts)
                 if (read_cgroup_iostat_wbytes(candidate, &init_wb) == 0)
                     ts->prev_iostat_wbytes = init_wb;
             }
+            if (g_ebpf.active && !ts->ebpf_cg_registered) {
+                char cg_dir[512];
+                snprintf(cg_dir, sizeof(cg_dir), "/sys/fs/cgroup%s", rel);
+                if (ww_ebpf_register_cgroup_path(&g_ebpf, cg_dir, (uint32_t)ts->idx) == 0)
+                    ts->ebpf_cg_registered = 1;
+            }
         }
     }
 
@@ -870,7 +885,8 @@ static uint64_t compute_admission_delay_ns(struct tenant_state *ts, int is_sync,
      *   handler re-checks token eligibility and reserves op_cost strictly at release! */
     pthread_mutex_lock(&ts->mu);
     double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-    double op_cost = (g_mode == MODE_PADLL_FIXED) ? g_padll_cost_bytes : (raw_op_cost * scale);
+    double op_cost = (g_mode == MODE_PADLL_FIXED || g_mode == MODE_PADLL_DYNAMIC)
+                     ? g_padll_cost_bytes : (raw_op_cost * scale);
     double q_bps = ts->eff_budget_bps;
     if (q_bps < 10000.0) q_bps = 10000.0;
 
@@ -912,12 +928,13 @@ static uint64_t wakeup_recheck_and_reserve_ns(struct tenant_state *ts, const str
 {
     if (g_mode != MODE_WEARWALL && g_mode != MODE_WEARWALL_FIXED_RES &&
         g_mode != MODE_WEARWALL_OPEN && g_mode != MODE_PADLL_FIXED &&
-        g_mode != MODE_PADLL_DIFF) {
+        g_mode != MODE_PADLL_DIFF && g_mode != MODE_PADLL_DYNAMIC) {
         return 0;
     }
     pthread_mutex_lock(&ts->mu);
     double scale = (g_mode == MODE_WEARWALL) ? ts->lambda : 1.0;
-    double op_cost = (g_mode == MODE_PADLL_FIXED) ? g_padll_cost_bytes : (dr->raw_cost * scale);
+    double op_cost = (g_mode == MODE_PADLL_FIXED || g_mode == MODE_PADLL_DYNAMIC)
+                     ? g_padll_cost_bytes : (dr->raw_cost * scale);
     double gate_cost = (op_cost > 0.0) ? op_cost : (dr->is_sync ? 4096.0 : 0.0);
     double q_bps = ts->eff_budget_bps;
     if (q_bps < 10000.0) q_bps = 10000.0;
@@ -1374,7 +1391,8 @@ static void *telemetry_thread(void *arg)
          * - Donors strictly deduct donated rate s_i (Q_i^eff = Q_i^base - s_i), preventing double-spending.
          * - Borrowers split S_idle = sum_{j in D} s_j proportionally so sum_i Q_i^eff <= R_dev ALWAYS holds.
          * - Any donor receiving a syscall in the current epoch exits D immediately (<= 50 ms reclaim!). */
-        if (g_work_conserving && (g_mode == MODE_WEARWALL || g_mode == MODE_WEARWALL_FIXED_RES)) {
+        if ((g_work_conserving && (g_mode == MODE_WEARWALL || g_mode == MODE_WEARWALL_FIXED_RES)) ||
+            g_mode == MODE_PADLL_DYNAMIC) {
             double base_sum = 0.0;
             for (int i = 0; i < g_num_tenants; i++) base_sum += g_tenants[i].cfg.wear_budget_bps;
             double cap_scale = (base_sum > g_device_wear_bps && base_sum > 0.0) ? (g_device_wear_bps / base_sum) : 1.0;
@@ -1689,7 +1707,55 @@ static void *telemetry_thread(void *arg)
         double d_unacc = ((double)d_host > eff_task_sum) ? ((double)d_host - eff_task_sum) : 0.0;
         double attrib_jbd2[MAX_TENANTS] = {0};
 
-        if (d_unacc > 0.0) {
+        if (g_ebpf.active) {
+            /* Tier-0 BTF-Free In-Kernel Transaction-Causal eBPF Attribution:
+             * Exact per-cgroup physical journal bytes (blocks_logged * fs_bsize) from
+             * jbd2_handle_stats + jbd2_run_stats. External host writers land in slot 40
+             * (ext_ebpf) with 0.0% cross-tenant contamination! */
+            double ebpf_jbd2[MAX_TENANTS] = {0};
+            double ext_ebpf = 0.0;
+            uint64_t ebpf_tx_d = 0;
+            ww_ebpf_drain(&g_ebpf, g_num_tenants, g_fs_bsize, ebpf_jbd2, &ext_ebpf, &ebpf_tx_d);
+            g_external_ebpf_jbd2_bytes += ext_ebpf;
+            g_trailing_ext_ebpf = 0.90 * g_trailing_ext_ebpf + ext_ebpf;
+            if (g_trailing_ext_ebpf < 256.0) g_trailing_ext_ebpf = 0.0;
+
+            double ebpf_sum = 0.0;
+            double trail_ebpf_sum = g_trailing_ext_ebpf;
+            for (int i = 0; i < g_num_tenants; i++) {
+                g_tenants[i].ebpf_causal_jbd2_bytes += ebpf_jbd2[i];
+                g_tenants[i].exact_jbd2_bytes += ebpf_jbd2[i];
+                attrib_jbd2[i] = ebpf_jbd2[i];
+                ebpf_sum += ebpf_jbd2[i];
+                g_tenants[i].trailing_ebpf_jbd2 = 0.90 * g_tenants[i].trailing_ebpf_jbd2 + ebpf_jbd2[i];
+                if (g_tenants[i].trailing_ebpf_jbd2 < 256.0) g_tenants[i].trailing_ebpf_jbd2 = 0.0;
+                trail_ebpf_sum += g_tenants[i].trailing_ebpf_jbd2;
+            }
+
+            /* Apportion bounded ext4 metadata checkpoint writeback proportionally across
+             * causal eBPF shares (including external slot 40); un-tracked external host
+             * data writeback goes strictly to g_shared_bg_overhead_bytes (0% pollution). */
+            double d_rem = d_unacc - ebpf_sum - ext_ebpf;
+            if (d_rem > 0.0) {
+                double ckpt_cap = fmin(d_rem, 0.35 * (ebpf_sum + ext_ebpf + 0.15 * trail_ebpf_sum));
+                double unattr = d_rem - ckpt_cap;
+                if (ckpt_cap > 0.0 && trail_ebpf_sum > 0.0) {
+                    for (int i = 0; i < g_num_tenants; i++) {
+                        if (g_tenants[i].trailing_ebpf_jbd2 > 0.0) {
+                            double part = ckpt_cap * (g_tenants[i].trailing_ebpf_jbd2 / trail_ebpf_sum);
+                            g_tenants[i].prop_jbd2_bytes += part;
+                            attrib_jbd2[i] += part;
+                        }
+                    }
+                    unattr += ckpt_cap * (g_trailing_ext_ebpf / trail_ebpf_sum);
+                } else {
+                    unattr = d_rem;
+                }
+                g_shared_bg_overhead_bytes += ext_ebpf + unattr;
+            } else {
+                g_shared_bg_overhead_bytes += ext_ebpf;
+            }
+        } else if (d_unacc > 0.0) {
             if (active_cnt == 0) {
                 /* Cross-epoch trailing metadata memory: when a paced tenant is deferred in the
                  * gate min-heap during epoch t+1 while its jbd2 commit or overlay2 copy_up
@@ -1804,8 +1870,10 @@ static void *telemetry_thread(void *arg)
         double epoch_s = (double)g_window_ms * 1e-3;
         for (int i = 0; i < g_num_tenants; i++) {
             struct tenant_state *ts = &g_tenants[i];
-            double tot_i = eff_dwb[i] + attrib_jbd2[i];
-            ts->ts_sec_attrib_bytes += tot_i;
+            double tot_i = (g_mode == MODE_PADLL_DYNAMIC)
+                           ? charged_win[i]
+                           : (eff_dwb[i] + attrib_jbd2[i]);
+            ts->ts_sec_attrib_bytes += eff_dwb[i] + attrib_jbd2[i];
             double inst_bps = (epoch_s > 0.0) ? (tot_i / epoch_s) : 0.0;
             ts->ema_demand_bps = 0.85 * ts->ema_demand_bps + 0.15 * inst_bps;
 
@@ -2064,6 +2132,7 @@ int main(int argc, char **argv)
             else if (strcmp(m, "wearwall_fixed_res") == 0) g_mode = MODE_WEARWALL_FIXED_RES;
             else if (strcmp(m, "padll_fixed") == 0) g_mode = MODE_PADLL_FIXED;
             else if (strcmp(m, "padll_diff") == 0) g_mode = MODE_PADLL_DIFF;
+            else if (strcmp(m, "padll_dynamic") == 0) g_mode = MODE_PADLL_DYNAMIC;
             else { fprintf(stderr, "Unknown mode: %s\n", m); return 1; }
         } else if (strcmp(argv[i], "--alpha") == 0 && i + 1 < argc) {
             g_alpha = atof(argv[++i]);
@@ -2095,6 +2164,10 @@ int main(int argc, char **argv)
             g_socket_guard = 0;
         } else if (strcmp(argv[i], "--no-iostat") == 0) {
             g_use_iostat = 0;
+        } else if (strcmp(argv[i], "--ebpf-jbd2") == 0) {
+            g_use_ebpf_jbd2 = 1;
+        } else if (strcmp(argv[i], "--no-ebpf-jbd2") == 0) {
+            g_use_ebpf_jbd2 = 0;
         } else if (strcmp(argv[i], "--no-folio-deinflate") == 0) {
             g_folio_deinflate = 0;
         } else if (strcmp(argv[i], "--no-residual-debit") == 0) {
@@ -2153,6 +2226,10 @@ int main(int argc, char **argv)
 
     memset(g_rls_P, 0, sizeof(g_rls_P));
     for (int i = 0; i < g_num_tenants; i++) g_rls_P[i][i] = 0.25;
+
+    if (g_use_ebpf_jbd2) {
+        (void)ww_ebpf_init(&g_ebpf, g_jbd2_dev);
+    }
 
     uint64_t mmc_wios_b = 0, mmc_wbytes_b = 0, jbd_tx_b = 0;
     uint64_t launch_ns = 0;
@@ -2340,6 +2417,10 @@ int main(int argc, char **argv)
                     snprintf(lprocs, sizeof(lprocs), "%s/cgroup.procs", ldir);
                     FILE *pf = fopen(lprocs, "w");
                     if (pf) { fprintf(pf, "%d\n", (int)pid); fclose(pf); }
+                    if (g_ebpf.active) {
+                        if (ww_ebpf_register_cgroup_path(&g_ebpf, ldir, (uint32_t)i) == 0)
+                            ts->ebpf_cg_registered = 1;
+                    }
                 }
             }
             ts->listener_fd = recv_fd(sv[0]);
@@ -2422,10 +2503,15 @@ int main(int argc, char **argv)
                            (g_mode == MODE_WEARWALL_OPEN) ? "wearwall_open" :
                            (g_mode == MODE_WEARWALL_FIXED_RES) ? "wearwall_fixed_res" :
                            (g_mode == MODE_PADLL_FIXED) ? "padll_fixed" :
-                           (g_mode == MODE_PADLL_DIFF) ? "padll_diff" : "wearwall";
+                           (g_mode == MODE_PADLL_DIFF) ? "padll_diff" :
+                           (g_mode == MODE_PADLL_DYNAMIC) ? "padll_dynamic" : "wearwall";
 
     fprintf(out, "{\n");
     fprintf(out, "  \"mode\": \"%s\",\n", mode_str);
+    fprintf(out, "  \"ebpf_jbd2_active\": %s,\n", g_ebpf.active ? "true" : "false");
+    fprintf(out, "  \"ebpf_jbd2_tx_captured\": %llu,\n", (unsigned long long)g_ebpf.total_tx_captured);
+    fprintf(out, "  \"ebpf_jbd2_blocks_logged\": %llu,\n", (unsigned long long)g_ebpf.total_blocks_logged);
+    fprintf(out, "  \"external_ebpf_jbd2_bytes\": %.1f,\n", g_external_ebpf_jbd2_bytes);
     fprintf(out, "  \"wall_s\": %.4f,\n", (double)(wall_t1 - launch_ns) * 1e-9);
     fprintf(out, "  \"include_data_budget\": %d,\n", g_include_data_budget);
     fprintf(out, "  \"work_conserving\": %d,\n", g_work_conserving);
@@ -2484,6 +2570,7 @@ int main(int argc, char **argv)
         fprintf(out, "      \"exact_task_write_bytes\": %llu,\n", (unsigned long long)ts->exact_task_wbytes);
         fprintf(out, "      \"exact_jbd2_bytes\": %.1f,\n", ts->exact_jbd2_bytes);
         fprintf(out, "      \"prop_jbd2_bytes\": %.1f,\n", ts->prop_jbd2_bytes);
+        fprintf(out, "      \"ebpf_causal_jbd2_bytes\": %.1f,\n", ts->ebpf_causal_jbd2_bytes);
         fprintf(out, "      \"total_attributed_bytes\": %.1f,\n", total_attrib);
         fprintf(out, "      \"notif_count\": %llu,\n", (unsigned long long)ts->notif_count);
         fprintf(out, "      \"paced_count\": %llu,\n", (unsigned long long)ts->paced_count);
@@ -2505,5 +2592,6 @@ int main(int argc, char **argv)
     fprintf(out, "  ]\n");
     fprintf(out, "}\n");
     if (out_path && strcmp(out_path, "-") != 0) fclose(out);
+    ww_ebpf_cleanup(&g_ebpf);
     return 0;
 }

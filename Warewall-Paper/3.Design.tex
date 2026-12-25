@@ -13,12 +13,12 @@ Kernel root compromise, direct raw block access (\texttt{/dev/mmcblk0}), and cro
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.99\textwidth]{fig3_arch}
-\caption{\WEARWALL three-layer architecture. Layer~1 polls 50~ms host block writes, journal commits, and Tier-1 \texttt{cgroup v2 io.stat} (or Tier-2 block-geometry \texttt{/proc/io}). Layer~2 intercepts metadata, sync, and writable-open syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with FD-holder hot-restart. Layer~3 combines direct VFS \texttt{fdatasync} growth checks, 500~ms trailing-score memory, and 50~ms residual feedback (primary) with optional bounded RLS to update token buckets and elastic refill rates.}
+\caption{\WEARWALL three-layer architecture. Layer~1 combines Tier-0 BTF-free in-kernel \texttt{jbd2} eBPF (0 \texttt{clang}/\texttt{libbpf}/BTF, isolating untracked host writers in slot~40) with 50~ms host block counters and Tier-1 \texttt{cgroup v2 io.stat} (or Tier-2 rootless \texttt{/proc/io}). Layer~2 intercepts metadata, sync, and writable-open syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with FD-holder hot-restart. Layer~3 reconciles causal journal bytes and block-layer residuals every 50~ms to update token buckets and elastic refill rates.}
 \label{fig:arch}
 \end{figure*}
 
 Figure~\ref{fig:arch} decouples measurement from enforcement because kernel tracepoints cannot sleep safely and block-layer throttling on \texttt{jbd2} induces priority inversion.
-\bding{182}~\textbf{Layer~1 (50~ms Telemetry)} reads host block writes from \texttt{/sys/block/<dev>/stat}, journal commits from \texttt{/proc/fs/jbd2/*/info}, and per-container data writes via dedicated \texttt{cgroup v2 io.stat} and \texttt{cgroup.procs} in $O(N)$ (or single-pass socket-guarded \texttt{/proc/<pid>/io} on rootless hosts).
+\bding{182}~\textbf{Layer~1 (Tiered 50~ms Telemetry)} reads host block writes from \texttt{/sys/block/<dev>/stat}, per-container data writes via Tier-1 \texttt{cgroup v2 io.stat} in $O(N)$ (or Tier-2 \texttt{/proc/<pid>/io} on rootless hosts), and, when privileged, Tier-0 BTF-free in-kernel \texttt{jbd2} causal journal bytes directly from \texttt{jbd2\_handle\_stats} and \texttt{jbd2\_run\_stats} without kernel BTF.
 \bding{183}~\textbf{Layer~2 (Async Pre-Lock Gate)} delegates selected metadata, sync, and writable-open syscalls via per-container seccomp cBPF to an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} supervisor.
 \bding{184}~\textbf{Layer~3 (Residual Feedback \& Elastic Quotas)} reconciles measured host writes against per-container estimates every 50~ms, debiting exact estimation residuals from token buckets and redistributing idle refill rates.
 Separating strict supervisor invariants from best-effort physical block bounds (Table~\ref{tab:contract}) enables operators to reason precisely about enforcement scope across layers.
@@ -77,6 +77,14 @@ E5 & In elastic mode, partition disjoint donors and borrowers conserving total r
 \end{tabular}
 \end{table}
 
+\noindent\textbf{Tier-0 BTF-free in-kernel \texttt{jbd2} causal attribution.}
+Although stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and disables \texttt{CONFIG\_BPF\_LSM}, it ships with \texttt{CONFIG\_BPF\_SYSCALL=y} and \texttt{CONFIG\_TRACEPOINTS=y}.
+\WEARWALL exploits this via a 318-line pure-C header (\texttt{wearwall\_ebpf\_jbd2.h}, zero \texttt{clang}, zero \texttt{libbpf}, zero BTF) that parses field byte offsets (\texttt{dev}, \texttt{tid}, \texttt{dirtied\_blocks}, \texttt{blocks\_logged}) dynamically at startup from \texttt{/sys/kernel/tracing/events/jbd2/*/format} and emits two loop-free \texttt{BPF\_PROG\_TYPE\_TRACEPOINT} programs directly via \texttt{syscall(\_\_NR\_bpf)} attached across all online CPUs via \texttt{perf\_event\_open()}.
+On \texttt{jbd2\_handle\_stats} ($\sim$35 instructions), the first program looks up \texttt{bpf\_get\_current\_cgroup\_id()} in a 128-entry hash map mapping each supervised container's cgroup inode to slots 0 to 39 (routing all untracked host processes to dedicated external slot~40) and atomically adds \texttt{dirtied\_blocks} into a 256-slot transaction ring indexed by $\texttt{tid}\ \&\ 255$.
+On \texttt{jbd2\_run\_stats} ($\sim$16 instructions), the second program records packed $(\texttt{tid} \ll 32) \mid \texttt{blocks\_logged}$.
+Every 50~ms, Layer~3 drains newly committed transactions, crediting each container with exact causal journal bytes $(\texttt{blocks\_logged} \cdot f_{\text{bsize}}) \cdot (\text{dirty}_i / \text{dirty}_{\text{tot}})$ and isolating external host writes in slot~40 (0\% cross-tenant pollution, \S\ref{sec:eval_attrib}).
+On unprivileged hosts without \texttt{CAP\_BPF}/\texttt{CAP\_PERFMON}, \WEARWALL transparently reverts to Tier-1/2 userspace \texttt{FixedRes}.
+
 \noindent\textbf{Two-tier data accounting with zero-constant folio geometry.}
 When each container occupies a dedicated leaf cgroup scope (standard under Docker, \texttt{containerd}, \texttt{k3s}, and standalone root execution), Tier~1 reads \texttt{cgroup v2 io.stat} \texttt{wbytes} directly in $O(1)$ per container, using the block device's major:minor identifier from \texttt{/sys/block/<dev>/dev}.
 Because \texttt{io.stat} records exact block-layer \texttt{bio} bytes (9.42~KiB/tx on warm \textit{SQLite} WAL vs.\ 9.56~KiB/tx on \texttt{mmcblk0}), Tier~1 eliminates both ARM64 16~KiB folio overcounting and socket/pipe \texttt{wchar} contamination, and is never reduced by any journal floor.
@@ -100,12 +108,10 @@ Layer~3 maintains a 500~ms exponentially decaying \texttt{trailing\_score} per c
 \noindent\textbf{Primary 50~ms residual feedback (\texttt{FixedRes}) and concrete epoch walkthrough.}
 At the end of every 50~ms epoch, Layer~3 computes each container's total attributed writes (data plus apportioned journal residual) and subtracts the provisional cost already pre-deducted at the gate during that epoch, debiting the signed difference directly from token bucket $T_i$ (floored at $-4 B_i$, recording any clipped debt).
 When host bytes are lower than directly accounted bytes in a skewed epoch, the residual clamps to zero and the single-epoch sync remainder shifts into the next epoch.
-Consider one representative 50~ms epoch on Mix~A where \textit{SQLite} completes 22 warm WAL commits, \texttt{SensorLogger} appends two 256~B records, and \texttt{AtomicJSON} executes one atomic replacement while \texttt{mmcblk0} records 359~KiB of host writes.
-Tier-1 \texttt{io.stat} attributes 207~KiB of WAL data to \textit{SQLite}, 12~KiB to \texttt{SensorLogger}, and 4~KiB to \texttt{AtomicJSON}, leaving 136~KiB of unaccounted \texttt{jbd2} traffic.
-Because VFS classification detects zero size/block growth on \textit{SQLite}, \textit{SQLite} receives 0~KiB of the \texttt{jbd2} residual (retaining its full 8.0~MiB/s headroom).
-VFS classification detects size growth on both \texttt{SensorLogger} \texttt{fdatasync} calls (24~KiB prior) alongside \texttt{AtomicJSON}'s create, sync, rename, and directory sync (36~KiB prior), splitting the 136~KiB \texttt{jbd2} residual into 54~KiB for \texttt{SensorLogger} and 82~KiB for \texttt{AtomicJSON}.
-Layer~3 then debits the exact 50~KiB residual difference (86~KiB total minus 36~KiB pre-deducted at the gate) from \texttt{AtomicJSON}'s token bucket so the next atomic save defers until tokens refill.
-Our ablation study (\S\ref{sec:eval_transfer}) shows that this parameter-free 50~ms residual debit with unit scaling ($\lambda_i = 1$, denoted \texttt{FixedRes}) outperforms an optional bounded online RLS variant on both unseen workloads and dynamic regime shifts (settling in 0.2 to 0.3~s). Therefore, we adopt \texttt{FixedRes} as \WEARWALL's primary controller and evaluate bounded Jacobi-PSD RLS only as an optional ablation.
+Consider one representative 50~ms Mix~A epoch where \textit{SQLite} commits 22 warm WAL transactions, \texttt{SensorLogger} appends two 256~B records, and \texttt{AtomicJSON} executes one atomic replacement while \texttt{mmcblk0} records 359~KiB.
+Tier-1 \texttt{io.stat} attributes 207~KiB to \textit{SQLite}, 12~KiB to \texttt{SensorLogger}, and 4~KiB to \texttt{AtomicJSON}, leaving 136~KiB of \texttt{jbd2} traffic.
+Under Tier-0 eBPF (or VFS classification on rootless hosts), \textit{SQLite} receives 0~KiB of \texttt{jbd2} cost while \texttt{SensorLogger} and \texttt{AtomicJSON} receive 54~KiB and 82~KiB, debiting \texttt{AtomicJSON}'s 50~KiB residual difference (86~KiB minus 36~KiB pre-charged) so its next atomic save defers until tokens refill.
+Our ablation (\S\ref{sec:eval_transfer}) confirms that parameter-free 50~ms residual feedback (\texttt{FixedRes}, $\lambda_i = 1$) outperforms optional bounded Jacobi-PSD RLS across unseen workloads and regime shifts.
 
 \subsection{QoS Mode and Elastic Host-Write Caps}
 \label{sec:design_quotas}
@@ -154,6 +160,6 @@ Linux applies \texttt{SIGSTOP} exclusively at userspace return in \texttt{get\_s
 \subsection{Implementation and OCI Runtime Integration}
 \label{sec:design_impl}
 
-We implement \WEARWALL in 2,495 lines of C (\texttt{src/wearwall\_gate.c}, up to 40 containers), 138 lines of C (\texttt{src/wearwall\_fdholder.c}), 164 lines of static C (\texttt{src/wearwall\_shim.c}), and 1,035 lines of C (\texttt{src/workloads.c}), compiling with zero warnings under \texttt{gcc -O2 -Wall -Wextra} on ARM64 Linux 6.18.
+We implement \WEARWALL in 2,595 lines of C (\texttt{src/wearwall\_gate.c}, up to 40 containers), 318 lines of C (\texttt{src/wearwall\_ebpf\_jbd2.h}, BTF-free raw eBPF loader), 138 lines of C (\texttt{src/wearwall\_fdholder.c}), 164 lines of static C (\texttt{src/wearwall\_shim.c}), and 1,035 lines of C (\texttt{src/workloads.c}), compiling with zero warnings under \texttt{gcc -O2 -Wall -Wextra} on ARM64 Linux 6.18.
 For standard Docker and OCI \texttt{overlay2} images, \texttt{wearwall\_gate -{}-daemon-sock} implements OCI \texttt{listenerPath} socket semantics~\cite{linux2026seccomp} while \texttt{wearwall\_shim} stacks beneath \texttt{oci\_stackable\_seccomp.json}, transfers listener FDs via \texttt{SCM\_RIGHTS}, and resolves host PIDs via \texttt{SO\_PEERCRED} (\S\ref{sec:eval_docker}).
-The supervisor requires no kernel patches or \texttt{CAP\_BPF}, needing only read access to \texttt{/sys/block}, \texttt{/proc/fs/jbd2}, and supervised \texttt{io.stat}/\texttt{/proc/<pid>/io} plus matching-UID signal permission for \texttt{O\_SYNC}/\texttt{O\_DIRECT} pulses.
+Tier-0 BTF-free eBPF activates automatically when root (\texttt{CAP\_BPF}/\texttt{CAP\_PERFMON}). On rootless hosts, Tier-1/2 \texttt{FixedRes} requires only read access to \texttt{/sys/block}, \texttt{/proc/fs/jbd2}, and supervised \texttt{io.stat}/\texttt{/proc/<pid>/io}.
