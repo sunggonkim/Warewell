@@ -620,3 +620,20 @@ All achievable local RPi 5 (`Linux 7.4.0-meta_ext+`, 1,384 LOC across 2 new + 34
 | **J10** | Live Linux 7.4 `etcd 3.5.16` 25 Hz Raft WAL | **PASS**: Raft `Put` P99 **`52.41 → 10.10 ms (-80.7%)`**, P50 `4.00 → 2.39 ms`, host writes **`7.809 → 0.703 MiB/s (-91.0%)`** | `exp_meta_ext_v2_dmthin_etcd.json` |
 | **J11** | 12-Hour Overnight Soak | **TIME-GATED**: Deferred per user directive (`"너무 길게 실험 돌리지말자 일단"`); 300 s soak + 2 h `meta_ext-user` soak verified | — |
 | **J12** | Manuscript, Style, DBLP, Double-Blind, Push | **PASS**: `14` pages (12 body + 2 refs), `0` Overfull `\hbox`, `0 finding(s)` (`check_style.py`), `0` errors (`verify_dblp.py`), `0.00%` (`audit_numbers.py`), `DOUBLE_BLIND_CLEAN` | `Warewall-Paper/main.pdf` |
+
+
+---
+
+## §19. `v2.2-FORENSIC-FIX` 5대 폭탄 전수 교정 및 `#9` 프로덕션 커널 재검증 (2026-12-26 23:50)
+
+- **폭탄 ① (`#5` vs `#8` 불일치) 완전 해결:** `#7` `fs/read_write.c` 재진입 가드 + `#8` `include/linux/meta_ext.h` RCU 가드 + `io_kiocb` 256 B `union`을 모두 반영해 `CONFIG_PROVE_LOCKING=n` 프로덕션 커널 **`#9`**를 재빌드·설치·부팅(`uname -a`: `#9 SMP PREEMPT_DYNAMIC`, `lockdep_present: false`).
+- **폭탄 ④ (`io_kiocb` SLUB 320 B 팽창) 완전 해결:** `union { dmabuf_map; meta_timer; }` 패킹 후 `/proc/slabinfo` 실측: **`io_kiocb objsize = 256 B` (0% 팽창)**, **`jbd2_journal_head objsize = 128 B` (0% 팽창)**.
+- **폭탄 ② (`J8` `4× dm-thin` `7.65×` 루프백 이중 캐싱) 논문에서 완전 제거 및 교정:** `losetup --direct-io=on`으로 호스트 이중 캐싱 배제 실측 → **`128.37 vs 32.44 MiB = 3.96×`** (정확한 `4×` 물리 중복), 루프백 QoS `22.60 TPS`는 논문에서 삭제하고 2차 물리 디스크 필요성을 §7에 명시.
+- **폭탄 ③ (`J6` Tier A) & ⑤ (`J2`/`J3`/`J5`/`J7`/`J10`) `#9` 커널 보강 완료:**
+  - `J2`: 500-파일 `OverlayFS copy_up` 폭주 `ovl_copyup_admitted = 500/500`, `copy_up` 속도 **`-96.9%`**, 호스트 쓰기율 **`-95.5%`**.
+  - `J3`: 5종 경로 opcode (`OPENAT`/`WRITEV(RWF_DSYNC)`/`RENAMEAT`/`UNLINKAT`/`MKDIRAT`) + `SQPOLL` (`68.8 → 5,021.9 ms`) + `1,000×` cancel (`io_uring_deferred = 1,095`, 0 위반).
+  - `J5`: `#9` `tmpfs` `0.85% / 28.2 ns/call`; RAM 블록 `/dev/zram0` `N=64` **`12,455.5 fsync ops/s` (`188,331` ops, `48,238` commits at `3,190.3 tx/s`, 0 위반)**.
+  - `J6`: `M=4 × 1,000 ops` 공유 디렉터리 Tier A **`-36.7%`** (`52.66 → 33.33 KiB/op`, 정직 보고).
+  - `J7`: `#9` **`n=3` 인터리빙 × 30초 (95% CI)**: Calibrated `blk-iocost + flushiops=218` **`120.56 ± 5.41 TPS`** (여전히 실패!), `io.max wiops=4` `480.32 ± 55.35 TPS` (`8.22 bg ops/s`) vs `meta_ext-TailGuard` `470.42 ± 58.77 TPS` (**`2.10×` 높은 `17.26 bg ops/s`**), `ElasticFair` **`492.88 ± 59.30 TPS`**.
+  - `J10`: `#9` 실구동 `etcd 3.5.16` **5 / 25 / 50 Hz 스윕**: P99 **`-84.0% / -44.8% / -84.5%`**, 호스트 쓰기 **`-94.1% / -91.7% / -88.3%`**.
+- **정직한 잔여 항목 (외부 하드웨어/장기 시간):** `J9` (`x86_64` PCIe Gen4 NVMe / 2차 물리 디스크 Raw 파티션), `J10` (`RocksDB 9`/`PostgreSQL 16`/3노드 `etcd`), `J11` (12시간 야간 소크).

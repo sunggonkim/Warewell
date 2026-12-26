@@ -58,7 +58,7 @@ For stacked container filesystems (\texttt{OverlayFS}, where \texttt{ovl\_sb->s\
 
 \noindent\textbf{Native \texttt{io\_uring} Detached Soft-\texttt{hrtimer} Deferral.}
 In \texttt{io\_uring/io\_uring.c}, \texttt{meta\_ext\_uring\_admit()} intercepts \texttt{IORING\_OP\_FSYNC}, \texttt{SYNC\_FILE\_RANGE}, \texttt{FALLOCATE}, \texttt{FTRUNCATE}, sync/direct \texttt{WRITE}/\texttt{WRITEV}/\texttt{WRITE\_FIXED}, and path opcodes (\texttt{OPENAT*}, \texttt{RENAMEAT}, \texttt{UNLINKAT}, \texttt{MKDIRAT}), propagating \texttt{SQPOLL} cgroup identity via \texttt{ctx->meta\_cgid}.
-Rather than blocking \texttt{io-wq} worker pools or bloating \texttt{struct io\_kiocb} (which grows by only 8~B to 264~B), delayed SQEs allocate a detached \texttt{kmem\_cache} \texttt{meta\_uring\_timer} armed with \texttt{HRTIMER\_MODE\_REL\_SOFT} and return \texttt{-EIOCBQUEUED} without stalling co-running reads.
+Rather than blocking \texttt{io-wq} worker pools or bloating \texttt{struct io\_kiocb} (where \texttt{meta\_timer} shares a disjoint union with \texttt{dmabuf\_map}, preserving \texttt{sizeof(struct io\_kiocb) == 256~B} and 0\% SLUB slab growth), delayed SQEs allocate a detached \texttt{kmem\_cache} \texttt{meta\_uring\_timer} armed with \texttt{HRTIMER\_MODE\_REL\_SOFT} and return \texttt{-EIOCBQUEUED} without stalling co-running reads.
 Upon expiry, the softirq callback queues \texttt{meta\_ext\_uring\_resume\_tw()} under \texttt{io\_tw\_lock} to free the timer and set \texttt{REQ\_F\_META\_ADMITTED}.
 Ring teardown or \texttt{ASYNC\_CANCEL} synchronizes via an \texttt{atomic\_cmpxchg} cancel handshake (\texttt{meta\_ext\_uring\_cancel\_all()}).
 

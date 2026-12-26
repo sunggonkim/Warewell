@@ -1037,7 +1037,7 @@ index b09e8b208..63d1ba317 100644
  
  /* A superblock's claim on a device, see fs/super.c. */
 diff --git a/include/linux/io_uring_types.h b/include/linux/io_uring_types.h
-index 7a835113e..26234b285 100644
+index 7a835113e..bc8457a65 100644
 --- a/include/linux/io_uring_types.h
 +++ b/include/linux/io_uring_types.h
 @@ -538,6 +538,11 @@ struct io_ring_ctx {
@@ -1068,11 +1068,15 @@ index 7a835113e..26234b285 100644
  };
  
  struct io_tw_req {
-@@ -844,6 +851,7 @@ struct io_kiocb {
+@@ -843,7 +850,10 @@ struct io_kiocb {
+ 	/* custom credentials, valid IFF REQ_F_CREDS is set */
  	const struct cred		*creds;
  	struct io_wq_work		work;
- 	struct dma_buf_io_map		*dmabuf_map;
-+	void				*meta_timer;
+-	struct dma_buf_io_map		*dmabuf_map;
++	union {
++		struct dma_buf_io_map	*dmabuf_map;
++		void			*meta_timer;
++	};
  
  	struct io_big_cqe {
  		u64			extra1;
