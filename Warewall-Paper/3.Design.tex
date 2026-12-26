@@ -99,7 +99,7 @@ In \texttt{Btrfs}, \texttt{btrfs\_add\_\allowbreak delayed\_tree\_ref()} (\textt
 
 \noindent\textbf{Proportional Amplification Settlement.}
 Shared transaction headers (including 8~KiB \texttt{jbd2} descriptor and commit blocks or \texttt{F2FS} checkpoint packs) have no single physical owner.
-Inside BPF, our policies index a 64-slot transaction ring (\texttt{tx\_ring\_map[tx\_seq \& 63]}, up to 8 active cgroups per slot in our edge prototype, with O(1) per-CPU hash scaling to 64+ tenants detailed in \S\ref{sec:discussion}).
+Inside BPF, our policies index a 64-slot transaction ring (\texttt{tx\_ring\_map[tx\_seq \& 63]}, up to 8 active cgroups per slot in our edge prototype, with \texttt{CGRP\_STORAGE} and eager \texttt{bpf\_loop()} scaling to 64+ tenants detailed in \S\ref{sec:discussion}).
 When \texttt{charge\_commit()} reports \texttt{phys\_bytes} for \texttt{tx\_seq} with total dirtied bytes $D_{\text{tx}} = \sum_i d_i$, each participant receives causal share $s_i = \lfloor \text{phys\_bytes} \times d_i / D_{\text{tx}} \rfloor$ and its token bucket is debited by any journal amplification residual $\max(0, s_i - d_i)$ beyond the $d_i$ already debited at \texttt{charge\_dirty()}.
 
 \subsection{Programmable Policies and Write Reduction}\label{sec:design_policies}

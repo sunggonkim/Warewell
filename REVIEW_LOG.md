@@ -577,3 +577,24 @@ Linux 6.18 커널 소스와 블록 단위 정량 상한 모델로 역감사한 �
 3. **차기 실제 구현 단계(`meta_ext v2`)에서 해결할 커널·평가 과제 ([SOSP_BEST_PAPER_PLAN.md](file:///home/bigdatalab/skim/Test/SOSP_BEST_PAPER_PLAN.md) §6에 12대 판정 기준 `J1`–`J12`로 명문화 완료):**
    - 커널 하드닝 5건: ① `open_last_lookups` `LOOKUP_RCU` (`-ECHILD`) 가드 + `CONFIG_LOCKDEP=y` 전용 검증 빌드 분리, ② `OverlayFS` 상위 `ovl_upper_mnt` 어드미션 및 재진입 슬립 방지, ③ `vfs_writev`/`RWF_SYNC` 및 `io_uring` 메타데이터 opcode(`OPENAT*`/`RENAMEAT`/`UNLINKAT`/`MKDIRAT`/`WRITEV`) + per-SQE `hrtimer` (`io-wq` 고갈 방지), ④ 4-FS 비동기 워커(`ext4_end_io_rsv_work`, 공유 `jh` 비트마스크, `xfsaild`, `f2fs_gc`, `btrfs_finish_ordered_io`/`btrfs_sync_log`), ⑤ BPF `tx_ring_map` `4,096`슬롯 + `(tx_seq, cgid)` per-CPU 해시 확장(`N=64`, NVMe `25k tx/s` 무손실).
    - 평가 확장 5건: ⑥ `dm-log-writes` 1,000+ 지점 리플레이 + 휘발성 디스크 캐시 재정렬 모델링 + RPO 롤백 손실 분포 정량화, ⑦ `io.max wiops=4/5/10/20` + `iocost_coef_gen.py` 실측 캘리브레이션 `flushiops` 공개 + iso-background-throughput 파레토 곡선, ⑧ 물리 파티션 `4×` / `dm-thin` (`losetup` 이중 FS 제거, `n=5 × 120 s` 95% CI), ⑨ `x86_64` 멀티코어 PCIe Gen4 NVMe 서버(+ RPi 5 NVMe HAT) 확장성 및 `PostgreSQL`/`RocksDB io_uring`/`etcd`/Docker `overlay2` 실측, ⑩ cgroup 계층별 정책 공존 및 무중단 정책 핫스왑.
+
+
+---
+
+## 17. `meta_ext v2` 플랜 심층 포렌식 감사 반영 및 무타협 SOSP '27 Best-Paper 마스터 플랜 확정 (`v2-FINAL`)
+
+2026-12-26 실시한 `SOSP_BEST_PAPER_PLAN.md` 및 `meta_ext v1` 원고(`0ce550c`)의 Linux 7.4 업스트림 소스 교차 포렌식 감사에서 식별된 **7대 커널·아키텍처·방법론 함정**을 100% 수용하고, 실험 길이·규모에 대한 **어떠한 타협(P1 축소)도 배제한 무타협 SOSP '27 Best-Paper 마스터 플랜**으로 [SOSP_BEST_PAPER_PLAN.md](file:///home/bigdatalab/skim/Test/SOSP_BEST_PAPER_PLAN.md)를 전면 개편했다.
+
+### 17.1 전면 수용·교정한 7대 포렌식 함정
+1. **함정 1 (`T1` — `LOOKUP_RCU` & `mmap` `VMA_LOCK`):** `open_last_lookups()`에서 무조건 `try_to_unlazy(nd)`를 호출하지 않고 RCU-safe `ops->admit()` 조회 후 **`delay_ns > 0`일 때만** 지연 `try_to_unlazy()`(`-ECHILD`) 수행. `mm/memory.c`는 `wp_page_shared()`와 **`do_shared_fault()`** 양쪽을 후킹하고 Linux 6.4–7.4 기본 per-VMA 락(**`FAULT_FLAG_VMA_LOCK`**)에서도 `release_fault_lock(vmf)` 해제 후 0-락 슬립 + `VM_FAULT_RETRY` 처리.
+2. **함정 2 (`T2` — `OverlayFS` NULL & `copy_up` 데드락):** 읽기 전용 `OverlayFS`의 `ovl_upper_mnt(ofs) == NULL` 가드 추가. `mnt_want_write()`/`inode_lock()`을 이미 보유한 `ovl_copy_up_one()` 내부 슬립을 **완전 폐기**하고, 최상위 0-락 VFS 진입점에서 `ovl_dentry_upper(dentry) == NULL` 감지 시 `META_FL_OVL_COPYUP` + `i_size_read(inode)`로 사전 어드미션 완료.
+3. **함정 3 (`T3` — `io_uring` 슬랩 팽창·UAF·`SQPOLL`):** `io_kiocb`에 `struct hrtimer` 직접 내장 및 `req->async_data` 덮어쓰기 폐기 → 8바이트 `meta_timer` 포인터(`sizeof(io_kiocb)` 증가 `≤ 8 B`) + 지연 시에만 전용 `kmem_cache` 동적 할당 + `ctx->meta_timer_list` & `hrtimer_try_to_cancel()`로 취소/종료 UAF 0건 + `io_uring_setup()` 시 `ctx->meta_cgid` 고정으로 `SQPOLL+ATTACH_WQ` cgroup 귀속 100%.
+4. **함정 4 (`T4` — Linux 7.4 `buffered_iomap`, `128 B` `journal_head`, `Btrfs` `btrfs_sync_log`):** Linux 7.4 **`ext4_iomap_writepages()`** `wbc` 전파 및 `ext4_end_io_rsv_work()` 추가. `journal_head`에 `+40 B` 배열 대신 16비트 콤팩트 슬롯 **`u16 b_meta_slots[4]` (8 B)**로 **`sizeof(struct journal_head) == 128 B` (슬랩 팽창 0%)** 유지. Table 6의 `Journal Dirty` vs. `Checkpoint Home-WB` 카운터 완전 분리 및 **`btrfs_sync_log()` + `btrfs_finish_ordered_io()`** 후킹으로 Btrfs `-7.75%` 퇴보 해결(`≥ 1.5–2.0×` 회복).
+5. **함정 5 (`T5` — `LRU_PERCPU_HASH` 폐기 → `65 KiB` Eager `bpf_loop` + `CGRP_STORAGE`):** `LRU_PERCPU_HASH(65536)` + 4,096-슬롯 지연 링의 4중 결함(교차 CPU 누락, 캐시라인 바운싱, 20k tx/s `204.8 ms` 랩어라운드 유실, 64코어 `69.5 MiB` 고정 RAM)을 전면 폐기하고 **`BPF_MAP_TYPE_CGRP_STORAGE` + `jbd2_journal_stop` 핸들 코얼레싱 + 64-슬롯 Eager `bpf_loop()` 정산(`65.0 KiB`, `1,095×` 메모리 절감, 0% 누락/유실)**으로 전면 재설계.
+6. **함정 6 (Pillar 3 & 4 — `find_group_other`, Tier B `jbd2_journal_inode_add_write`, `bpf_link` 핫스왑):** Tier A 일반 파일 지역성 힌트를 `find_group_orlov()`가 아닌 **`find_group_other()` + `ext4_mb_regular_allocator()` `ac_g_ex.fe_group`**으로 교정하고 `M = 1, 2, 4, 8` 실측. Tier B는 `jbd2_journal_inode_add_write()`로 휘발성 캐시 재정렬 방어. `bpf_link` 무중단 핫스왑, 3종 정책 공통 임시 차감액 통일, `scripts/verify_prelock_ast.py` 정적 0-락 검증기 추가.
+7. **함정 7 (팩트·게이트 단일화 및 Ref `[7]` 즉시 교정):**
+   - Linux 6.18 백포트 전제를 폐기하고 ARM64 RPi 5와 `x86_64` NVMe 모두 **단일 Linux 7.4.0**(`~1.3–1.6K LOC`)으로 통일, `flushiops`(7.4 정식)와 `iocost_model_ops`(LKML RFC) 지위 명시.
+   - `iocost_coef_gen.py`가 `flushiops`를 측정하지 않음을 반영해 **`iocost_coef_gen.py`(6개 계수) + 전용 `fio --direct=1 --fsync=1` (`REQ_PREFLUSH|REQ_FUA`) 플러시 벤치마크**로 캘리브레이션 프로토콜 교정.
+   - `v1` §15 게이트 재인덱싱 괴리(본래 `G1`–`G8` 기준 완전 0 / 부분 5 / 미달 3)를 정직하게 기록하고 `J1`–`J12` 단일 마스터 매트릭스로 통합.
+   - **무타협 실험 원칙 확정:** P1 단축안을 모두 거부하고 **`n = 5 × 180 s`**, **2,000+ 적대적 휘발성 캐시 `dm-log-writes` 리플레이**, **12시간 Edge 소크 + 4시간 Cloud NVMe 소크 + 24시간 트레이스 리플레이**, **3종 물리 스토리지(Edge microSD + 2차 USB/M.2 플래시 + Cloud `x86_64` PCIe Gen4 NVMe)**를 전부 필수 게이트로 승격.
+   - 현재 원고의 `paper.bib` Ref `[7]` (`ghigoff2021bmc` → `Yoann Ghigoff, Julien Sopena, Kahina Lazri, Antoine Blin, Gilles Muller`) 및 `7.Discussion.tex`의 구 설계 표현(`LRU_PERCPU_HASH`, `iocost_coef_gen.py` `flushiops`)도 즉시 교정 완료.
