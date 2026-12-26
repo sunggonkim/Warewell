@@ -1,41 +1,76 @@
-\section{Background and Motivation}
-\label{sec:bg}
+\section{Background and Motivation}\label{sec:bg}
 
-\subsection{Why Linux I/O Controllers Miss Shared Metadata}
+\subsection{Shared Metadata Commit Paths in Linux}\label{sec:bg_paths}
 
-Linux \texttt{cgroup v2} provides three mature block-layer controllers: \texttt{io.max} (hard byte/IOPS caps), \texttt{io.latency} (target-latency protection coupled with \texttt{blk-wbt}), and \texttt{blk-iocost} (proportional cost-model scheduling, extended in Linux~7.4 with \texttt{flushiops}~\cite{heo2022iocost,linux2026flushiops}).
-When containers write buffered file data, \texttt{CONFIG\_CGROUP\_WRITEBACK} tags dirty folios with the originating \texttt{blkcg} so background writeback charges the correct cgroup.
+\noindent\textbf{Cross-Context Journal and Checkpoint Convergence.}
+When containerized applications persist state on a shared partition, buffered file data and filesystem metadata traverse separate kernel execution paths.
+Under \texttt{CONFIG\_CGROUP\_WRITEBACK}, Linux tags dirty data folios in the page cache with the originating container's block cgroup (\texttt{blkcg}), allowing background flushers to account for data BIOs accurately~\cite{heo2022iocost,linux2026cgroupv2}.
+In contrast, metadata modifications converge inside shared kernel subsystems whose worker threads execute in the root cgroup.
+In \texttt{ext4}, every \texttt{open(O\_CREAT)}, \texttt{unlink}, \texttt{rename}, \texttt{setxattr}, extent allocation, or \texttt{fsync} joins a single globally active \texttt{jbd2} transaction (\texttt{T\_RUNNING})~\cite{linux2026ext4,park2017ijournaling}.
+When the commit timer expires or any tenant invokes \texttt{fsync}, the \texttt{jbd2} kernel thread writes descriptor blocks, modified metadata blocks, and a commit record, issuing \texttt{REQ\_PREFLUSH} and \texttt{REQ\_FUA} barriers under the root cgroup so a throttled cgroup cannot stall the shared log~\cite{yang2015split}.
 
-Metadata and durability barriers break this model across all major Linux filesystems:
-\begin{itemize}
-  \item \textbf{\texttt{ext4/jbd2}:} Every \texttt{fsync}, \texttt{rename}, \texttt{unlink}, \texttt{setxattr}, or extent allocation joins a single running \texttt{jbd2} transaction. The \texttt{jbd2} kernel thread writes journal blocks, commit records, and \texttt{REQ\_PREFLUSH} barriers under the \emph{root} cgroup so a low-weight tenant cannot stall a shared commit~\cite{yang2015split}. Furthermore, delayed-allocation (\texttt{delalloc}) metadata dirtied by \texttt{kworker} writeback and subsequent clean-buffer checkpoint home writes lose the originating tenant's cgroup identity.
-  \item \textbf{\texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}:} Analogous cross-context convergence occurs in \texttt{XFS}'s Committed Item List (\texttt{xlog\_cil\_push\_work} writing \texttt{iclog}s), \texttt{F2FS}'s global \texttt{cp\_global\_sem} checkpoint serialization~\cite{lee2015f2fs}, and \texttt{Btrfs}'s shared copy-on-write transaction commit.
-\end{itemize}
+\noindent\textbf{Asynchronous Writeback and Multi-Filesystem Analogs.}
+Two asynchronous paths further obscure metadata ownership in \texttt{ext4}.
+First, when a container writes buffered data without calling \texttt{fsync}, delayed allocation (\texttt{delalloc}) defers block allocation until a \texttt{kworker} writeback thread runs \texttt{ext4\_do\_writepages()}, dirtying bitmaps and extent-tree blocks from kernel worker context rather than syscall context.
+Second, after \texttt{jbd2} commits metadata into the journal, those dirty \texttt{buffer\_head}s remain on checkpoint lists until background writeback or \texttt{jbd2} checkpointing flushes them to their home locations on disk.
+Equivalent shared-context convergence governs modern non-\texttt{jbd2} filesystems.
+\texttt{XFS} aggregates log items in memory and flushes them asynchronously via Committed Item List (\CILPUSH) and Active Item List (\texttt{xfsaild}) threads.
+\texttt{F2FS} serializes node-address table (NAT) and segment-information table (SIT) persistence under a global checkpoint semaphore (\texttt{cp\_global\_sem})~\cite{lee2015f2fs}.
+\texttt{Btrfs} batches delayed tree references from multiple writers into shared copy-on-write (CoW) root-tree commits.
 
-\begin{table}[t]
+\begin{figure*}[!t]
 \centering
-\scriptsize
-\resizebox{\columnwidth}{!}{%
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lcccc@{}}
-\toprule
-\textbf{Mechanism} & \textbf{Tenant ID} & \textbf{Exact Cost} & \textbf{Lock-Free} & \textbf{\texttt{io\_uring}/4-FS} \\
-\midrule
-\texttt{cgroup v2 io.max / iocost} & Root only & Block-level & Yes & Block only \\
-\texttt{ext4} mount tuning & None & Global only & No & \texttt{ext4} only \\
-Userspace \texttt{seccomp} (\texttt{meta\_ext-user}) & Syscall & Proxy/eBPF & Yes & No \texttt{io\_uring} \\
-\textbf{\METAEXT (Linux 7.4 \texttt{struct\_ops})} & \textbf{Exact} & \textbf{Causal 4-FS} & \textbf{Yes (0 locks)} & \textbf{Full} \\
-\bottomrule
-\end{tabular}}
-\caption{How \METAEXT resolves the Shared-Metadata Isolation Trilemma compared to block-layer cgroup controllers, filesystem mount options, and userspace syscall interposition.}
-\label{tab:trilemma}
-\end{table}
+\includegraphics[width=0.99\textwidth]{fig2_trilemma.pdf}
+\caption{Anatomical breakdown of the Shared-Metadata Isolation Trilemma across the Linux storage stack. In (a), shared commit workers execute in the root \texttt{blkcg} and blind block controllers. In (b), throttling after VFS/filesystem entry stalls open transactions retaining locks. In (c), userspace \texttt{seccomp\_unotify} incurs 7.28 to 10.42~$\mu$s IPC overhead on \texttt{tmpfs}, misses \texttt{io\_uring} and \texttt{kworker}, and cannot reduce open-loop TBW.}
+\label{fig:trilemma}
+\end{figure*}
 
-\subsection{The Shared-Metadata Isolation Trilemma}
+\subsection{Limits of Block, Filesystem, and Userspace Control}\label{sec:bg_limits}
 
-Table~\ref{tab:trilemma} summarizes why existing layers fail.
-Block-layer controllers operate where physical writes are visible, but after tenant identity has been erased by shared kernel threads.
-Filesystem mount tunables (\texttt{min\_batch\_time}, \texttt{fast\_commit}, \texttt{data=writeback}) operate inside the filesystem, but lack per-tenant policies and therefore delay latency-critical databases alongside noisy add-ons.
-Userspace \texttt{SECCOMP\_RET\_USER\_NOTIF} interposition (\texttt{meta\_ext-user}) preserves tenant identity and avoids kernel locks, but suffers 7--10~$\mu$s user-kernel round-trip overhead on every trapped call, cannot intercept \texttt{io\_uring} rings without blocking submission, and cannot observe \texttt{kworker} \texttt{delalloc} or checkpoint home writeback.
+Figure~\ref{fig:trilemma} illustrates why no existing layer in Linux can isolate shared metadata traffic without collateral damage.
 
-To achieve both low-overhead isolation and physical TBW reduction without priority inversion, the kernel must \emph{separate where it observes cost from where it enforces backpressure}, while exposing policy decisions to programmable eBPF.
+\noindent\textbf{Block-Layer Identity Erasure.}
+As shown in Figure~\ref{fig:trilemma}(a), block controllers including \texttt{io.max}, \texttt{io.latency} paired with \texttt{blk-wbt}, \texttt{BFQ}~\cite{valente2010bfq}, and \texttt{blk-iocost}~\cite{heo2022iocost} inspect the \texttt{blkcg} attached to each submitted \texttt{bio} (\ding{182}).
+Even though Linux~7.4 extends \texttt{blk-iocost} with a \texttt{flushiops} cost parameter for \texttt{REQ\_PREFLUSH} barriers~\cite{linux2026flushiops}, \texttt{jbd2} and filesystem checkpoint workers submit their journal writes and cache flushes from the root cgroup.
+Furthermore, \texttt{blk-iocost}'s built-in device profiles default \texttt{flushiops} to zero and target high-IOPS SSDs unless manually calibrated per flash controller.
+Consequently, metadata-intensive containers evade cgroup accounting while saturating the flash translation layer (FTL) queue.
+
+\noindent\textbf{Post-Entry Lock Priority Inversion.}
+A tempting kernel fix is to propagate the caller's \texttt{blkcg} directly onto \texttt{jbd2} or checkpoint \texttt{bio}s, or to sleep inside existing Linux Security Module (\texttt{BPF\_LSM}) hooks.
+As shown in Figure~\ref{fig:trilemma}(b), both approaches fail due to lock ordering (\ding{183}).
+Linux provides no LSM hook on \texttt{fsync} or \texttt{sync\_file\_range}, and path/inode LSM hooks (\texttt{security\_path\_unlink}, \texttt{security\_path\_rename}) fire \emph{after} VFS acquires \texttt{mnt\_want\_write()} superblock protection, parent \texttt{inode\_lock()}, or \texttt{lock\_rename()}~\cite{anjali2025lockscope}.
+Delaying a thread after it enters \texttt{T\_RUNNING} or acquires directory mutexes prevents \texttt{jbd2} from closing the running transaction, stalling compliant foreground databases blocked on \texttt{j\_state\_lock}~\cite{jiang2024syncsync}.
+
+\noindent\textbf{Userspace \texttt{seccomp\_unotify} Structural Walls.}
+Our stock-kernel prototype (\METAUSER) avoids kernel locks by trapping metadata syscalls at userspace entry via \texttt{SECCOMP\_RET\_USER\_NOTIF}~\cite{linux2026seccomp,matsumoto2024bypass4netns}.
+As shown in Figure~\ref{fig:trilemma}(c), userspace interposition encounters four structural walls (\ding{184}).
+First, \texttt{seccomp} filters are monotonic and incur a dual context-switch IPC round-trip on every trapped syscall, degrading high-rate in-memory \texttt{tmpfs} workloads and fast NVMe flushes.
+Second, modern asynchronous engines using \texttt{io\_uring}~\cite{axboe2019iouring} submit \texttt{IORING\_OP\_FSYNC} and \texttt{OPENAT} operations via shared ring buffers without issuing per-operation syscalls, bypassing \texttt{seccomp} completely.
+Third, userspace supervisors cannot track asynchronous \texttt{kworker} delayed-allocation metadata or clean-buffer checkpoint home writes.
+Fourth, syscall rate pacing only stretches operations over time.
+For non-droppable open-loop workloads that must complete 100\% of offered updates, every update still triggers a full journal commit and flash barrier (83.3~KiB/op on \texttt{ext4}).
+
+\subsection{Quantitative Characterization on Linux 7.4}\label{sec:bg_quant}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.99\columnwidth]{fig3_motivation.pdf}
+\caption{Userspace fast-path cost and \texttt{ext4} mount-tuning tail latency on Raspberry Pi~5. In (a), \METAUSER's \texttt{seccomp\_unotify} round-trip adds 7,280 to 10,420~ns per call versus 13.7~ns for \METAEXT. In (b), global \texttt{ext4} commit batching (\texttt{min\_batch\_time=15000}) and \texttt{fast\_commit} double \textit{SQLite} P99 tail latency.}
+\label{fig:motivation}
+\end{figure}
+
+Figure~\ref{fig:motivation} demonstrates why userspace syscall trapping and global filesystem mount options fail to substitute for a tenant-aware kernel abstraction.
+
+\noindent\textbf{The Userspace IPC Overhead Cliff.}
+Figure~\ref{fig:motivation}(a) compares per-call fast-path overhead on Raspberry Pi~5.
+Trapping a syscall through \texttt{SECCOMP\_RET\_USER\_NOTIF} in \METAUSER costs 7,280~ns at P50 (and 10,420~ns mean when resolving file paths in userspace to exempt \texttt{tmpfs}).
+On a 90,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle (270,000 calls/s), a 7.3~$\mu$s per-call trap saturates an entire CPU core in IPC overhead alone.
+In contrast, checking \texttt{!sb || !sb->s\_bdev} inside the kernel in \METAEXT adds 13.7~ns per VFS call, reducing fast-path overhead by 531$\times$.
+
+\noindent\textbf{Failure of Global Filesystem Mount Tunables.}
+Operators frequently attempt to amortize metadata commits using \texttt{ext4} mount options~\cite{linux2026ext4,shirwadkar2024fastcommit}.
+Figure~\ref{fig:motivation}(b) evaluates four matched \texttt{ext4} mount configurations over physical flash (\DIRECTIO, fresh \texttt{mkfs.ext4} per run, 20~s) with \textit{SQLite} co-located alongside a 60~Hz \texttt{AtomicJSON} writer.
+Default \texttt{ext4} (\texttt{data=ordered}) yields 54.88~TPS and 32.32~ms P99 (6.58~MiB/s host writes), while \texttt{data=writeback} yields a nearly identical 56.85~TPS and 30.91~ms P99 (6.48~MiB/s).
+Setting \texttt{min\_batch\_time=15000} causes \texttt{jbd2} to batch commits for 15~ms across \emph{all} tenants indiscriminately, lowering \textit{SQLite} throughput to 50.88~TPS and inflating P99 latency by 2.20$\times$ to 71.15~ms.
+Enabling \texttt{fast\_commit}~\cite{shirwadkar2024fastcommit} modestly raises throughput to 63.77~TPS (5.90~MiB/s), yet still inflates \textit{SQLite} P99 by 2.15$\times$ to 69.40~ms as contending add-on \texttt{rename} and directory \texttt{fsync} operations fall back to full commits or serialize behind shared fast-commit queues.
+Thus, resolving the trilemma requires tenant-selective pre-lock admission paired with cross-context kernel charging.

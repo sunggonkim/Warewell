@@ -1,0 +1,101 @@
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cUnprot}{HTML}{1F2937}
+\definecolor{cWearA}{HTML}{8FB4E3}
+\definecolor{cWearB}{HTML}{E05A1E}
+
+\begin{document}
+\begin{tikzpicture}
+% (a) Open-Loop 100% Completion Physical TBW (MiB)
+\begin{axis}[
+    name=s1,
+    width=5.5cm, height=3.5cm,
+    ybar=0pt,
+    bar width=13pt,
+    ymin=0, ymax=78,
+    ytick={0,25,50,75},
+    ylabel={Physical TBW (MiB, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3},
+    xticklabels={Unprot.,Tier A (1T),\textbf{Tier B (1s)}},
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.28,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(a) Open-Loop 750/750 Ops TBW},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,61.01)};
+\addplot[ybar, bar shift=0pt, fill=cWearA, postaction={pattern=north east lines}, draw=black!85] coordinates {(2,64.58)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(3,5.07)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,61.01) {61.01};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,64.58) {64.58};
+\node[font=\scriptsize\bfseries, text=cWearB!90!black, anchor=south] at (axis cs:3,5.07) {5.07 (12.0$\times$)};
+\end{axis}
+
+% (b) 300 s Soak SQLite Throughput (Single Unit: TPS)
+\begin{axis}[
+    name=s2,
+    at={(s1.outer east)}, anchor=outer west, xshift=0.35cm,
+    width=5.1cm, height=3.5cm,
+    ybar=0pt,
+    bar width=16pt,
+    ymin=0, ymax=760,
+    ytick={0,200,400,600},
+    ylabel={SQLite TPS ($\uparrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2},
+    xticklabels={Unprotected,\textbf{\texttt{WearBudget}}},
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.42,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(b) 300 s Soak SQLite TPS},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,188.28)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(2,587.37)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,188.3) {188.3};
+\node[font=\scriptsize\bfseries, text=cWearB!90!black, anchor=south] at (axis cs:2,587.4) {587.4 (3.12$\times$)};
+\end{axis}
+
+% (c) 300 s Soak Cumulative Host Writes (Single Unit: Binary GiB)
+\begin{axis}[
+    name=s3,
+    at={(s2.outer east)}, anchor=outer west, xshift=0.35cm,
+    width=5.1cm, height=3.5cm,
+    ybar=0pt,
+    bar width=16pt,
+    ymin=0, ymax=2.75,
+    ytick={0,0.8,1.6,2.4},
+    ylabel={Total Host Writes (GiB, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2},
+    xticklabels={Unprotected,\textbf{\texttt{WearBudget}}},
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.42,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(c) 300 s Soak Flash Writes},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,2.126)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(2,1.498)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,2.126) {2.13 GiB};
+\node[font=\scriptsize\bfseries, text=cWearB!90!black, anchor=south] at (axis cs:2,1.498) {1.50 GiB};
+\end{axis}
+\end{tikzpicture}
+\end{document}

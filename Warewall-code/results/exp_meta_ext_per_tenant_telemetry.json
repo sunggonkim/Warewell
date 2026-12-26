@@ -1,0 +1,1232 @@
+{
+  "g1": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 2,
+      "total_commit_bytes": 274432,
+      "total_flushes": 2
+    },
+    "tenants": {
+      "8096": {
+        "dirty_bytes": 36864,
+        "kworker_bytes": 4096,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 84898,
+        "admit_calls": 2,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 57344,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 28672,
+        "committed_bytes": 35840,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 28672,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 10612,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 20480,
+        "kworker_bytes": 16384,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 31837,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 40960,
+        "kworker_bytes": 40960,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 106123,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 5120,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g3_tier_a_strict_posix": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_wearbudget.bpf.o",
+    "global": {
+      "total_commits": 1502,
+      "total_commit_bytes": 61194240,
+      "total_flushes": 1502
+    },
+    "tenants": {
+      "534": {
+        "dirty_bytes": 126976,
+        "kworker_bytes": 69632,
+        "ckpt_home_bytes": 57344,
+        "committed_bytes": 82279,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 4812800,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 2347008,
+        "committed_bytes": 2992973,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 16384,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 9557,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7180": {
+        "dirty_bytes": 49152,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 24576,
+        "committed_bytes": 30173,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1891": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 5006,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 131072,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 65536,
+        "committed_bytes": 79931,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8153": {
+        "dirty_bytes": 91873280,
+        "kworker_bytes": 6135808,
+        "ckpt_home_bytes": 45826048,
+        "committed_bytes": 57737865,
+        "admit_calls": 3001,
+        "delayed_calls": 2998,
+        "delay_ns_total": 492446791843,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 409600,
+        "kworker_bytes": 167936,
+        "ckpt_home_bytes": 196608,
+        "committed_bytes": 256143,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g3_tier_b_rpo_1000ms": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_wearbudget.bpf.o",
+    "global": {
+      "total_commits": 39,
+      "total_commit_bytes": 2121728,
+      "total_flushes": 39
+    },
+    "tenants": {
+      "8153": {
+        "dirty_bytes": 3190784,
+        "kworker_bytes": 143360,
+        "ckpt_home_bytes": 1589248,
+        "committed_bytes": 1932629,
+        "admit_calls": 3001,
+        "delayed_calls": 1485,
+        "delay_ns_total": 36549776788,
+        "rpo_suppressed": 1462
+      },
+      "7294": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 4840,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 335872,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 163840,
+        "committed_bytes": 184220,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 0,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 0,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g5_btrfs_meta_ext_tailguard": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 2389,
+      "total_commit_bytes": 30019584,
+      "total_flushes": 2389
+    },
+    "tenants": {
+      "8324": {
+        "dirty_bytes": 6897664,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 363024,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7180": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 8192,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8267": {
+        "dirty_bytes": 376832,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 0,
+        "admit_calls": 1,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 22593536,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 9981952,
+        "committed_bytes": 29433999,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 196608,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 90112,
+        "committed_bytes": 177492,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 16384,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 20479,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g5_ext4_meta_ext_tailguard": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 5108,
+      "total_commit_bytes": 73957376,
+      "total_flushes": 5108
+    },
+    "tenants": {
+      "1": {
+        "dirty_bytes": 35274752,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 17510400,
+        "committed_bytes": 50726687,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 188416,
+        "kworker_bytes": 118784,
+        "ckpt_home_bytes": 69632,
+        "committed_bytes": 145634,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 659456,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 315392,
+        "committed_bytes": 611655,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7180": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 8192,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8267": {
+        "dirty_bytes": 23281664,
+        "kworker_bytes": 7802880,
+        "ckpt_home_bytes": 11354112,
+        "committed_bytes": 18753606,
+        "admit_calls": 3517,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 24576,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 27306,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8324": {
+        "dirty_bytes": 3932160,
+        "kworker_bytes": 167936,
+        "ckpt_home_bytes": 1949696,
+        "committed_bytes": 2230183,
+        "admit_calls": 187,
+        "delayed_calls": 181,
+        "delay_ns_total": 19568294183,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g5_f2fs_meta_ext_tailguard": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 4171,
+      "total_commit_bytes": 312479744,
+      "total_flushes": 4171
+    },
+    "tenants": {
+      "7237": {
+        "dirty_bytes": 20480,
+        "kworker_bytes": 16384,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 22937,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8267": {
+        "dirty_bytes": 4509696,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 0,
+        "admit_calls": 4378,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 55222272,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 26660864,
+        "committed_bytes": 60313596,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 8192,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 184320,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 81920,
+        "committed_bytes": 157284,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8324": {
+        "dirty_bytes": 1470464,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 0,
+        "admit_calls": 479,
+        "delayed_calls": 472,
+        "delay_ns_total": 18029607515,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 0,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g5_xfs_meta_ext_tailguard": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 5328,
+      "total_commit_bytes": 55983216,
+      "total_flushes": 5328
+    },
+    "tenants": {
+      "8324": {
+        "dirty_bytes": 895736,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 778644,
+        "admit_calls": 539,
+        "delayed_calls": 526,
+        "delay_ns_total": 18880033935,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 188416,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 86016,
+        "committed_bytes": 169300,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 8192,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8267": {
+        "dirty_bytes": 408504,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 407096,
+        "admit_calls": 3735,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 49152,
+        "kworker_bytes": 24576,
+        "ckpt_home_bytes": 24576,
+        "committed_bytes": 30720,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 39806440,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 19501056,
+        "committed_bytes": 54259136,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g7_meta_ext_elasticfair": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_elasticfair.bpf.o",
+    "global": {
+      "total_commits": 2141,
+      "total_commit_bytes": 83615744,
+      "total_flushes": 2141
+    },
+    "tenants": {
+      "1": {
+        "dirty_bytes": 1228800,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 614400,
+        "committed_bytes": 1178755,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 4096,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 5006,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 487424,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 237568,
+        "committed_bytes": 282079,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 42545152,
+        "kworker_bytes": 1994752,
+        "ckpt_home_bytes": 20803584,
+        "committed_bytes": 25410339,
+        "admit_calls": 1769,
+        "delayed_calls": 1591,
+        "delay_ns_total": 37633348198,
+        "rpo_suppressed": 0
+      },
+      "9350": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 0,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8837": {
+        "dirty_bytes": 42528768,
+        "kworker_bytes": 1355776,
+        "ckpt_home_bytes": 19378176,
+        "committed_bytes": 26985125,
+        "admit_calls": 1905,
+        "delayed_calls": 1676,
+        "delay_ns_total": 38726452983,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 12288,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 9830,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8723": {
+        "dirty_bytes": 40091648,
+        "kworker_bytes": 11444224,
+        "ckpt_home_bytes": 19775488,
+        "committed_bytes": 29634057,
+        "admit_calls": 22500,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g7_meta_ext_tailguard": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 1129,
+      "total_commit_bytes": 35520512,
+      "total_flushes": 1129
+    },
+    "tenants": {
+      "8837": {
+        "dirty_bytes": 9977856,
+        "kworker_bytes": 462848,
+        "ckpt_home_bytes": 4866048,
+        "committed_bytes": 5865835,
+        "admit_calls": 350,
+        "delayed_calls": 330,
+        "delay_ns_total": 41478445507,
+        "rpo_suppressed": 0
+      },
+      "7180": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 4681,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 9170944,
+        "kworker_bytes": 331776,
+        "ckpt_home_bytes": 4534272,
+        "committed_bytes": 5406187,
+        "admit_calls": 405,
+        "delayed_calls": 386,
+        "delay_ns_total": 40659850081,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 4096,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 4608,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 471040,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 225280,
+        "committed_bytes": 274371,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 196608,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 98304,
+        "committed_bytes": 186178,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 12288,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 9557,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 28672,
+        "kworker_bytes": 16384,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 24386,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8723": {
+        "dirty_bytes": 31981568,
+        "kworker_bytes": 11382784,
+        "ckpt_home_bytes": 15831040,
+        "committed_bytes": 23691196,
+        "admit_calls": 22461,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g7_meta_ext_tailguard_20hz": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_tailguard.bpf.o",
+    "global": {
+      "total_commits": 666,
+      "total_commit_bytes": 23392256,
+      "total_flushes": 666
+    },
+    "tenants": {
+      "7994": {
+        "dirty_bytes": 335872,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 155648,
+        "committed_bytes": 203193,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 16384,
+        "kworker_bytes": 8192,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 14043,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 6197248,
+        "kworker_bytes": 225280,
+        "ckpt_home_bytes": 3055616,
+        "committed_bytes": 3706238,
+        "admit_calls": 262,
+        "delayed_calls": 259,
+        "delay_ns_total": 30247994661,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 6144,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 24576,
+        "kworker_bytes": 12288,
+        "ckpt_home_bytes": 12288,
+        "committed_bytes": 20480,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8723": {
+        "dirty_bytes": 21856256,
+        "kworker_bytes": 8302592,
+        "ckpt_home_bytes": 10747904,
+        "committed_bytes": 15308025,
+        "admit_calls": 670,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8837": {
+        "dirty_bytes": 6868992,
+        "kworker_bytes": 241664,
+        "ckpt_home_bytes": 3416064,
+        "committed_bytes": 4076990,
+        "admit_calls": 206,
+        "delayed_calls": 203,
+        "delay_ns_total": 30351586852,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 73728,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 36864,
+        "committed_bytes": 56874,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g7_meta_ext_wearbudget_tiera": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_wearbudget.bpf.o",
+    "global": {
+      "total_commits": 1145,
+      "total_commit_bytes": 35835904,
+      "total_flushes": 1145
+    },
+    "tenants": {
+      "8837": {
+        "dirty_bytes": 9879552,
+        "kworker_bytes": 262144,
+        "ckpt_home_bytes": 4820992,
+        "committed_bytes": 5860751,
+        "admit_calls": 435,
+        "delayed_calls": 431,
+        "delay_ns_total": 44405775195,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 16384,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 10284,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 147456,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 73728,
+        "committed_bytes": 145270,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 36864,
+        "kworker_bytes": 16384,
+        "ckpt_home_bytes": 12288,
+        "committed_bytes": 30281,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8723": {
+        "dirty_bytes": 32284672,
+        "kworker_bytes": 11513856,
+        "ckpt_home_bytes": 15929344,
+        "committed_bytes": 24062122,
+        "admit_calls": 25995,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 9076736,
+        "kworker_bytes": 335872,
+        "ckpt_home_bytes": 4517888,
+        "committed_bytes": 5253941,
+        "admit_calls": 399,
+        "delayed_calls": 395,
+        "delay_ns_total": 43570859191,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 647168,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 303104,
+        "committed_bytes": 384727,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 49152,
+        "kworker_bytes": 28672,
+        "ckpt_home_bytes": 20480,
+        "committed_bytes": 34444,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1891": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 4642,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g7_meta_ext_wearbudget_tierb": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_wearbudget.bpf.o",
+    "global": {
+      "total_commits": 992,
+      "total_commit_bytes": 29466624,
+      "total_flushes": 992
+    },
+    "tenants": {
+      "1": {
+        "dirty_bytes": 98304,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 49152,
+        "committed_bytes": 63079,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7180": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 4551,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "534": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 4096,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 4642,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 4919296,
+        "kworker_bytes": 212992,
+        "ckpt_home_bytes": 2301952,
+        "committed_bytes": 2931251,
+        "admit_calls": 3638,
+        "delayed_calls": 1821,
+        "delay_ns_total": 42224922945,
+        "rpo_suppressed": 1774
+      },
+      "8837": {
+        "dirty_bytes": 4771840,
+        "kworker_bytes": 200704,
+        "ckpt_home_bytes": 2088960,
+        "committed_bytes": 3010412,
+        "admit_calls": 2857,
+        "delayed_calls": 1910,
+        "delay_ns_total": 42191657405,
+        "rpo_suppressed": 908
+      },
+      "8723": {
+        "dirty_bytes": 30806016,
+        "kworker_bytes": 11321344,
+        "ckpt_home_bytes": 15265792,
+        "committed_bytes": 22901321,
+        "admit_calls": 26174,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "9350": {
+        "dirty_bytes": 86016,
+        "kworker_bytes": 8192,
+        "ckpt_home_bytes": 20480,
+        "committed_bytes": 69764,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 4527,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 516096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 253952,
+        "committed_bytes": 276066,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 16384,
+        "kworker_bytes": 8192,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 13349,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "9293": {
+        "dirty_bytes": 167936,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 65536,
+        "committed_bytes": 109687,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      }
+    }
+  },
+  "g7_meta_ext_wearbudget_tierb_20hz": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_wearbudget.bpf.o",
+    "global": {
+      "total_commits": 662,
+      "total_commit_bytes": 23924736,
+      "total_flushes": 662
+    },
+    "tenants": {
+      "7180": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 5734,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8837": {
+        "dirty_bytes": 7725056,
+        "kworker_bytes": 282624,
+        "ckpt_home_bytes": 3825664,
+        "committed_bytes": 4635074,
+        "admit_calls": 247,
+        "delayed_calls": 176,
+        "delay_ns_total": 30162770140,
+        "rpo_suppressed": 57
+      },
+      "534": {
+        "dirty_bytes": 24576,
+        "kworker_bytes": 16384,
+        "ckpt_home_bytes": 8192,
+        "committed_bytes": 20176,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8723": {
+        "dirty_bytes": 20385792,
+        "kworker_bytes": 7577600,
+        "ckpt_home_bytes": 10014720,
+        "committed_bytes": 14240769,
+        "admit_calls": 670,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 90112,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 45056,
+        "committed_bytes": 73166,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 454656,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 217088,
+        "committed_bytes": 271548,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 20480,
+        "kworker_bytes": 8192,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 18313,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7294": {
+        "dirty_bytes": 4096,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 0,
+        "committed_bytes": 4577,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 7745536,
+        "kworker_bytes": 278528,
+        "ckpt_home_bytes": 3829760,
+        "committed_bytes": 4655057,
+        "admit_calls": 340,
+        "delayed_calls": 184,
+        "delay_ns_total": 30223306426,
+        "rpo_suppressed": 142
+      }
+    }
+  },
+  "g7_meta_ext_wearbudget_tierb_soak": {
+    "policy": "/home/bigdatalab/skim/Test/Warewall-code/meta_ext_bpf/bpf_wearbudget.bpf.o",
+    "global": {
+      "total_commits": 1506,
+      "total_commit_bytes": 64393216,
+      "total_flushes": 1506
+    },
+    "tenants": {
+      "7294": {
+        "dirty_bytes": 81920,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 40960,
+        "committed_bytes": 46384,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1891": {
+        "dirty_bytes": 8192,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 4096,
+        "committed_bytes": 4681,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7237": {
+        "dirty_bytes": 221184,
+        "kworker_bytes": 90112,
+        "ckpt_home_bytes": 102400,
+        "committed_bytes": 131137,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8837": {
+        "dirty_bytes": 27107328,
+        "kworker_bytes": 749568,
+        "ckpt_home_bytes": 11673600,
+        "committed_bytes": 17533522,
+        "admit_calls": 21679,
+        "delayed_calls": 14274,
+        "delay_ns_total": 269342077170,
+        "rpo_suppressed": 6931
+      },
+      "534": {
+        "dirty_bytes": 40960,
+        "kworker_bytes": 20480,
+        "ckpt_home_bytes": 20480,
+        "committed_bytes": 23343,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8723": {
+        "dirty_bytes": 35635200,
+        "kworker_bytes": 11132928,
+        "ckpt_home_bytes": 17694720,
+        "committed_bytes": 25593787,
+        "admit_calls": 176985,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "1": {
+        "dirty_bytes": 663552,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 331776,
+        "committed_bytes": 391222,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7994": {
+        "dirty_bytes": 2813952,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 1376256,
+        "committed_bytes": 1603879,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "7180": {
+        "dirty_bytes": 32768,
+        "kworker_bytes": 0,
+        "ckpt_home_bytes": 16384,
+        "committed_bytes": 18344,
+        "admit_calls": 0,
+        "delayed_calls": 0,
+        "delay_ns_total": 0,
+        "rpo_suppressed": 0
+      },
+      "8780": {
+        "dirty_bytes": 29728768,
+        "kworker_bytes": 815104,
+        "ckpt_home_bytes": 13000704,
+        "committed_bytes": 18997005,
+        "admit_calls": 27322,
+        "delayed_calls": 13513,
+        "delay_ns_total": 270215493161,
+        "rpo_suppressed": 13364
+      }
+    }
+  }
+}

@@ -364,9 +364,111 @@
 
 @inproceedings{zussman2025cacheext,
   title     = {{cache\_ext}: Customizing the Page Cache with {eBPF}},
-  author    = {Zussman, Tal and Zarkadas, Ioannis and Carreira, Joao and Cidon, Asaf},
+  author    = {Zussman, Tal and Zarkadas, Ioannis and Carin, Jeremy and Cheng, Andrew and Franke, Hubertus and Pfefferle, Jonas and Cidon, Asaf},
   booktitle = {Proceedings of the 31st ACM Symposium on Operating Systems Principles (SOSP)},
   year      = {2025}
+}
+
+@inproceedings{chidambaram2013optfs,
+  title     = {Optimistic Crash Consistency},
+  author    = {Chidambaram, Vijay and Pillai, Thanumalayan Sankaranarayana and Arpaci-Dusseau, Andrea C. and Arpaci-Dusseau, Remzi H.},
+  booktitle = {Proceedings of the 24th ACM Symposium on Operating Systems Principles (SOSP)},
+  pages     = {228--243},
+  year      = {2013}
+}
+
+@inproceedings{mohan2018crashmonkey,
+  title     = {Finding Crash-Consistency Bugs with Bounded Black-Box Crash Testing},
+  author    = {Mohan, Jayashree and Martinez, Ashlie and Ponnapalli, Soujanya and Raju, Pandian and Chidambaram, Vijay},
+  booktitle = {Proceedings of the 13th USENIX Symposium on Operating Systems Design and Implementation (OSDI)},
+  pages     = {33--50},
+  year      = {2018}
+}
+
+@inproceedings{zhong2022xrp,
+  title     = {{XRP}: In-Kernel Storage Functions with {eBPF}},
+  author    = {Zhong, Yuhong and Li, Haoyu and Wu, Yu Jian and Zarkadas, Ioannis and Tao, Jeffrey and Mesterhazy, Evan and Makris, Michael and Yang, Junfeng and Tai, Amy and Stutsman, Ryan and Cidon, Asaf},
+  booktitle = {Proceedings of the 16th USENIX Symposium on Operating Systems Design and Implementation (OSDI)},
+  pages     = {375--393},
+  year      = {2022}
+}
+
+@inproceedings{kaffes2021syrup,
+  title     = {Syrup: User-Defined Scheduling Across the Stack},
+  author    = {Kaffes, Kostis and Humphries, Jack Tigar and Mazi{\`e}res, David and Kozyrakis, Christos},
+  booktitle = {Proceedings of the 28th ACM Symposium on Operating Systems Principles (SOSP)},
+  pages     = {605--620},
+  year      = {2021}
+}
+
+@inproceedings{ghigoff2021bmc,
+  title     = {{BMC}: Accelerating Memcached using Safe In-Kernel Caching and Pre-Stack Processing},
+  author    = {Ghigoff, Yoann and Sopena, Julien and Kahiopoulos, Konstantinos and Muller, Gilles},
+  booktitle = {Proceedings of the 18th USENIX Symposium on Networked Systems Design and Implementation (NSDI)},
+  pages     = {487--501},
+  year      = {2021}
+}
+
+@misc{linux2024schedext,
+  title        = {Extensible Scheduler Class ({sched\_ext})},
+  author       = {Heo, Tejun and Vernet, David and Righi, Andrea and Min, Changwoo},
+  year         = {2024},
+  howpublished = {Linux Kernel 6.12, \texttt{kernel/sched/ext.c}}
+}
+
+@inproceedings{pillai2017ccfs,
+  title     = {Application Crash Consistency and Performance with {CCFS}},
+  author    = {Pillai, Thanumalayan Sankaranarayana and Alagappan, Ramnatthan and Lu, Lanyue and Chidambaram, Vijay and Arpaci-Dusseau, Andrea C. and Arpaci-Dusseau, Remzi H.},
+  booktitle = {Proceedings of the 15th USENIX Conference on File and Storage Technologies (FAST)},
+  pages     = {181--196},
+  year      = {2017}
+}
+
+@inproceedings{kang2015spanfs,
+  title     = {{SpanFS}: A Scalable File System on Fast Storage Devices},
+  author    = {Kang, Junbin and Zhang, Benlong and Wo, Tianyu and Yu, Weiren and Du, Lian and Ma, Shuai and Huai, Jinpeng},
+  booktitle = {Proceedings of the 2015 USENIX Annual Technical Conference (USENIX ATC)},
+  pages     = {249--261},
+  year      = {2015}
+}
+
+@inproceedings{bhat2021scalefs,
+  title     = {Scaling a File System to Many Cores Using an Operation Log},
+  author    = {Bhat, Srivatsa S. and Eqbal, Rasha and Clements, Austin T. and Kaashoek, M. Frans and Zeldovich, Nickolai},
+  booktitle = {Proceedings of the 28th ACM Symposium on Operating Systems Principles (SOSP)},
+  pages     = {69--86},
+  year      = {2021}
+}
+
+@inproceedings{nightingale2006rethink,
+  title     = {Rethink the Sync},
+  author    = {Nightingale, Edmund B. and Veeraraghavan, Kaushik and Chen, Peter M. and Flinn, Jason},
+  booktitle = {Proceedings of the 7th USENIX Symposium on Operating Systems Design and Implementation (OSDI)},
+  pages     = {1--14},
+  year      = {2006}
+}
+
+@inproceedings{chidambaram2012nojournal,
+  title     = {Consistency Without Ordering},
+  author    = {Chidambaram, Vijay and Sharma, Tushar and Arpaci-Dusseau, Andrea C. and Arpaci-Dusseau, Remzi H.},
+  booktitle = {Proceedings of the 10th USENIX Conference on File and Storage Technologies (FAST)},
+  pages     = {101--116},
+  year      = {2012}
+}
+
+@inproceedings{hu2018txfs,
+  title     = {{TxFS}: Leveraging File-System Crash Consistency to Provide {ACID} Transactions},
+  author    = {Hu, Yige and Zhu, Zhichao and Neal, Ian and Kwon, Youngjin and Cheng, Tianyu and Chidambaram, Vijay and Witchel, Emmett},
+  booktitle = {Proceedings of the 2018 USENIX Annual Technical Conference (USENIX ATC)},
+  pages     = {879--891},
+  year      = {2018}
+}
+
+@inproceedings{axboe2019iouring,
+  title     = {Efficient {I/O} with {io\_uring}},
+  author    = {Axboe, Jens},
+  booktitle = {Linux Kernel Documentation},
+  year      = {2019}
 }
 
 @misc{linux2026flushiops,

@@ -550,3 +550,30 @@ Linux 6.18 커널 소스와 블록 단위 정량 상한 모델로 역감사한 �
   - **G6 (Native `io_uring` + `mmap`):** `IORING_OP_FSYNC` paced `1,315.9 -> 19.8 ops/s` natively inside kernel with `95.4%` causal commit settlement.
   - **G7 (Linux 7.4 Baselines, 45 s saturated & 30 s 20 Hz intermittent):** Unprotected `162.7 TPS / 32.5 ms`, `io.latency+wbt` `168.9 TPS`, `blk-iocost+flushiops` `167.2 TPS`, `io.max (wbps+wiops)` `397.6 TPS` vs. `meta_ext-TailGuard` `495.6 TPS` (`3.05×`, `6.96 ms`), `WearBudget Tier A/B` `573.6 / 577.8 TPS` (`3.55×`, `6.31 ms`), `ElasticFair` `496.5 TPS`. Intermittent 20 Hz host writes cut `7.71 -> 0.96 MiB/s` (**`-87.6%` / `8.06×`**) and P99 `66.0 -> 8.49 ms` (`-87.1%`). `ext4` mount options (`min_batch_time`, `fast_commit`) doubled P99 (`69.4–71.1 ms`).
   - **G8 (300 s Continuous Soak):** Unprotected `188.28 TPS / 19.08 ms / 2.126 GiB` vs. `meta_ext-WearBudget` **`587.37 TPS` (`3.12×`) / `5.81 ms` (`-69.6%`) / `1.498 GiB` (`-29.5%`)**.
+
+---
+
+## 16. `meta_ext v1` SOSP 심층 감사 포렌식 분석 및 전면 개편 기록 (논문 재작성 + 차기 구현/검증 계획)
+
+### 16.1 냉정한 현황 진단 (Why `meta_ext v1` Draft Was Weak Reject & How We Fix It)
+
+`meta_ext v1`(`8c54eb4`)은 커널 아키텍처 전환(`Linux 7.4.0-meta_ext+` 실부팅 + `BPF_MAP_TYPE_STRUCT_OPS` + 4-FS + `io_uring` + Tier B TBW `12.02×`) 자체에는 성공했으나, 원고 작성과 포렌식 검증에서 다음 **5대 결함군**이 노출되었다:
+
+1. **원고 체급 및 서지 결함 (`STATOR` 및 연구실 SOSP 방법론 미준수):**
+   - 12페이지 풀 페이퍼 학회(SOSP)에 본문 7.5쪽·참고문헌 15편의 워크숍 분량으로 작성되었고, `check_style.py` 기준 111건의 문체 위반(`---`, `;`, `:`, 수식어 남발)이 발생함.
+   - 핵심 참조 논문인 **`cache_ext` (SOSP '25)의 저자 7인**(`Tal Zussman, Ioannis Zarkadas, Jeremy Carin, Andrew Cheng, Hubertus Franke, Jonas Pfefferle, Asaf Cidon`)이 4인(오류 저자 혼입)으로 오기재되었고, Tier B `osync`의 직계 선행연구인 **`OptFS` (Chidambaram et al., SOSP '13)** 및 **`CrashMonkey` (Mohan et al., OSDI '18)**, **`sched_ext`**, **`XRP` (OSDI '22)** 등 필수 문헌이 누락됨.
+2. **포렌식 수치·조판 결함 5건 (원시 JSON 교차 대조로 즉시 원인 규명 및 이번 원고에서 100% 수정 완료):**
+   - **① 백그라운드 테넌트 처리량 누락 (Starvation 의혹):** `_tmp_g7_*.json`을 영구 아카이브(`exp_meta_ext_per_tenant_telemetry.json`)로 복원해 정밀 대조한 결과, 기아(starvation)가 아님이 실측 데이터로 입증됨:
+     - `TailGuard`: SQLite `495.64 TPS`, 백그라운드 완료 `4.84 ops/s` (`AtomicJSON 2.25 + MQTTSpool 2.59 ops/s`, 물리 저널 `10.75 MiB`).
+     - `WearBudget Tier A` (strict POSIX): SQLite `573.62 TPS`, 백그라운드 완료 **`5.44 ops/s` (`+12.4%` 더 많은 백그라운드 작업 처리!)**, 물리 저널 `10.60 MiB`.
+     - **`WearBudget Tier B` (1 s RPO `osync`):** SQLite **`577.79 TPS`**, 백그라운드 완료 **`41.37 ops/s` (`AtomicJSON 20.21 + MQTTSpool 21.16 ops/s` — Tier A 대비 `7.6×`, `TailGuard` 대비 `8.5×` 높은 백그라운드 처리량!)**을 달성하면서, `2,682`건의 중복 `fsync` 배리어를 병합해 백그라운드 물리 저널 쓰기는 오히려 **`5.67 MiB` (`-46.5%`)로 절반 이하 감소!**
+     - `ElasticFair`: SQLite `496.50 TPS`, strict-POSIX 백그라운드 완료 **`23.94 ops/s`** (`TailGuard` 대비 `4.9×`).
+     - `300 s Continuous Soak`: SQLite `587.37 TPS`, 백그라운드 완료 **`46.86 ops/s` (`AtomicJSON 22.77 + MQTTSpool 24.09 ops/s`, 총 `14,056`건 완료, `20,295`건 배리어 병합)**.
+   - **② `kworker_bytes` `15×` / `ckpt_home_bytes` `12×` 괴리 규명:** 버그가 아니라 **전역 블록 카운터(`/sys/kernel/meta_ext/stats`)와 단일 테넌트 바이트(`tenant_state_map[8096]`)의 스코프 차이**임이 `_tmp_g1.json`에서 100% 확인됨:
+     - `kworker`: cgroup `8096` (`4,096 B = 1블록`) + 호스트 데몬 `7237` (`16,384 B = 4블록`) + 호스트 데몬 `534` (`40,960 B = 10블록`) = **정확히 `15 × 4,096 B = 61,440 B`!**
+     - `ckpt_home`: cgroup `8096` (`1블록`) + root `1` (`7블록`) + `journald` `7994` (`2블록`) + `7237` (`1블록`) + `7294` (`1블록`) = **정확히 `12 × 4,096 B = 49,152 B`!** → 오히려 동시 호스트 백그라운드 `kworker` 쓰기 `57,344 B`가 테스트 컨테이너 `8096`으로 **0% 오염**되었음을 증명하는 데이터임.
+   - **③ Fig 3(a) vs 3(b) `ext4` 베이스라인 표류 (`74.54 ms` vs `32.32 ms`):** `G5`는 동일 마운트 위 연속 실행 배치이고 `ext4_mount_baselines`는 옵션별 신규 `mkfs.ext4` 배치였는데 서로 다른 배치의 `meta_ext` 수치를 한 그래프에 교차 복사한 것이 원인이었음 → **교차 복사 전면 폐기, 배치별 독립 도표 분리 완료.**
+   - **④ Tier A 부호 반전(`-5.9%` → `+5.86%`) 및 `Btrfs` `-7.75%` (`29.79 → 27.48 TPS`) 정직 명시, `"unprivileged-safe"` → `CAP_BPF`/`BPF_TOKEN` `verifier-safe` 정정, `mm/memory.c` 설계 §3.2 정식 기술, 도표 잘림/겹침/3단위 혼합 축 전면 재설계 완료.**
+3. **차기 실제 구현 단계(`meta_ext v2`)에서 해결할 커널·평가 과제 ([SOSP_BEST_PAPER_PLAN.md](file:///home/bigdatalab/skim/Test/SOSP_BEST_PAPER_PLAN.md) §6에 12대 판정 기준 `J1`–`J12`로 명문화 완료):**
+   - 커널 하드닝 5건: ① `open_last_lookups` `LOOKUP_RCU` (`-ECHILD`) 가드 + `CONFIG_LOCKDEP=y` 전용 검증 빌드 분리, ② `OverlayFS` 상위 `ovl_upper_mnt` 어드미션 및 재진입 슬립 방지, ③ `vfs_writev`/`RWF_SYNC` 및 `io_uring` 메타데이터 opcode(`OPENAT*`/`RENAMEAT`/`UNLINKAT`/`MKDIRAT`/`WRITEV`) + per-SQE `hrtimer` (`io-wq` 고갈 방지), ④ 4-FS 비동기 워커(`ext4_end_io_rsv_work`, 공유 `jh` 비트마스크, `xfsaild`, `f2fs_gc`, `btrfs_finish_ordered_io`/`btrfs_sync_log`), ⑤ BPF `tx_ring_map` `4,096`슬롯 + `(tx_seq, cgid)` per-CPU 해시 확장(`N=64`, NVMe `25k tx/s` 무손실).
+   - 평가 확장 5건: ⑥ `dm-log-writes` 1,000+ 지점 리플레이 + 휘발성 디스크 캐시 재정렬 모델링 + RPO 롤백 손실 분포 정량화, ⑦ `io.max wiops=4/5/10/20` + `iocost_coef_gen.py` 실측 캘리브레이션 `flushiops` 공개 + iso-background-throughput 파레토 곡선, ⑧ 물리 파티션 `4×` / `dm-thin` (`losetup` 이중 FS 제거, `n=5 × 120 s` 95% CI), ⑨ `x86_64` 멀티코어 PCIe Gen4 NVMe 서버(+ RPi 5 NVMe HAT) 확장성 및 `PostgreSQL`/`RocksDB io_uring`/`etcd`/Docker `overlay2` 실측, ⑩ cgroup 계층별 정책 공존 및 무중단 정책 핫스왑.

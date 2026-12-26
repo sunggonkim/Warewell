@@ -1,0 +1,114 @@
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cUnprot}{HTML}{1F2937}
+\definecolor{cIocost}{HTML}{3B73B9}
+\definecolor{cIomax}{HTML}{1B365D}
+\definecolor{cTail}{HTML}{E05A1E}
+\definecolor{cWearB}{HTML}{B83A08}
+
+\begin{document}
+\begin{tikzpicture}
+% (a) 20 Hz Intermittent Host Write Rate
+\begin{axis}[
+    name=i1,
+    width=5.3cm, height=3.6cm,
+    ybar=0pt,
+    bar width=9.5pt,
+    ymin=0, ymax=9.8,
+    ytick={0,3,6,9},
+    ylabel={Host Write MiB/s ($\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4,5},
+    xticklabels={Unprot.,\texttt{iocost+},\texttt{io.max},TailG.,Wear-B},
+    xticklabel style={font=\scriptsize, rotate=20, anchor=east},
+    enlarge x limits=0.16,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(a) 20 Hz Host Writes (30 s)},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,7.71)};
+\addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85] coordinates {(2,8.17)};
+\addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85] coordinates {(3,2.95)};
+\addplot[ybar, bar shift=0pt, fill=cTail, draw=black!85] coordinates {(4,0.96)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(5,0.98)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,7.71) {7.71};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,8.17) {8.17};
+\node[font=\scriptsize, anchor=south] at (axis cs:3,2.95) {2.95};
+\node[font=\scriptsize\bfseries, text=cTail, anchor=south] at (axis cs:4,0.96) {0.96};
+\node[font=\scriptsize\bfseries, text=cWearB, anchor=south] at (axis cs:5,0.98) {0.98};
+\end{axis}
+
+% (b) 20 Hz Intermittent SQLite P99 Latency
+\begin{axis}[
+    name=i2,
+    at={(i1.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=5.3cm, height=3.6cm,
+    ybar=0pt,
+    bar width=9.5pt,
+    ymin=0, ymax=78,
+    ytick={0,25,50,75},
+    ylabel={SQLite P99 (ms, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4,5},
+    xticklabels={Unprot.,\texttt{iocost+},\texttt{io.max},TailG.,Wear-B},
+    xticklabel style={font=\scriptsize, rotate=20, anchor=east},
+    enlarge x limits=0.16,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(b) 20 Hz SQLite P99 Latency},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,65.96)};
+\addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85] coordinates {(2,58.52)};
+\addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85] coordinates {(3,14.90)};
+\addplot[ybar, bar shift=0pt, fill=cTail, draw=black!85] coordinates {(4,8.49)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(5,10.42)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,66.0) {66.0};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,58.5) {58.5};
+\node[font=\scriptsize, anchor=south] at (axis cs:3,14.9) {14.9};
+\node[font=\scriptsize\bfseries, text=cTail, anchor=south] at (axis cs:4,8.5) {8.5};
+\node[font=\scriptsize\bfseries, text=cWearB, anchor=south] at (axis cs:5,10.4) {10.4};
+\end{axis}
+
+% (c) 4-Filesystem Generalization (Matched Direct-IO Batch Only!)
+\begin{axis}[
+    name=i3,
+    at={(i2.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=5.8cm, height=3.6cm,
+    ybar=2pt,
+    bar width=7.5pt,
+    ymin=0, ymax=260,
+    ytick={0,80,160,240},
+    ylabel={SQLite TPS ($\uparrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    symbolic x coords={ext4,XFS,F2FS,Btrfs},
+    xtick=data,
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.18,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(c) 4-FS Generalization (20 s)},
+    title style={font=\scriptsize\bfseries, yshift=8pt},
+    legend style={at={(0.5,1.01)}, anchor=south, legend columns=2, font=\scriptsize, draw=none, fill=none},
+    nodes near coords,
+    nodes near coords style={font=\tiny, anchor=south},
+]
+\addplot[fill=cUnprot, draw=black!85] coordinates {(ext4,42.3) (XFS,83.2) (F2FS,35.0) (Btrfs,29.8)};
+\addplot[fill=cTail, draw=black!85] coordinates {(ext4,172.0) (XFS,182.7) (F2FS,214.6) (Btrfs,27.5)};
+\legend{Unprotected, \texttt{meta\_ext}-TailGuard}
+\end{axis}
+\end{tikzpicture}
+\end{document}

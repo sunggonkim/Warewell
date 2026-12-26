@@ -1,0 +1,78 @@
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cUser}{HTML}{8C7AE6}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cUnprot}{HTML}{1F2937}
+\definecolor{cMntA}{HTML}{8FB4E3}
+\definecolor{cMntB}{HTML}{3B73B9}
+\definecolor{cMntC}{HTML}{1B365D}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    name=m1,
+    width=4.1cm, height=3.55cm,
+    ymode=log,
+    ybar=0pt,
+    bar width=12pt,
+    ymin=5, ymax=50000,
+    ytick={10,100,1000,10000},
+    ylabel={Call Overhead (ns, log)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3},
+    xticklabels={\texttt{seccomp},\texttt{+path},\textbf{\texttt{meta\_ext}}},
+    xticklabel style={font=\scriptsize, rotate=18, anchor=east},
+    enlarge x limits=0.30,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(a) Fast-Path Overhead},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUser, postaction={pattern=horizontal lines}, draw=black!85] coordinates {(1,7280)};
+\addplot[ybar, bar shift=0pt, fill=cUser!70!black, draw=black!85] coordinates {(2,10420)};
+\addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85] coordinates {(3,13.7)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,7280) {7,280};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,10420) {10,420};
+\node[font=\scriptsize\bfseries, text=cMeta!90!black, anchor=south] at (axis cs:3,13.7) {13.7};
+\end{axis}
+
+\begin{axis}[
+    name=m2,
+    at={(m1.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=4.4cm, height=3.55cm,
+    ybar=0pt,
+    bar width=10.5pt,
+    ymin=0, ymax=88,
+    ytick={0,25,50,75},
+    ylabel={SQLite P99 (ms, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-4pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4},
+    xticklabels={Default,\texttt{writebk},\texttt{fast\_cmt},\texttt{min\_bat}},
+    xticklabel style={font=\scriptsize, rotate=18, anchor=east},
+    enlarge x limits=0.22,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(b) \texttt{ext4} Mount Tuning P99},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,32.3)};
+\addplot[ybar, bar shift=0pt, fill=cMntA, postaction={pattern=dots}, draw=black!85] coordinates {(2,30.9)};
+\addplot[ybar, bar shift=0pt, fill=cMntB, postaction={pattern=north east lines}, draw=black!85] coordinates {(3,69.4)};
+\addplot[ybar, bar shift=0pt, fill=cMntC, draw=black!85] coordinates {(4,71.1)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,32.3) {32.3};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,30.9) {30.9};
+\node[font=\scriptsize, anchor=south] at (axis cs:3,69.4) {69.4};
+\node[font=\scriptsize, anchor=south] at (axis cs:4,71.1) {71.1};
+\end{axis}
+\end{tikzpicture}
+\end{document}

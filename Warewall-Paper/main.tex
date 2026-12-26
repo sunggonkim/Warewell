@@ -1,4 +1,4 @@
-%% meta_ext paper: USENIX/SOSP two-column format (10 pt on 12 pt leading)
+%% meta_ext paper: USENIX/SOSP two-column format (usenix.sty: 10 pt on 12 pt leading, 7 x 9 in text block)
 \documentclass[letterpaper,twocolumn,10pt]{article}
 \usepackage{usenix}
 
@@ -24,25 +24,25 @@
 \setlength{\emergencystretch}{1em}
 
 \usepackage{titlesec}
-\titlespacing{\subsection}{0pt}{2.5pt}{1.2pt}
-\titlespacing{\section}{0pt}{4pt}{1.5pt}
-\setlength{\textfloatsep}{4pt plus 1pt minus 1pt}
-\setlength{\floatsep}{4pt plus 1pt minus 1pt}
-\setlength{\intextsep}{4pt plus 1pt minus 1pt}
-\setlength{\dbltextfloatsep}{4pt plus 1pt minus 1pt}
-\setlength{\dblfloatsep}{4pt plus 1pt minus 1pt}
-\captionsetup{font=small, skip=2.5pt}
+\titlespacing{\subsection}{0pt}{2pt}{1pt}
+\titlespacing{\section}{0pt}{3.5pt}{1.5pt}
+\setlength{\textfloatsep}{3pt plus 1pt minus 1pt}
+\setlength{\floatsep}{3pt plus 1pt minus 1pt}
+\setlength{\intextsep}{3pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{3pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{3pt plus 1pt minus 1pt}
+\captionsetup{font=small, skip=2pt}
 
 \makeatletter
 \def\@maketitle{\newpage
- \vbox to 1.15in{
+ \vbox to 1.45in{
  \vspace*{\fill}
- \vskip 0.4em
+ \vskip 0.8em
  \begin{center}%
   {\Large\bf \@title \par}%
-  \vskip 0.14in minus 0.10in
+  \vskip 0.20in minus 0.12in
   {\large\it
-   \lineskip .4em
+   \lineskip .45em
    \begin{tabular}[t]{c}\@author
    \end{tabular}\par}%
  \end{center}%
@@ -64,9 +64,30 @@
 \setcounter{totalnumber}{5}
 \setcounter{dbltopnumber}{3}
 
-\definecolor{dingblue}{HTML}{2563EB}
+\definecolor{dingblue}{HTML}{E05A1E}
 \newcommand{\bding}[1]{\textcolor{dingblue}{\ding{#1}}}
 \newcommand{\METAEXT}{\texttt{meta\_ext}\xspace}
+\newcommand{\METAUSER}{\texttt{meta\_ext-user}\xspace}
+\newcommand{\DIRECTIO}{\texttt{-\hspace{0pt}-direct-io=on}\xspace}
+\newcommand{\CILPUSH}{\texttt{xlog\_cil\_\allowbreak push\_work}\xspace}
+\newcommand{\EXTENDIO}{\texttt{ext4\_end\_io\_\allowbreak rsv\_work}\xspace}
+\newcommand{\METAQOSABI}{%
+{\scriptsize\ttfamily\noindent
+\begin{tabular}{@{}l@{}}
+\hline
+struct meta\_admit\_ctx \{\\
+\ \ u64 cgroup\_id; u32 dev\_id, fs\_magic, op\_class, flags;\\
+\ \ u64 ino; \ \ \ \ \ \ u64 hint\_bytes;\\
+\};\\
+struct meta\_qos\_ops \{ /* BPF\_MAP\_TYPE\_STRUCT\_OPS */\\
+\ \ u64 \ (*admit)(const struct meta\_admit\_ctx *ctx);\\
+\ \ void (*charge\_dirty)(u64 cg, u32 d, u64 tx, u64 B, u32 f);\\
+\ \ void (*charge\_commit)(u32 d, u64 tx, u64 p, u32 fl, u32 k);\\
+\ \ int \ (*init)(void); void (*exit)(void); char name[16];\\
+\};\\
+\hline
+\end{tabular}\par\vspace{2pt}}%
+}
 
 \begin{document}
 
@@ -76,12 +97,15 @@
 \maketitle
 
 \begin{abstract}
-Containers sharing a Linux filesystem remain vulnerable to severe cross-tenant interference and flash wear amplification even under strict \texttt{cgroup v2} I/O controls.
-Because shared metadata commit paths---the \texttt{ext4/jbd2} journal thread, \texttt{XFS} CIL push workers, \texttt{F2FS} checkpoints, \texttt{Btrfs} CoW commits, and background \texttt{kworker} delayed-allocation writeback---execute in kernel contexts outside the originating tenant's cgroup, existing block-layer controllers fail to isolate them.
-On Linux 7.4, we show that \texttt{cgroup v2 io.latency} with \texttt{blk-wbt} and upstream \texttt{blk-iocost} with \texttt{flushiops} provide virtually zero protection for a co-located \textit{SQLite} database (168.9 and 167.2~TPS vs.\ 162.7~TPS unprotected, with 7.66--7.74~MiB/s host writes), while \texttt{ext4} mount-level tuning (\texttt{min\_batch\_time}, \texttt{fast\_commit}) worsens P99 tail latency by 2.1--2.2$\times$.
+Containerized edge gateways and multi-tenant hosts routinely co-locate latency-critical databases alongside telemetry add-ons, message spools, and loggers on a shared Linux filesystem.
+Although containers run inside isolated namespaces and \texttt{cgroup v2} hierarchies, crash-consistent metadata updates converge inside shared kernel commit paths, including the \texttt{ext4/jbd2} journal thread, \texttt{XFS} CIL workers, \texttt{F2FS} checkpoints, \texttt{Btrfs} CoW transactions, and \texttt{kworker} delayed-allocation writeback.
+Because these shared contexts execute outside the originating container's cgroup to prevent lock priority inversion, block-layer I/O controllers fail to isolate metadata interference or bound flash wear.
+On Linux~7.4, \texttt{cgroup v2 io.latency} with \texttt{blk-wbt} and upstream \texttt{blk-iocost} with \texttt{flushiops} leave co-located \textit{SQLite} throughput collapsed at 168.9 and 167.2~TPS (vs.\ 162.7~TPS unprotected) while leaking 7.66 to 8.17~MiB/s to flash, and \texttt{ext4} mount-level commit tuning amplifies P99 tail latency by 2.1 to 2.2$\times$.
 
-We present \METAEXT, a 798-line Linux 7.4 kernel extension that resolves the \emph{Shared-Metadata Isolation Trilemma} by decoupling three mechanisms: (1) a lock-free pre-admission layer (\texttt{meta\_ext\_pre\_admit}) covering VFS metadata calls and native \texttt{io\_uring} asynchronous \texttt{io-wq} deferral, with a 13.7~ns \texttt{s\_bdev == NULL} fast bypass for \texttt{tmpfs} (0.17\% throughput drop at 90k~ops/s); (2) cross-context causal metadata charging across four filesystems (\texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F2FS}, \texttt{Btrfs}), propagating cgroup identity across \texttt{kworker} delayed-allocation writeback and \texttt{jbd2} clean-buffer checkpoint home writes; and (3) a programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} interface (\texttt{struct meta\_qos\_ops}) enabling verifier-checked policies (\texttt{TailGuard}, \texttt{WearBudget}, \texttt{ElasticFair}) and opt-in crash-consistent bounded-RPO flush suppression.
-Across physical microSD experiments on Raspberry Pi~5 running Linux~7.4.0-\METAEXT, \METAEXT improves saturated \textit{SQLite} throughput by 3.05--3.55$\times$ (cutting P99 latency by 78.2--80.6\%), reduces intermittent 20~Hz host writes by 87.6\% (8.06$\times$) while lowering P99 by 87.1\%, generalizes across \texttt{ext4} (4.06$\times$), \texttt{XFS} (2.20$\times$), and \texttt{F2FS} (6.13$\times$), cuts open-loop physical TBW by 12.02$\times$ at 100\% work completion with zero corrupted or zero-byte files across 10 \texttt{dm-flakey} power-cut replays, and sustains 3.12$\times$ \textit{SQLite} TPS with 29.5\% fewer host writes over a 300~s continuous soak.
+We present \METAEXT, a 798-line Linux~7.4 kernel extension that decouples pre-lock metadata admission from cross-context causal charging through programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policies.
+At VFS, \texttt{io\_uring}, and shared-memory fault entry, \METAEXT enforces admission delays with zero filesystem locks held and bypasses non-block mounts (\texttt{tmpfs}, \texttt{procfs}) in 13.7~ns per call (0.17\% drop at 90k~ops/s).
+Across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}, \METAEXT propagates cgroup identity across synchronous handles, \texttt{kworker} writeback, and clean-buffer checkpoint home writes into \texttt{CAP\_BPF}-verified policies (\texttt{TailGuard}, \texttt{WearBudget}, \texttt{ElasticFair}) while offering opt-in bounded-RPO flush coalescing.
+On physical microSD flash running Linux~7.4.0-\METAEXT, \METAEXT lifts saturated \textit{SQLite} throughput by 3.05 to 3.55$\times$ (cutting P99 latency by 78.2\% to 80.6\% while delivering up to 8.5$\times$ higher background op throughput), cuts intermittent 20~Hz host writes by 87.6\%, improves \textit{SQLite} TPS on \texttt{ext4} (4.06$\times$), \texttt{XFS} (2.20$\times$), and \texttt{F2FS} (6.13$\times$) while reducing \texttt{Btrfs} host writes by 15.6\% (with a 7.8\% CoW TPS trade-off), lowers open-loop physical TBW by 12.02$\times$ at 100\% completion, and sustains 3.12$\times$ \textit{SQLite} TPS with 29.5\% fewer flash writes over a 300~s continuous soak.
 \end{abstract}
 
 \input{1.Introduction}
@@ -94,7 +118,7 @@ Across physical microSD experiments on Raspberry Pi~5 running Linux~7.4.0-\METAE
 
 {\small
 \let\oldthebibliography\thebibliography
-\renewcommand{\thebibliography}[1]{\oldthebibliography{#1}\setlength{\itemsep}{2pt plus 0.5pt}\setlength{\parskip}{0pt}}
+\renewcommand{\thebibliography}[1]{\oldthebibliography{#1}\setlength{\itemsep}{1.5pt plus 0.5pt}\setlength{\parskip}{0pt}}
 \bibliographystyle{plain}
 \bibliography{paper}
 }

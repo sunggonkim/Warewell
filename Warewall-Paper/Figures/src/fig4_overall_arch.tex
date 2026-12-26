@@ -1,0 +1,82 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+
+\definecolor{bandgray}{HTML}{F3F4F6}
+\definecolor{bordergray}{HTML}{6B7280}
+\definecolor{metaorange}{HTML}{E05A1E}
+\definecolor{metapeach}{HTML}{FBE4D8}
+\definecolor{metatan}{HTML}{F5B895}
+\definecolor{privblue}{HTML}{D6E4F5}
+\definecolor{deepblue}{HTML}{1B365D}
+\definecolor{fsbg}{HTML}{E8F3EC}
+\definecolor{fsborder}{HTML}{2E6B47}
+
+\newcommand{\stepnum}[1]{\tikz[baseline=(char.base)]{\node[shape=circle,fill=black,text=white,inner sep=1.1pt,font=\scriptsize\bfseries] (char) {#1};}}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  band/.style={draw=bordergray, fill=bandgray, rounded corners=2pt, line width=0.65pt},
+  box/.style={draw=black!80, fill=white, rounded corners=1.5pt, align=center, inner sep=3.5pt, line width=0.6pt},
+  mbox/.style={box, fill=metapeach, draw=metaorange!90!black, line width=0.8pt},
+  fbox/.style={box, fill=fsbg, draw=fsborder, line width=0.65pt},
+  oarr/.style={-{Stealth[length=4.5pt]}, line width=1.1pt, draw=metaorange!95!black},
+  barr/.style={-{Stealth[length=4.5pt]}, line width=1.0pt, draw=deepblue}
+]
+
+% ===== Band 1: Isolated Container Tenants (Userspace) =====
+\draw[band] (0, 5.25) rectangle (16.4, 6.75);
+\node[font=\small\bfseries, anchor=north west] at (0.2, 6.68) {Isolated Container Processes (\texttt{cgroup v2})};
+
+\node[box, fill=privblue, minimum width=3.2cm] (t0) at (2.8, 5.82) {\textbf{Priority-0 DB Tenant}\\\scriptsize \textit{SQLite} WAL / \texttt{etcd} Raft};
+\node[box, fill=privblue, minimum width=3.4cm] (t1) at (6.6, 5.82) {\textbf{Background Tenants}\\\scriptsize \texttt{AtomicJSON} / \texttt{MQTTSpool}};
+\node[box, fill=privblue, minimum width=3.2cm] (t2) at (10.4, 5.82) {\textbf{Async Ring / \texttt{mmap}}\\\scriptsize \texttt{io\_uring} SQEs / \texttt{MAP\_SHARED}};
+\node[box, fill=white, minimum width=2.9cm] (t3) at (14.2, 5.82) {\textbf{Pseudo-FS Calls}\\\scriptsize \texttt{tmpfs} / \texttt{procfs} / pipes};
+
+% ===== Band 2: Kernel Pre-Lock Admission Plane =====
+\draw[band, fill=metapeach!35] (0, 3.60) rectangle (16.4, 4.85);
+\node[mbox, minimum width=11.6cm] (admit) at (5.98, 4.22) {\textbf{Pre-Lock Admission Plane (\texttt{meta\_ext\_pre\_admit}, Zero Filesystem Locks Held)}\\
+\scriptsize VFS Entry (before \texttt{mnt\_want\_write}) $\cdot$ \texttt{io\_uring} (\texttt{NONBLOCK} $\to$ \texttt{-EAGAIN} \texttt{io-wq}) $\cdot$ \texttt{mmap} (\texttt{VM\_FAULT\_RETRY})};
+
+\node[box, fill=white, draw=deepblue, line width=0.75pt, minimum width=3.9cm] (bypass) at (14.22, 4.22) {\textbf{In-Register Fast Bypass}\\\scriptsize \texttt{!sb || !sb->s\_bdev} (+13.7 ns)};
+
+% ===== Band 3: Programmable BPF struct_ops Plane =====
+\node[mbox, fill=metatan!55, minimum width=16.0cm] (bpf) at (8.2, 2.55) {\textbf{Programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} Policy Layer (\texttt{struct meta\_qos\_ops}, \texttt{CAP\_BPF} Verifier-Checked)}\\
+\scriptsize \texttt{admit(mctx)} $\to$ packed 64-bit \texttt{(delay\_ns, locality\_hint, rpo\_suppress)} \quad|\quad \texttt{charge\_dirty(cgid, tx, bytes, flags)} \quad|\quad \texttt{charge\_commit(tx, phys, flushes)}\\
+\scriptsize Active Policies: \textbf{\texttt{TailGuard}} (Zero-Delay DB Shield) $\cdot$ \textbf{\texttt{WearBudget}} (Tier A Coalescing + Tier B Bounded-RPO \texttt{osync}) $\cdot$ \textbf{\texttt{ElasticFair}} (Work-Conserving)};
+
+% ===== Band 4: 4-Filesystem Cross-Context Causal Charging Plane =====
+\draw[band] (0, 0.72) rectangle (16.4, 1.82);
+\node[fbox, minimum width=3.80cm] (fs1) at (2.12, 1.27) {\textbf{\texttt{ext4 / jbd2}}\\\scriptsize \texttt{wbc\_cgid} (\texttt{kworker}) $\cdot$ \texttt{jh->b\_meta\_cgid}};
+\node[fbox, minimum width=3.70cm] (fs2) at (6.18, 1.27) {\textbf{\texttt{XFS}}\\\scriptsize CIL \texttt{lv\_bytes} $\cdot$ \texttt{xlog\_cil\_write}};
+\node[fbox, minimum width=3.70cm] (fs3) at (10.22, 1.27) {\textbf{\texttt{F2FS}}\\\scriptsize \texttt{set\_node\_addr} $\cdot$ \texttt{write\_checkpoint}};
+\node[fbox, minimum width=3.70cm] (fs4) at (14.25, 1.27) {\textbf{\texttt{Btrfs}}\\\scriptsize \texttt{delayed\_tree\_ref} $\cdot$ \texttt{commit\_trans}};
+
+% ===== Band 5: Hardware Storage + Bottom Legend =====
+\node[box, fill=gray!18, minimum width=9.4cm] (flash) at (4.9, 0.12) {\textbf{Shared Flash Storage} (microSD / eMMC / NVMe) $\cdot$ Linux 7.4.0-\texttt{meta\_ext} (798 LOC)};
+
+\node[anchor=west, font=\footnotesize] at (9.85, 0.12) {\stepnum{1}~Admit Query \hspace{4pt} \stepnum{2}~Pre-Lock Sleep/Punt \hspace{4pt} \stepnum{3}~Causal Dirty \hspace{4pt} \stepnum{4}~Commit Settle};
+
+% ===== Arrows & Circled Step Numbers =====
+\draw[barr] (t0.south) -- (t0.south |- admit.north);
+\draw[oarr] (t1.south) -- (t1.south |- admit.north);
+\draw[oarr] (t2.south) -- (t2.south |- admit.north);
+\draw[barr] (t3.south) -- (bypass.north);
+
+\draw[oarr] ([xshift=-2.3cm]admit.south) -- node[left, xshift=-2pt] {\stepnum{1}} ([xshift=-2.3cm]admit.south |- bpf.north);
+\draw[oarr] ([xshift=1.8cm]bpf.north) -- node[right, xshift=2pt] {\stepnum{2} \scriptsize \texttt{TASK\_KILLABLE hrtimer}} ([xshift=1.8cm]bpf.north |- admit.south);
+
+\draw[oarr] ([xshift=-0.5cm]fs1.north) -- node[left, xshift=-1pt] {\stepnum{3}} ([xshift=-0.5cm]fs1.north |- bpf.south);
+\draw[barr] ([xshift=0.7cm]fs1.north) -- node[right, xshift=1pt] {\stepnum{4}} ([xshift=0.7cm]fs1.north |- bpf.south);
+\draw[oarr] (fs2.north) -- (fs2.north |- bpf.south);
+\draw[oarr] (fs3.north) -- (fs3.north |- bpf.south);
+\draw[oarr] (fs4.north) -- (fs4.north |- bpf.south);
+
+\draw[barr] (fs1.south) -- (fs1.south |- flash.north);
+\draw[barr] (fs2.south) -- (fs2.south |- flash.north);
+
+\end{tikzpicture}
+\end{document}

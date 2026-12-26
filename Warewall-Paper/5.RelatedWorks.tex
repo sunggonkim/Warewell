@@ -1,14 +1,22 @@
-\section{Related Work}
-\label{sec:related}
+\section{Related Work}\label{sec:related}
 
-\paragraph{Extensible eBPF Kernel Subsystems.}
-Recent OS research demonstrates that small, well-scoped kernel hooks paired with \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} unlock major performance and isolation gains over userspace interposition.
-\texttt{cache\_ext}~\cite{zussman2025cacheext} customizes Linux page-cache eviction via eBPF \texttt{struct\_ops}; \METAEXT applies this extensible-OS paradigm to the storage metadata admission and cross-context journal charging plane.
+\noindent\textbf{Extensible eBPF Operating System Subsystems.}
+Recent kernel subsystems expose performance-critical policy decisions to verifier-checked eBPF programs via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hook points~\cite{zussman2025cacheext,linux2024schedext,zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}.
+\texttt{sched\_ext}~\cite{linux2024schedext} and \texttt{Syrup}~\cite{kaffes2021syrup} enable custom CPU and thread scheduling, \texttt{XRP}~\cite{zhong2022xrp} executes B-tree lookups inside NVMe drivers, and \texttt{cache\_ext}~\cite{zussman2025cacheext} customizes Linux page-cache eviction policies per cgroup.
 
-\paragraph{Storage I/O Isolation and Attribution.}
-Split-Level I/O~\cite{yang2015split} identified that journaling and background writeback erase tenant identity across kernel layers, motivating kernel-level identity propagation.
-Linux \texttt{blk-iocost}~\cite{heo2022iocost} (extended in Linux~7.4 with \texttt{flushiops}~\cite{linux2026flushiops}), \texttt{io.latency}, and \texttt{BFQ}~\cite{valente2010bfq} operate at the block layer and therefore miss root-cgroup \texttt{jbd2}/CIL/checkpoint traffic (\S\ref{sec:eval:baselines}).
-Userspace storage QoS frameworks such as \texttt{PAIO}~\cite{macedo2022paio} and \texttt{PADLL}~\cite{macedo2023padll} enforce rate limits via \texttt{LD\_PRELOAD} or RPC interception, which require library injection and cannot observe kernel-internal \texttt{kworker} writeback or \texttt{jbd2} commits.
+In contrast, \METAEXT introduces extensible eBPF control to the multi-filesystem metadata admission and cross-context journal charging plane.
+Rather than accelerating data-plane reads or page eviction, \METAEXT decouples pre-lock VFS and \texttt{io\_uring} admission from asynchronous commit settlement across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}.
 
-\paragraph{Filesystem Metadata Scalability and Crash Consistency.}
-\texttt{ext4} \texttt{FastCommit}~\cite{shirwadkar2024fastcommit}, \texttt{iJournaling}~\cite{park2017ijournaling}, \texttt{Z-Journal}~\cite{kim2021zjournal}, \texttt{IceFS}~\cite{lu2014icefs}, \texttt{F2FS}~\cite{lee2015f2fs}, and \texttt{BarrierFS}~\cite{won2018barrierfs} optimize single-filesystem commit paths or separate per-file/per-container journals, whereas \METAEXT provides a uniform, programmable multi-filesystem isolation plane across unmodified \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} on-disk formats.
+\noindent\textbf{Block-Layer QoS, Attribution, and Userspace Interposition.}
+Storage QoS schedulers enforce proportional shares and latency targets at the block or hypervisor queue, including \texttt{PARDA}~\cite{gulati2009parda}, \texttt{mClock}~\cite{gulati2010mclock}, \texttt{Pisces}~\cite{shue2012pisces}, \texttt{CAKE}~\cite{wang2012cake}, \texttt{BFQ}~\cite{valente2010bfq}, \texttt{FlashBlox}~\cite{huang2017flashblox}, \texttt{DC-Store}~\cite{kwon2020dcstore}, and \texttt{blk-iocost} with Linux~7.4 \texttt{flushiops}~\cite{heo2022iocost,linux2026flushiops}.
+Split-Level I/O~\cite{yang2015split} and \texttt{SchedBlame}~\cite{li2026schedblame} track cross-layer causality across kernel threads, while userspace frameworks including \texttt{PAIO}~\cite{macedo2022paio}, \texttt{PADLL}~\cite{macedo2023padll}, and \texttt{seccomp\_unotify} supervisors~\cite{jia2023seccomp,matsumoto2024bypass4netns,yang2024nexpoline} shape request rates above the kernel.
+
+However, block-layer controllers act after root-cgroup journal and checkpoint threads erase container identity, and throttling inside filesystem submission paths risks lock priority inversion~\cite{anjali2025lockscope,jiang2024syncsync}.
+Userspace interposition avoids kernel locks at the cost of microsecond IPC round-trips and blindness to \texttt{io\_uring} rings and \texttt{kworker} writeback, limitations that \METAEXT eliminates inside the kernel in 13.7~ns.
+
+\noindent\textbf{Journaling Scalability and Crash-Consistent Persistence.}
+Prior filesystem designs reduce journaling and synchronization overhead by restructuring commits or separating ordering from durability~\cite{nightingale2006rethink,chidambaram2012nojournal,chidambaram2013optfs,pillai2017ccfs,won2018barrierfs,hu2018txfs}.
+\texttt{IceFS}~\cite{lu2014icefs}, \texttt{SpanFS}~\cite{kang2015spanfs}, \texttt{iJournaling}~\cite{park2017ijournaling}, \texttt{Z-Journal}~\cite{kim2021zjournal}, \texttt{ScaleFS}~\cite{bhat2021scalefs}, \texttt{CJFS}~\cite{oh2023cjfs}, \texttt{FastCommit}~\cite{shirwadkar2024fastcommit}, and \texttt{DJFS}~\cite{yoo2025djfs} partition or delta-encode journal state, while \texttt{F2FS}~\cite{lee2015f2fs} and flash-aware studies~\cite{jeong2013sqlite,lee2015waldio,kim2017enlightening,mohan2017ioamp,gao2019houdini,mohan2018crashmonkey} optimize log-structured flash persistence and crash testing.
+
+In contrast, single-filesystem journal redesigns require custom on-disk formats and lack programmable per-container budgets, while global commit batching degrades foreground database P99 latency (\S\ref{sec:bg_quant}).
+\METAEXT preserves existing on-disk formats across four Linux filesystems and adapts \texttt{OptFS}-style~\cite{chidambaram2013optfs} ordering-durability decoupling selectively per container cgroup via eBPF.

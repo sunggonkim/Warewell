@@ -1,8 +1,8 @@
 .PHONY: all figs check stats clean
 
-FIGS = fig1_intro_a fig1_intro_b fig2_unseparated fig3_arch \
-       fig4_attribution fig5_steadystate_60s fig6_workloads_wc \
-       fig7_bypass_coalesce fig8_sensitivity
+FIGS = fig1_teaser fig2_trilemma fig3_motivation fig4_overall_arch \
+       fig5_preadmit_walkthrough fig6_causal_lifecycle fig7_g7_policies \
+       fig8_intermittent_4fs fig9_tbw_soak
 
 all: main.pdf
 

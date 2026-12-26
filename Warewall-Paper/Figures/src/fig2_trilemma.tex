@@ -1,0 +1,75 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+
+\definecolor{bandgray}{HTML}{F3F4F6}
+\definecolor{bordergray}{HTML}{6B7280}
+\definecolor{tenantblue}{HTML}{D9E6F7}
+\definecolor{warnred}{HTML}{FDE2E2}
+\definecolor{warnborder}{HTML}{B91C1C}
+\definecolor{peach}{HTML}{FAD7C4}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  panel/.style={draw=bordergray, fill=bandgray, rounded corners=2pt, line width=0.65pt},
+  nd/.style={draw=black!75, fill=white, rounded corners=1.5pt, align=center, inner sep=3pt, line width=0.55pt},
+  tbox/.style={nd, fill=tenantblue},
+  wbox/.style={nd, fill=warnred, draw=warnborder, line width=0.7pt},
+  arr/.style={-{Stealth[length=4pt]}, line width=0.7pt, draw=black!80},
+  rarr/.style={-{Stealth[length=4pt]}, line width=0.8pt, draw=warnborder}
+]
+
+% ========== (a) Block-Layer Identity Erasure ==========
+\draw[panel] (0,0) rectangle (5.4, 3.35);
+\node[font=\footnotesize\bfseries, anchor=north] at (2.7, 3.3) {(a) Block-Layer Identity Erasure};
+
+\node[tbox, minimum width=2.1cm] (a_db) at (1.35, 2.55) {DB Container\\\scriptsize (\texttt{blkcg 10}, Prio 0)};
+\node[tbox, minimum width=2.1cm] (a_bg) at (4.05, 2.55) {Noisy Add-on\\\scriptsize (\texttt{blkcg 20}, Cap)};
+
+\node[wbox, minimum width=4.8cm] (a_jbd) at (2.7, 1.55) {\textbf{Shared \texttt{jbd2} / CIL / CP / \texttt{kworker}}\\\scriptsize Executes in \textbf{Root \texttt{blkcg}} (\ding{182} ID Erased)};
+
+\node[nd, minimum width=4.8cm] (a_blk) at (2.7, 0.52) {\texttt{blk-iocost + flushiops} / \texttt{io.latency}\\\scriptsize \textcolor{warnborder}{\textbf{Blind:}} sees root BIOs $\to$ 7.7 MiB/s leaks};
+
+\draw[arr] (a_db.south) -- (a_db.south |- a_jbd.north);
+\draw[rarr] (a_bg.south) -- node[right, font=\scriptsize, text=warnborder] {dirty} (a_bg.south |- a_jbd.north);
+\draw[rarr] (a_jbd.south) -- (a_blk.north);
+
+% ========== (b) In-Filesystem Lock Inversion ==========
+\draw[panel] (5.75,0) rectangle (11.15, 3.35);
+\node[font=\footnotesize\bfseries, anchor=north] at (8.45, 3.3) {(b) Post-Entry Lock Priority Inversion};
+
+\node[tbox, minimum width=2.1cm] (b_bg) at (7.1, 2.55) {Noisy Add-on\\\scriptsize \texttt{rename / fsync}};
+\node[tbox, minimum width=2.1cm] (b_db) at (9.8, 2.55) {DB Container\\\scriptsize \texttt{WAL fdatasync}};
+
+\node[wbox, minimum width=4.8cm] (b_lck) at (8.45, 1.55) {\textbf{Holds \texttt{inode\_lock} + \texttt{T\_RUNNING} Handle}\\\scriptsize \ding{183} Throttling here freezes open transaction};
+
+\node[nd, minimum width=4.8cm] (b_inv) at (8.45, 0.52) {Shared Commit Barrier (\texttt{j\_state\_lock})\\\scriptsize \textcolor{warnborder}{\textbf{Stalled:}} DB waits behind throttled add-on};
+
+\draw[rarr] (b_bg.south) -- (b_bg.south |- b_lck.north);
+\draw[arr] (b_db.south) -- (b_db.south |- b_lck.north);
+\draw[rarr] (b_lck.south) -- (b_inv.north);
+
+% ========== (c) Userspace seccomp_unotify Walls ==========
+\draw[panel] (11.5,0) rectangle (16.9, 3.35);
+\node[font=\footnotesize\bfseries, anchor=north] at (14.2, 3.3) {(c) Userspace \texttt{seccomp} Structural Walls};
+
+\node[tbox, minimum width=1.45cm] (c_tmp) at (12.4, 2.55) {\texttt{tmpfs}\\\scriptsize 90k ops/s};
+\node[tbox, minimum width=1.55cm] (c_uri) at (14.2, 2.55) {\texttt{io\_uring}\\\scriptsize SQE Ring};
+\node[tbox, minimum width=1.45cm] (c_kw) at (16.0, 2.55) {\texttt{kworker}\\\scriptsize \texttt{delalloc}};
+
+\node[wbox, minimum width=2.9cm] (c_sec) at (13.1, 1.50) {\texttt{seccomp\_unotify}\\\scriptsize \ding{184} 7.28--10.4 $\mu$s IPC};
+\node[wbox, minimum width=1.65cm] (c_byp) at (15.8, 1.50) {\textbf{No Trap}\\\scriptsize Bypasses!};
+
+\node[nd, minimum width=4.8cm] (c_lim) at (14.2, 0.52) {Open-Loop 100\% Ops: Rate Delay Only\\\scriptsize \textcolor{warnborder}{\textbf{No TBW Drop:}} 83.3 KiB/op still flushed};
+
+\draw[rarr] (c_tmp.south) -- (c_tmp.south |- c_sec.north);
+\draw[rarr] (c_uri.south) -- (c_byp.north west);
+\draw[rarr] (c_kw.south) -- (c_kw.south |- c_byp.north);
+\draw[arr] (c_sec.south) -- (c_sec.south |- c_lim.north);
+\draw[rarr] (c_byp.south) -- (c_byp.south |- c_lim.north);
+
+\end{tikzpicture}
+\end{document}

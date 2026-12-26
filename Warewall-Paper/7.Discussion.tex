@@ -1,16 +1,23 @@
-\section{Discussion and Limitations}
-\label{sec:discussion}
+\section{Discussion and Limitations}\label{sec:discussion}
 
-\paragraph{Strict-POSIX Tier~A vs.\ Opt-In Tier~B TBW Tradeoff.}
-Our open-loop experiment (\S\ref{sec:eval:tbw}) exposes an instructive systems boundary: for a \emph{single-threaded} sequential \texttt{fsync} loop, strict POSIX durability forbids deferring a commit past \texttt{fsync()} return, so pre-lock pacing alone cannot reduce per-op physical writes (Tier~A yields $-$5.9\% on a lone thread).
-Physical TBW reduction at 100\% work completion requires either concurrent multi-tenant group-commit batching (as in our 300~s soak, where \METAEXT delivers 3.12$\times$ TPS at $-$29.5\% host writes) or opt-in bounded-RPO \texttt{osync} (Tier~B, 12.02$\times$ TBW reduction with verified \texttt{dm-flakey} crash consistency).
-We keep Tier~B strictly opt-in per cgroup so latency-critical databases (\textit{SQLite}/\texttt{etcd}) retain full POSIX durability while telemetry add-ons and caches opt into 0.5--1~s bounded RPO.
+\noindent\textbf{Single-Thread Strict POSIX vs.\ Bounded-RPO Ordering.}
+Our open-loop experiment (\S\ref{sec:eval_tbw}) highlights a clear persistence boundary.
+On a single sequential thread, strict POSIX durability forbids deferring a journal commit past \texttt{fsync()} return, so Tier~A pre-lock pacing cannot coalesce sequential barriers (+5.86\% TBW).
+Physical TBW reduction requires either concurrent multi-tenant group-commit batching (as in our 300~s soak, where \METAEXT achieves 3.12$\times$ \textit{SQLite} TPS and 46.86 background ops/s at $-$29.5\% flash writes) or opt-in Tier~B bounded-RPO \texttt{osync} (12.02$\times$ TBW reduction).
+Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, which introduces custom disk-controller ordering primitives (\texttt{osync}/\texttt{dsync}), our Tier~B prototype uses standard \texttt{file\_write\_and\_wait\_range()} while eliding \texttt{blkdev\_issue\_flush()} within \texttt{rpo\_ms}.
+On drives with volatile write caches that reorder unflushed data blocks across a subsequent \texttt{rename} committed by another tenant, full \texttt{OptFS}-equivalent safety requires attaching the temporary inode's dirty pages to the running transaction's ordered-data list (\texttt{jbd2\_journal\_inode\_add\_write}) and systematically replaying pre-flush reorderings via \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}.
 
-\paragraph{\texttt{Btrfs} CoW Serialization.}
-While \METAEXT captures 2,389 \texttt{Btrfs} commits and reduces host writes by 15.6\%, \textit{SQLite} TPS does not scale as sharply on \texttt{Btrfs} as on \texttt{ext4} (4.06$\times$), \texttt{XFS} (2.20$\times$), or \texttt{F2FS} (6.13$\times$).
-On \texttt{Btrfs}, even a single background \texttt{fsync} that falls back from \texttt{tree-log} to a full CoW transaction commit serializes global root-tree updates; extending \METAEXT to coordinate \texttt{Btrfs} subvolume transaction groups is promising future work.
+\noindent\textbf{Asynchronous Filesystem Threads and \texttt{Btrfs} CoW.}
+While \METAEXT propagates \texttt{blkcg} across \texttt{ext4\_do\_writepages} and \texttt{jbd2} checkpoint lists, other asynchronous paths remain unattributed in our 798-line prototype, including \EXTENDIO unwritten-extent conversion, multi-tenant shared bitmap checkpoint splits, \texttt{XFS} \texttt{xfsaild} home pushes, \texttt{F2FS} background garbage collection (\texttt{f2fs\_gc}), and \texttt{Btrfs} \texttt{btrfs\_finish\_\allowbreak ordered\_io} threads.
+On \texttt{Btrfs}, hooking \texttt{btrfs\_commit\_transaction} without \texttt{btrfs\_sync\_log} (tree-log \texttt{fsync}) and delaying writers near global CoW root-tree commits causes a 7.75\% \textit{SQLite} TPS regression despite 15.6\% lower host writes.
 
-\paragraph{Hardware Scope and Legacy Fallback.}
-Our measurements use a single Raspberry Pi~5 microSD flash controller (plus \texttt{--direct-io=on} multi-FS and \texttt{dm-flakey} targets).
-Because the Shared-Metadata Isolation Trilemma is a kernel-architecture property rather than a device quirk, we expect \METAEXT's pre-lock isolation and 13.7~ns fast path to transfer directly to multi-tenant NVMe and ZNS servers, which we leave to future multi-device evaluation.
-For deployments that cannot upgrade kernels, our userspace \texttt{SECCOMP\_RET\_USER\_NOTIF} fallback (\texttt{meta\_ext-user}) remains deployable on stock Linux~6.x, trading \texttt{io\_uring} coverage and 530$\times$ higher syscall latency for zero kernel changes.
+\noindent\textbf{Kernel Hardening, \texttt{OverlayFS}, and High-IOPS NVMe.}
+Operating \METAEXT in general cloud kernels requires four targeted extensions.
+First, \texttt{open\_last\_lookups()} must explicitly fall back from \texttt{LOOKUP\_RCU} (\texttt{-ECHILD}) before sleeping, verified under a dedicated \texttt{CONFIG\_PROVE\_LOCKING=y} debug kernel build alongside production benchmarks.
+Second, stacked container mounts (\texttt{OverlayFS}, where \texttt{ovl\_sb->s\_bdev == NULL}) require resolving the upper mount's backing superblock at top-level VFS entry with a task re-entrancy flag so lower VFS operations never sleep under \texttt{ovl\_inode\_lock}.
+Third, extending pre-admission to \texttt{vfs\_writev} (\texttt{RWF\_DSYNC}), \texttt{io\_uring} directory opcodes (\texttt{OPENAT2}, \texttt{RENAMEAT}, \texttt{UNLINKAT}), and per-SQE \texttt{hrtimer} callbacks prevents \texttt{io-wq} thread-pool exhaustion.
+Fourth, replacing our 64-slot, 8-cgroup \texttt{tx\_ring\_map} with a 4,096-slot summary ring and \texttt{BPF\_MAP\_TYPE\_LRU\_PERCPU\_HASH} keyed by \texttt{(tx\_seq, cgid)} eliminates ring wrap-around and atomic contention on 64-container multi-core PCIe Gen4 NVMe servers.
+
+\noindent\textbf{Shared Filesystem vs.\ Dedicated Partitions and \texttt{dm-thin}.}
+Assigning each container a dedicated partition or \texttt{dm-thin} volume isolates \texttt{jbd2} instances without kernel changes, yet duplicates container base-image page caches in DRAM, strands free space or adds thin-pool metadata double-journaling, and still contends on shared FTL \texttt{REQ\_PREFLUSH} queues.
+Evaluating this space-memory-isolation trade-off on raw NVMe and multi-controller flash is immediate future research, alongside tighter \texttt{io.max} (\texttt{wiops=4}) and \texttt{iocost\_coef\_gen.py}-calibrated \texttt{flushiops} baselines.

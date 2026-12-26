@@ -1,0 +1,52 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,patterns}
+
+\definecolor{safezone}{HTML}{E8F5E9}
+\definecolor{safeborder}{HTML}{2E7D32}
+\definecolor{lockzone}{HTML}{FDE2E2}
+\definecolor{lockborder}{HTML}{B91C1C}
+\definecolor{metapeach}{HTML}{FBE4D8}
+\definecolor{metaorange}{HTML}{E05A1E}
+\definecolor{privblue}{HTML}{D6E4F5}
+
+\newcommand{\bstep}[1]{\textcolor{metaorange}{\ding{#1}}}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\scriptsize,
+  blk/.style={draw=black!80, rounded corners=1.2pt, align=center, minimum height=15pt, inner sep=2.5pt, line width=0.55pt},
+  arr/.style={-{Stealth[length=3.8pt]}, line width=0.7pt, draw=black!80}
+]
+
+% Top Zone Headers
+\draw[fill=safezone, draw=safeborder, dashed, line width=0.65pt] (1.60, 0.12) rectangle (5.48, 3.28);
+\node[font=\scriptsize\bfseries, text=safeborder] at (3.54, 3.50) {0-Lock Safe Sleep Zone};
+
+\draw[fill=lockzone, draw=lockborder, dashed, line width=0.65pt] (5.68, 0.12) rectangle (8.54, 3.28);
+\node[font=\scriptsize\bfseries, text=lockborder] at (7.11, 3.50) {Lock-Held Zone (No Sleep)};
+
+% Row 1: VFS Sync / Dir Ops
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.50, 2.75) {VFS Path\\\& \texttt{fsync}};
+\node[blk, fill=privblue, minimum width=1.42cm] (v1) at (2.46, 2.75) {Ref-Walk\\\texttt{s\_bdev!=0}};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.75pt, minimum width=1.88cm] (v2) at (4.40, 2.75) {\bstep{182} Pre-Flush +\\\texttt{hrtimer} Sleep};
+\node[blk, fill=white, minimum width=2.56cm] (v3) at (7.11, 2.75) {\texttt{mnt\_want\_write}\\$\to$ \texttt{inode\_lock} / \texttt{jbd2}};
+\draw[arr] (v1) -- (v2);
+\draw[arr] (v2) -- (v3);
+
+% Row 2: Native io_uring SQE
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.50, 1.65) {\texttt{io\_uring}\\SQE Ring};
+\node[blk, fill=white, minimum width=2.56cm] (u1) at (7.11, 1.92) {Inline \texttt{uring\_lock}\\\bstep{183} Query $\to$ \texttt{-EAGAIN}};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.75pt, minimum width=3.55cm] (u2) at (3.54, 1.35) {\texttt{io-wq} (0 Locks): Sleep $\to$ Issue};
+\draw[arr, draw=metaorange, line width=0.8pt] (u1.west) -| (u2.north);
+
+% Row 3: MAP_SHARED Fault
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.50, 0.55) {\texttt{mmap}\\Write Fault};
+\node[blk, fill=white, minimum width=2.56cm] (m1) at (7.11, 0.55) {\texttt{wp\_page\_shared}\\Drop \texttt{mmap\_lock}};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.75pt, minimum width=3.55cm] (m2) at (3.54, 0.55) {\bstep{184} Sleep $\to$ \texttt{VM\_FAULT\_RETRY}};
+\draw[arr, draw=metaorange, line width=0.8pt] (m1) -- (m2);
+
+\end{tikzpicture}
+\end{document}

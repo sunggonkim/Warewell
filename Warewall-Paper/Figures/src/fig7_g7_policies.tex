@@ -1,0 +1,145 @@
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cUnprot}{HTML}{1F2937}
+\definecolor{cIolat}{HTML}{8FB4E3}
+\definecolor{cIocost}{HTML}{3B73B9}
+\definecolor{cIomax}{HTML}{1B365D}
+\definecolor{cTail}{HTML}{F59E0B}
+\definecolor{cWearA}{HTML}{EA580C}
+\definecolor{cWearB}{HTML}{C2410C}
+\definecolor{cElast}{HTML}{0D9488}
+
+\begin{document}
+\begin{tikzpicture}
+% Top shared legend
+\node[anchor=south, font=\scriptsize] at (8.3, 3.05) {%
+  \tikz{\draw[fill=cUnprot,draw=black!80] (0,0) rectangle (0.22,0.15);}~Unprot.\hspace{5pt}%
+  \tikz{\draw[fill=cIolat,postaction={pattern=dots},draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{io.latency+wbt}\hspace{5pt}%
+  \tikz{\draw[fill=cIocost,postaction={pattern=north east lines},draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{blk-iocost+flushiops}\hspace{5pt}%
+  \tikz{\draw[fill=cIomax,draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{io.max}\hspace{5pt}%
+  \tikz{\draw[fill=cTail,draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{TailGuard}\hspace{5pt}%
+  \tikz{\draw[fill=cWearA,draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{Wear-A}\hspace{5pt}%
+  \tikz{\draw[fill=cWearB,draw=black!80] (0,0) rectangle (0.22,0.15);}~\textbf{\texttt{Wear-B}}\hspace{5pt}%
+  \tikz{\draw[fill=cElast,draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{ElasticFair}%
+};
+
+% (a) SQLite TPS
+\begin{axis}[
+    name=g1,
+    width=6.0cm, height=3.6cm,
+    ybar=0pt,
+    bar width=7.5pt,
+    ymin=0, ymax=690,
+    ytick={0,200,400,600},
+    ylabel={SQLite TPS ($\uparrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4,5,6,7,8},
+    xticklabels={Unp.,\texttt{iolat},\texttt{iocst},\texttt{iomax},TailG,WearA,WearB,Elast},
+    xticklabel style={font=\scriptsize, rotate=25, anchor=east},
+    enlarge x limits=0.10,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(a) Saturated SQLite Throughput (45 s)},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,162.7)};
+\addplot[ybar, bar shift=0pt, fill=cIolat, postaction={pattern=dots}, draw=black!85] coordinates {(2,168.9)};
+\addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85] coordinates {(3,167.2)};
+\addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85] coordinates {(4,397.6)};
+\addplot[ybar, bar shift=0pt, fill=cTail, draw=black!85] coordinates {(5,495.6)};
+\addplot[ybar, bar shift=0pt, fill=cWearA, draw=black!85] coordinates {(6,573.6)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(7,577.8)};
+\addplot[ybar, bar shift=0pt, fill=cElast, draw=black!85] coordinates {(8,496.5)};
+
+\node[font=\tiny, anchor=south] at (axis cs:1,163) {163};
+\node[font=\tiny, anchor=south] at (axis cs:2,169) {169};
+\node[font=\tiny, anchor=south] at (axis cs:3,167) {167};
+\node[font=\tiny, anchor=south] at (axis cs:4,398) {398};
+\node[font=\tiny, anchor=south] at (axis cs:5,496) {496};
+\node[font=\tiny, anchor=south, xshift=-2pt] at (axis cs:6,574) {574};
+\node[font=\tiny\bfseries, text=cWearB, anchor=south, xshift=2pt] at (axis cs:7,578) {578};
+\node[font=\tiny, anchor=south] at (axis cs:8,497) {497};
+\end{axis}
+
+% (b) SQLite P99 Latency
+\begin{axis}[
+    name=g2,
+    at={(g1.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=5.8cm, height=3.6cm,
+    ybar=0pt,
+    bar width=7.5pt,
+    ymin=0, ymax=39,
+    ytick={0,10,20,30},
+    ylabel={SQLite P99 (ms, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4,5,6,7,8},
+    xticklabels={Unp.,\texttt{iolat},\texttt{iocst},\texttt{iomax},TailG,WearA,WearB,Elast},
+    xticklabel style={font=\scriptsize, rotate=25, anchor=east},
+    enlarge x limits=0.10,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(b) Saturated SQLite P99 Tail Latency},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cUnprot, draw=black!85] coordinates {(1,32.52)};
+\addplot[ybar, bar shift=0pt, fill=cIolat, postaction={pattern=dots}, draw=black!85] coordinates {(2,20.31)};
+\addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85] coordinates {(3,19.46)};
+\addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85] coordinates {(4,11.49)};
+\addplot[ybar, bar shift=0pt, fill=cTail, draw=black!85] coordinates {(5,6.96)};
+\addplot[ybar, bar shift=0pt, fill=cWearA, draw=black!85] coordinates {(6,6.86)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(7,6.31)};
+\addplot[ybar, bar shift=0pt, fill=cElast, draw=black!85] coordinates {(8,7.10)};
+
+\node[font=\tiny, anchor=south] at (axis cs:1,32.5) {32.5};
+\node[font=\tiny, anchor=south] at (axis cs:2,20.3) {20.3};
+\node[font=\tiny, anchor=south] at (axis cs:3,19.5) {19.5};
+\node[font=\tiny, anchor=south] at (axis cs:4,11.5) {11.5};
+\node[font=\tiny, anchor=south] at (axis cs:5,7.0) {7.0};
+\node[font=\tiny, anchor=south, xshift=-1pt] at (axis cs:6,6.9) {6.9};
+\node[font=\tiny\bfseries, text=cWearB, anchor=south, xshift=1pt] at (axis cs:7,6.3) {6.3};
+\node[font=\tiny, anchor=south] at (axis cs:8,7.1) {7.1};
+\end{axis}
+
+% (c) Background Tenant Completed Ops/s across Policies (Refuting Starvation!)
+\begin{axis}[
+    name=g3,
+    at={(g2.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=4.6cm, height=3.6cm,
+    ybar=0pt,
+    bar width=10pt,
+    ymin=0, ymax=50,
+    ytick={0,15,30,45},
+    ylabel={Bg Add-On ops/s ($\uparrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4},
+    xticklabels={TailG,WearA,\textbf{WearB},Elast},
+    xticklabel style={font=\scriptsize, rotate=20, anchor=east},
+    enlarge x limits=0.22,
+    ymajorgrids=true,
+    grid style={dashed, gray!45},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(c) Background Progress},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cTail, draw=black!85] coordinates {(1,4.84)};
+\addplot[ybar, bar shift=0pt, fill=cWearA, draw=black!85] coordinates {(2,5.44)};
+\addplot[ybar, bar shift=0pt, fill=cWearB, draw=black!85] coordinates {(3,41.37)};
+\addplot[ybar, bar shift=0pt, fill=cElast, draw=black!85] coordinates {(4,23.94)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,4.84) {4.8};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,5.44) {5.4};
+\node[font=\scriptsize\bfseries, text=cWearB, anchor=south] at (axis cs:3,41.37) {41.4};
+\node[font=\scriptsize, anchor=south] at (axis cs:4,23.94) {23.9};
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

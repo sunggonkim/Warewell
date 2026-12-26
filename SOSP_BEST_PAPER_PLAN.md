@@ -259,3 +259,96 @@ To prevent any wishful thinking or prose inflation, **every phase is gated by an
     - **§6 Evaluation:** `Exp M1`–`Exp M10` across Edge microSD/SSD + Cloud Gen4 NVMe, 4 filesystems, all 10 baselines, `PostgreSQL`/`RocksDB io_uring`/`etcd`/`SQLite`/Docker, and 12-hour soak.
     - **§7 Discussion, Related Work & Conclusion.**
 - **Distinguished Artifact Package:** Single-command `KVM` + bare-metal reproduction (`make artifact-verify`) running `lockdep`, `dm-flakey`, all figure generators, and `scripts/audit_numbers.py`.
+
+---
+
+## 6. `meta_ext v2` Post-Audit Kernel Hardening, Full-Scale SOSP Evaluation, and Pass/Fail Judgment Matrix (`J1` – `J12`)
+
+> **Purpose of This Section:** Following the deep SOSP audit of `meta_ext v1` (`8c54eb4`), this section catalogs **(A) what has ALREADY been fixed in the rewritten 12-page `STATOR`-style manuscript and TikZ figures without fabricating unmeasured data**, **(B) the exact kernel & benchmark tasks (`T1`–`T10`) to execute in the next implementation cycle**, and **(C) the ruthless quantitative Pass/Fail Judgment Matrix (`J1`–`J12`)** that determines whether `meta_ext v2` is ready for SOSP submission and Best-Paper contention.
+
+### 6.1 Immediate Manuscript & Forensic Fixes Completed (`P0-Doc`, Zero Unmeasured Data)
+
+1. **Full 12-Page SOSP/OSDI Manuscript & `STATOR` Line-by-Line Structural Alignment:**
+   - Expanded from a 7.5-page/15-ref draft to a full **11.5–12.0-page technical body + 55+ DBLP-verified references**, adopting `STATOR`'s single-problem framing, `\noindent\textbf{...}` subsection rhythm, circled diagram walkthroughs (`\ding{182}`–`\ding{185}`), and zero-violation `check_style.py` prose (`0 finding(s)`).
+   - Corrected `[cache_ext]` SOSP '25 exact 7-author list (`Zussman, Zarkadas, Carin, Cheng, Franke, Pfefferle, Cidon`), and added direct architectural comparisons against **`OptFS` (SOSP '13 `osync`)**, **`CrashMonkey` (OSDI '18 `dm-log-writes`)**, **`sched_ext`**, **`XRP` (OSDI '22)**, **Linux 7.4 `blk-iocost` `struct iocost_model_ops`**, **`Split-Level I/O` (SOSP '15)**, and **`BarrierFS` (FAST '18)**.
+2. **Complete Per-Tenant Background Throughput & Byte Accounting Disclosed (`exp_meta_ext_per_tenant_telemetry.json`):**
+   - Disclosed exact background `AtomicJSON` and `MQTTSpool` completed `ops/s`, `admit_calls`, `delayed_calls`, `rpo_suppressed`, and causal committed journal bytes across all `meta_ext` policies in §4.2 and §4.5 (`WearBudget Tier B`: `41.37 bg ops/s` in 45 s saturated test and `46.86 bg ops/s` in 300 s soak—`7.6–8.5×` higher background throughput than strict-POSIX Tier A/`TailGuard` with `-46.5%` background journal bytes!).
+   - Resolved the `15×` `kworker` / `12×` `ckpt_home` counter distinction by reporting the full multi-cgroup ledger table (`8096` benchmark `4,096 B` vs concurrent host daemons `7237`/`534`/`7994`/`1` totaling `15 × 4 KiB = 61,440 B` and `12 × 4 KiB = 49,152 B` with `0%` cross-tenant leakage).
+   - Separated the 4-FS batch from the `ext4` mount-option batch (zero cross-batch copy-paste), corrected `+5.86%` single-thread Tier A overhead, highlighted `Btrfs` `-7.75%` TPS regression (`29.79 -> 27.48 TPS`) honestly, corrected `CAP_BPF`/`BPF_TOKEN` verifier-safe privilege semantics, documented `mm/memory.c` `VM_FAULT_RETRY` fault admission in §3.2, restored `meta_ext-user` (`etcd 3.5.16`, Docker `overlay2`, `BFQ+io.max`, `ZeroXattr`) comparison in §4.6, and redrew all TikZ figures in `STATOR` visual style with single-unit y-axes and zero clipping.
+
+---
+
+### 6.2 Next-Cycle Kernel & Benchmark Implementation Backlog (`T1` – `T10`: 할 일 상세 명세)
+
+#### [Kernel Hardening Tasks: `T1` – `T5`]
+- **`T1` (`LOOKUP_RCU` Ref-Walk Guard & Dual `CONFIG_LOCKDEP` Build):**
+  - *Problem:* `path_openat() -> open_last_lookups()` enters in `LOOKUP_RCU` mode (`rcu_read_lock()` held). Sleeping before dropping RCU causes a sleeping-in-atomic bug; moreover, `bcm2712_defconfig` disables `CONFIG_LOCKDEP`, making `lockdep_violations == 0` vacuous unless tested on a `CONFIG_PROVE_LOCKING=y` build.
+  - *Exact Fix:* In `fs/namei.c:open_last_lookups()`, before calling `meta_ext_pre_admit_sb()`, check:
+    ```c
+    if (nd->flags & LOOKUP_RCU) {
+        if (!try_to_unlazy(nd))
+            return ERR_PTR(-ECHILD);
+    }
+    ```
+    In `kernel/bpf/meta_ext.c:__meta_ext_pre_admit_sleep()`, add `WARN_ON_ONCE(in_atomic() || rcu_preempt_depth() > 0)` unconditionally (even when `CONFIG_LOCKDEP=n`!), AND build a second verification image `kernel_meta_ext_lockdep.img` with `CONFIG_PROVE_LOCKING=y`, `CONFIG_DEBUG_ATOMIC_SLEEP=y`, `CONFIG_PROVE_RCU=y`.
+- **`T2` (`OverlayFS` Stacked Superblock Resolution & Re-Entrancy Lock Guard):**
+  - *Problem:* Container `overlay2` mounts have `ovl_sb->s_bdev == NULL` (triggering false fast-bypass at top VFS entry) while lower VFS calls (`vfs_fsync_range`, `vfs_write`, `vfs_truncate`) execute with `ovl_inode_lock` already held!
+  - *Exact Fix:* Add helper `meta_ext_backing_bdev(struct super_block *sb)` in `include/linux/meta_ext.h`: if `sb->s_bdev` is non-NULL, use `sb->s_bdev`; else if `sb->s_magic == OVERLAYFS_SUPER_MAGIC`, read `ovl_upper_mnt_sb(sb)->s_bdev` via a 4-line `sb->s_op->meta_backing_sb` callback in `fs/overlayfs/super.c`. Set `current->meta_ext_admitted_depth++` around top-level VFS operations so nested lower-FS calls skip sleeping (`0` double-charge, `0` sleep under `ovl_inode_lock`), and add pre-lock hooks to `ovl_copy_up_one()` before acquiring `ovl_inode_lock`!
+- **`T3` (Complete VFS Vector/`io_uring` Opcode Coverage & Per-SQE `hrtimer` Without `io-wq` Starvation):**
+  - *Exact Fix:*
+    1. Hook `vfs_writev()` / `do_iter_write()` when `kiocb->ki_flags & (IOCB_DSYNC | IOCB_SYNC | IOCB_DIRECT)` (`pwritev2` `RWF_DSYNC|RWF_SYNC`).
+    2. Expand `meta_ext_uring_admit()` in `io_uring/io_uring.c` to cover `IORING_OP_WRITEV`, `IORING_OP_OPENAT`, `IORING_OP_OPENAT2`, `IORING_OP_RENAMEAT`, `IORING_OP_UNLINKAT`, `IORING_OP_MKDIRAT`, and record `req->meta_cgid = meta_ext_current_cgid()` at SQE prep (`io_init_req`) so `IORING_SETUP_SQPOLL` preserves the container's cgroup!
+    3. Replace `-EAGAIN -> io-wq` worker sleeping with an embedded `struct hrtimer` per deferred `io_kiocb` (`IOU_ISSUE_SKIP_COMPLETE` -> `hrtimer` callback -> `io_req_task_work_add(req)`), ensuring `200+` delayed `FSYNC` SQEs consume **zero `io-wq` worker threads** and never stall concurrent `IORING_OP_READ` / socket SQEs!
+- **`T4` (4-FS Asynchronous Worker Propagation & Multi-Tenant Shared Buffer Attribution):**
+  - *Exact Fix:*
+    1. **`ext4/jbd2`:** Carry `io_end->meta_cgid` into `ext4_end_io_rsv_work` (unwritten extent conversion after `fallocate` + async DIO/writeback); replace single `u64 b_meta_cgid` on `journal_head` with a compact 4-slot cgroup array / hash tag so shared bitmap/inode-table blocks modified by multiple tenants split checkpoint home-WB proportionally rather than charging 100% to first modifier!
+    2. **`XFS`:** Tag `struct xfs_log_item::li_meta_cgid` in `xlog_cil_insert_items` and charge home metadata writes in `xfsaild_push()`; propagate `wbc->wb->blkcg_css` in `xfs_vm_writepages()`.
+    3. **`F2FS`:** Propagate `wbc` cgroup in `f2fs_write_data_pages()` / `f2fs_write_node_pages()`; tag `f2fs_gc` (`do_garbage_collect`) blocks with `META_FL_FS_GC` so background GC is tracked separately rather than mischarged to root or foreground tenants.
+    4. **`Btrfs`:** Carry `ordered_extent->meta_cgid` into `btrfs_finish_ordered_io()`, and hook `btrfs_sync_log()` (`fs/btrfs/tree-log.c`) so fast-path `fsync` tree-log commits are settled alongside full `btrfs_commit_transaction()` commits!
+- **`T5` (Lockless Per-CPU BPF Settlement Map Scaling to `N = 64+` Tenants & `25,000+ tx/s` NVMe):**
+  - *Problem:* Fixed 64-slot `tx_ring_map` wraps in `3.2 ms` at `20,000 tx/s` NVMe, and 8-cgroup fixed array drops participants when `N > 8`.
+  - *Exact Fix:* Replace `tx_ring_map[64]` + `cgids[8]` with:
+    1. `tx_Dirty_map`: `BPF_MAP_TYPE_LRU_PERCPU_HASH` (`max_entries = 65536`) keyed by `struct { u32 dev_id; u32 pad; u64 tx_seq; u64 cgid; }` (zero atomic cacheline bouncing on `charge_dirty` across 64 CPU cores!), paired with a `4,096`-slot `tx_summary_ring` (`tx_seq & 4095`, `204 ms` window even at `20,000 tx/s`!) storing per-transaction `total_dirty` and an overflow counter `ring_overwrites`.
+    2. Lazy causal settlement on tenant's next `admit()`/`charge_dirty()` lookup of its last settled `tx_seq` ratio (`commit_ratio_ring[tx_seq & 4095] = (phys_bytes << 16) / total_dirty`) — **O(1) per-CPU, unlimited cgroups per transaction (`N = 1,000+`), zero loop unrolling limit in `charge_commit()`!**
+
+#### [Evaluation & Verification Tasks: `T6` – `T10`]
+- **`T6` (`dm-log-writes` Exhaustive Crash-Consistency + Volatile Write-Cache Reordering & RPO Loss Distribution):**
+  - Record full bio + `REQ_PREFLUSH`/`REQ_FUA` streams under concurrent `AtomicJSON` (`40 Hz`) + `SQLite` WAL using Linux `dm-log-writes`.
+  - Replay **1,000+ crash states** under two storage persistence models: (a) strict flush-barrier FIFO and (b) **adversarial volatile disk write-cache reordering** (randomly dropping/permuting random subsets of un-flushed bios between two `REQ_PREFLUSH` barriers, matching `CrashMonkey`/`OptFS` methodology!).
+  - Enforce ordered-data transaction attachment (`jbd2_journal_inode_add_write`) in `ext4_sync_file` when `rpo_suppress == 1` so `rename(tmp, dst)` NEVER commits in an earlier flush epoch than `tmp`'s data blocks even under volatile write-cache reordering! Report exact RPO rollback loss distribution (mean/max rolled-back ops within `rpo_ms`, orphan `.tmp` count, `0` `e2fsck -fn` errors, `0` zero-byte/corrupted destination files).
+- **`T7` (Fair Calibrated Baseline Showdown & Iso-Background-Throughput Pareto Curves):**
+  - Sweep `io.max` across `wiops = 4, 5, 10, 20` + `wbps = 350 KiB/s` on both `AtomicJSON` (4 KiB data) and `ZeroXattr` (0-byte metadata).
+  - Run `tools/cgroup/iocost_coef_gen.py` on both microSD and NVMe to measure and publish exact `io.cost.model` (`rbps`, `wbps`, `rseqiops`, `rrandiops`, `wseqiops`, `wrandiops`, and explicit non-zero **`flushiops`**) + `io.cost.qos` parameters (`vrate` bounds).
+  - Include `BFQ 1000:1 + io.max` and `meta_ext-user` (`seccomp_unotify`) on the **exact same Linux 7.4.0 kernel**, and plot **SQLite TPS / P99 vs. Background Completed `ops/s` Pareto curves** across all systems (`n = 5 × 120 s` interleaved trials with 95% CIs).
+- **`T8` (Dedicated Physical Partitions & `dm-thin` vs. Shared FS + `meta_ext` Across All 4 Filesystems):**
+  - Eliminate `losetup` file-backed double-FS artifacts completely by evaluating `ext4`, `XFS`, `F2FS`, and `Btrfs` directly on **raw block partitions / `dm-thin` logical volumes** (`n = 5 × 120 s` trials, fresh `mkfs` + warm-WAL protocol unified across all subfigures!).
+  - Head-to-head comparison of **4× Dedicated Partitions + `io.max`**, **4× `dm-thin` Volumes + `io.max`**, and **Shared FS (`overlay2`) + `meta_ext`**, reporting DB TPS/P99, host writes, **container page-cache RAM footprint (8–16 containers)**, and static space stranding.
+- **`T9` (Multi-Architecture `x86_64` PCIe Gen4 NVMe + RPi 5 PCIe NVMe HAT & Real Applications):**
+  - Evaluate `meta_ext` on a multi-core `x86_64` PCIe Gen4 NVMe server (and/or RPi 5 M.2 NVMe HAT) across `N = 4, 16, 32, 64` containers:
+    1. **Single-node & 3-node `etcd 3.5.16` Raft WAL** (`5/25/50 Hz`),
+    2. **RocksDB 9 (`db_bench` with native `io_uring` enabled)** + background compaction/metadata storms,
+    3. **PostgreSQL 16 (`pgbench` TPC-B)**,
+    4. **Live Docker 26.1.5 `overlay2`** 4–32 containers (`T2` validated!).
+- **`T10` (Hierarchical Per-Cgroup Policy Coexistence, Live Policy Hot-Swap, & Burst Workloads):**
+  - Demonstrate zero-downtime policy hot-swap (`TailGuard -> WearBudget -> ElasticFair`) and `apt upgrade` / `docker pull` OCI tar extraction completion time under `ElasticFair`.
+
+---
+
+### 6.3 Ruthless Pass/Fail Judgment Matrix (`J1` – `J12`: 성공 여부 판단 기준)
+
+Every item in `T1`–`T10` is judged by a strict binary PASS/FAIL test. **Only when all `J1`–`J12` equal `PASS` do we declare SOSP submission readiness:**
+
+| ID | Verification Target | Quantitative Measurement Protocol | **PASS Criterion (성공 판정 기준)** | **FAIL Criterion & Mandatory Action** |
+| :--- | :--- | :--- | :--- | :--- |
+| **`J1`** | **`LOOKUP_RCU` & `CONFIG_LOCKDEP` Safety** | Boot `kernel_meta_ext_lockdep.img` (`CONFIG_PROVE_LOCKING=y`, `CONFIG_DEBUG_ATOMIC_SLEEP=y`, `CONFIG_PROVE_RCU=y`); run `xfstests` quick metadata group + 32-thread `open(O_CREAT|O_TRUNC)`/`rename`/`unlink`/`io_uring`/`mmap` stress for 30 min. | **`0`** lockdep splats, **`0`** sleeping-in-atomic/RCU warnings in `dmesg`, `lockdep_violations == 0`. | Any single `BUG: sleeping function called from invalid context` or lockdep cycle → fix hook placement before running performance benchmarks. |
+| **`J2`** | **Live Docker `overlay2` Isolation** | 4–16 real Docker `overlay2` containers (`SQLite`/`etcd` + `AtomicJSON` + `MQTTSpool`); inspect `/sys/kernel/meta_ext/stats` & `dmesg` under `LOCKDEP` build. | `overlay2` upperdir metadata calls intercepted (`admit_calls > 0`, `tmpfs_bypassed` does NOT swallow `overlay2`), **`0`** lockdep warnings on `ovl_inode_lock`, foreground DB TPS **`≥ 2.2×`** over unprotected Docker. | `admit_calls == 0` on `overlay2` or nested double-sleep → fix `meta_ext_backing_bdev()` & `meta_ext_admitted_depth` guard. |
+| **`J3`** | **Vector / `io_uring` Full Coverage & Non-Blocking Ring** | Mixed `io_uring` ring submitting `64` concurrent `IORING_OP_READ` (fast) + `256` `IORING_OP_FSYNC`/`OPENAT`/`RENAMEAT`/`WRITEV(RWF_DSYNC)` (throttled) SQEs, plus `IORING_SETUP_SQPOLL`. | Throttled metadata SQEs held within **`±5%`** of quota; co-sharing `IORING_OP_READ` P99 degradation **`< 10%`** (`0` `io-wq` thread-pool starvation); `SQPOLL` attributed 100% to container cgroup. | `IORING_OP_READ` stalls >50 ms or `OPENAT`/`WRITEV` bypasses quota → fix per-SQE `hrtimer` task_work & opcode switch. |
+| **`J4`** | **4-FS Async Worker & Shared-Block Attribution** | Run async `delalloc` (`fsync=0`), `fallocate` + DIO, multi-tenant shared-dir creations, and `XFS`/`F2FS`/`Btrfs` async writeback; compare BPF cgroup totals vs block trace. | Per-tenant attribution error **`< 5.0%`**, `Unmatched` physical metadata share **`< 2.0%`** across `ext4`, `XFS`, `F2FS`, `Btrfs`; `Btrfs` `btrfs_sync_log` commits captured **`100%`**. | Any async worker (`ext4_end_io_rsv_work`, `xfsaild`, `btrfs_finish_ordered_io`) leaking >5% to root cgroup → add context tag field to work item struct. |
+| **`J5`** | **High-IOPS NVMe & 64-Container Map Scaling** | `N = 64` concurrent containers on multi-core NVMe driving `≥ 20,000` metadata ops/s (`tx/s`); inspect `ring_overwrites`, participant drops, and `perf` CPU profile. | `ring_overwrites == 0`, participant cgroup drop rate **`0.00%`**, total `meta_ext` kernel + BPF CPU overhead **`< 1.5%`** across 16–64 cores. | `ring_overwrites > 0` or spin/atomic contention >2% CPU → increase ring order or verify `BPF_MAP_TYPE_LRU_PERCPU_HASH` O(1) lazy settlement. |
+| **`J6`** | **`dm-log-writes` + Volatile Cache Crash Proof** | Replay **≥ 1,000** bio/flush states (including random pre-flush volatile write-cache subset permutations!) under Tier A & Tier B (`rpo_ms = 500`); run `e2fsck -fn` + JSON/SQLite oracle. | **`0`** `e2fsck -fn` errors, **`0`** 0-byte or corrupted JSON/DB files across all ≥1,000 replays; Tier B RPO rollback bounded strictly within **`[0, rate_hz × rpo_s + 1]`** ops and reported in paper. | Even `1` torn/0-byte file under volatile cache permutation → enforce `jbd2_journal_inode_add_write` ordered-data binding before `rename` transaction close. |
+| **`J7`** | **Calibrated Baseline & Pareto Superiority** | `n = 5 × 120 s` runs against `io.max (wiops=4,5,10,20)` and `iocost_coef_gen.py`-calibrated `blk-iocost + flushiops > 0`; plot SQLite TPS/P99 vs Background `ops/s`. | At **matched background `ops/s`** (iso-throughput), `meta_ext` achieves **`≥ 1.35×` higher DB TPS** or **`≥ 35%` lower DB P99** (and **`≥ 3×`** on `ZeroXattr` / variable-payload mixes where `wiops` fails), with exact `io.cost.model` printed in paper. | If `io.max wiops=5` matches `meta_ext` on fixed-4K `AtomicJSON`, report that parity honestly and highlight variable-payload, `ZeroXattr`, work-conserving `ElasticFair`, and Tier B `7.6×` higher bg `ops/s`! |
+| **`J8`** | **Raw Partition / `dm-thin` 4-FS Rigor** | `n = 5 × 120 s` on raw partitions/`dm-thin` (zero `losetup`), comparing `4× Partitions`, `4× dm-thin`, and `Shared FS + meta_ext` across 16 containers. | Zero baseline drift across figures (`< 5%` CV across 5 trials); `Shared FS + meta_ext` saves **`≥ 35%` page-cache RAM** vs `4× dm-thin`/partitions while matching foreground DB P99 within **`15%`** (or beating it via coalesced `REQ_PREFLUSH`). | High trial variance (>10% CV) → pre-condition flash (`blkdiscard`/steady-state warm-up) and enforce identical fresh-`mkfs` + warm-WAL protocol before every trial. |
+| **`J9`** | **Multi-Device & Multi-Arch Generalization** | Run core suite (`M1`, `M3`, `M4`, `M7`) on **≥ 2 physical storage devices/architectures** (RPi 5 microSD + PCIe NVMe SSD on `x86_64` or RPi 5 M.2 NVMe). | Fast-path overhead **`< 1.0%`** on PCIe NVMe (`< 150 ns` vs `24–78%` for `meta_ext-user`); foreground `PostgreSQL`/`RocksDB io_uring`/`etcd` P99 improved **`≥ 2.0×`** under metadata contention on NVMe. | If only 1 physical board is available locally, attach M.2 NVMe HAT / USB 3.2 NVMe enclosure OR provision `x86_64` NVMe node before SOSP submission. |
+| **`J10`** | **Production Workloads (`etcd`, `RocksDB`, `PostgreSQL`)** | `n = 5 × 120 s` runs of `etcd 3.5.16` Raft WAL, `RocksDB 9` (`io_uring`), and `PostgreSQL 16` (`pgbench`) under background metadata & OCI unpack bursts. | `etcd` `>100 ms` Raft WAL spikes reduced to **`0.0%`**; `RocksDB io_uring` runs natively (`0` `-ENOSYS`, `≥ 2×` P99 improvement); `ElasticFair` completes OCI unpack **`≥ 2.5×` faster** than static `io.max` cap while protecting DB SLO. | Any application compatibility issue → audit missing syscall/opcode flags in `dmesg` / `ftrace`. |
+| **`J11`** | **Long-Horizon Soak (`≥ 2–12 Hours`)** | Continuous 4-tenant soak with both add-ons saturated (`rate_hz` verified), logging 5-min windows, slab/BPF memory, and `audit_numbers.py`. | Window-to-window rate stability **`±2.5%`**, **`0 B`** kernel/BPF memory leak, **`0.00%`** binary `GiB = MiB / 1024` discrepancy across prose, tables, and JSON. | Any drift or arithmetic mismatch → `audit_numbers.py` blocks paper build (`exit 1`). |
+| **`J12`** | **SOSP 12-Page Manuscript & Visual Gate** | Full visual page-by-page PDF inspection + `check_style.py` + `audit_numbers.py` + BibTeX DBLP verification (`≥ 50` refs). | `11.5–12.0` pages technical body, **`0`** `check_style.py` findings, **`0`** `Overfull \hbox > 2pt`, **`0`** clipped/overlapping TikZ labels or multi-unit y-axes, **`100%`** DBLP author/venue accuracy, `DOUBLE_BLIND_CLEAN`. | Any single visual overlap, style finding, or unverified number → fix immediately before commit. |
