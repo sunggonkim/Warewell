@@ -49,11 +49,13 @@ int main(int argc, char **argv)
 {
 	const char *obj_path = NULL;
 	const char *dump_json = NULL;
+	const char *pin_link = NULL;
+	const char *hotswap_link = NULL;
 	uint64_t dev_rate_kibs = 0;
 	uint64_t coalesce_ms = 0;
 	uint32_t crit_grace_ms = 250;
 	int duration_s = 0;
-	struct tenant_arg tenants[META_MAX_TENANTS];
+	struct tenant_arg tenants[256];
 	int nr_tenants = 0;
 
 	for (int i = 1; i < argc; i++) {
@@ -69,7 +71,11 @@ int main(int argc, char **argv)
 			duration_s = atoi(argv[++i]);
 		} else if (!strcmp(argv[i], "--dump-json") && i + 1 < argc) {
 			dump_json = argv[++i];
-		} else if (!strcmp(argv[i], "--tenant") && i + 1 < argc && nr_tenants < META_MAX_TENANTS) {
+		} else if (!strcmp(argv[i], "--pin-link") && i + 1 < argc) {
+			pin_link = argv[++i];
+		} else if (!strcmp(argv[i], "--hotswap") && i + 1 < argc) {
+			hotswap_link = argv[++i];
+		} else if (!strcmp(argv[i], "--tenant") && i + 1 < argc && nr_tenants < 256) {
 			/* format: <cgid_or_path>:<rate_kibs>:<prio>:<rpo_ms>:<loc_pool> */
 			char buf[512];
 			snprintf(buf, sizeof(buf), "%s", argv[++i]);
@@ -154,12 +160,40 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	struct bpf_link *link = bpf_map__attach_struct_ops(ops_map);
+	struct bpf_link *link = NULL;
+	if (hotswap_link) {
+		int link_fd = bpf_obj_get(hotswap_link);
+		if (link_fd < 0) {
+			fprintf(stderr, "meta_ext_ctl: bpf_obj_get(%s) failed: %s\n",
+				hotswap_link, strerror(errno));
+			bpf_object__close(obj);
+			return 1;
+		}
+		if (bpf_link_update(link_fd, bpf_map__fd(ops_map), NULL)) {
+			fprintf(stderr, "meta_ext_ctl: BPF_LINK_UPDATE failed: %s\n", strerror(errno));
+			close(link_fd);
+			bpf_object__close(obj);
+			return 1;
+		}
+		close(link_fd);
+		fprintf(stderr, "meta_ext_ctl: atomically hot-swapped %s onto %s\n",
+			obj_path, hotswap_link);
+		bpf_object__close(obj);
+		return 0;
+	}
+
+	link = bpf_map__attach_struct_ops(ops_map);
 	if (libbpf_get_error(link)) {
 		fprintf(stderr, "meta_ext_ctl: attach_struct_ops failed: %s\n",
 			strerror((int)-libbpf_get_error(link)));
 		bpf_object__close(obj);
 		return 1;
+	}
+	if (pin_link) {
+		unlink(pin_link);
+		if (bpf_link__pin(link, pin_link))
+			fprintf(stderr, "meta_ext_ctl: warn: pin(%s) failed: %s\n",
+				pin_link, strerror(errno));
 	}
 
 	fprintf(stderr, "meta_ext_ctl: attached %s (%d tenants, dev_rate=%llu KiB/s, coalesce=%llu ms)\n",
@@ -186,10 +220,12 @@ int main(int argc, char **argv)
 
 		fprintf(fp, "{\n");
 		fprintf(fp, "  \"policy\": \"%s\",\n", obj_path);
-		fprintf(fp, "  \"global\": {\"total_commits\": %llu, \"total_commit_bytes\": %llu, \"total_flushes\": %llu},\n",
+		fprintf(fp, "  \"global\": {\"total_commits\": %llu, \"total_commit_bytes\": %llu, \"total_flushes\": %llu, \"ring_overwrites\": %llu, \"participant_drops\": %llu},\n",
 			(unsigned long long)gst.total_commits,
 			(unsigned long long)gst.total_commit_bytes,
-			(unsigned long long)gst.total_flushes);
+			(unsigned long long)gst.total_flushes,
+			(unsigned long long)gst.ring_overwrites,
+			(unsigned long long)gst.participant_drops);
 		fprintf(fp, "  \"tenants\": {\n");
 		if (tst_map) {
 			int fd = bpf_map__fd(tst_map);

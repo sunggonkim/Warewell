@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * meta_ext: Extensible Cross-Context Storage Metadata Isolation & Pre-Lock Coalescing
+ * meta_ext v2.1: Extensible Cross-Context Storage Metadata Isolation & Pre-Lock Coalescing
  *
- * Breaks the Shared-Metadata Isolation Trilemma inside Linux by decoupling:
- *   1) Pre-lock VFS / io_uring / mmap admission (meta_ext_pre_admit, 0 locks held,
- *      instant ~3 ns bypass for sb->s_bdev == NULL such as tmpfs/procfs/sockets).
+ * Breaks the Shared-Metadata Isolation Trilemma inside Linux 7.4 by decoupling:
+ *   1) Pre-lock VFS / OverlayFS / io_uring / mmap admission (0 locks held,
+ *      fast bypass for non-block mounts such as tmpfs/procfs/sockets).
  *   2) Cross-context causal metadata charging (meta_ext_charge_dirty / charge_commit)
- *      across ext4/jbd2 (incl. kworker delalloc & clean-buffer checkpoint home writes),
- *      XFS (CIL/AIL), F2FS (checkpoint), and Btrfs (delayed tree refs / CoW commits).
- *   3) Programmable BPF_MAP_TYPE_STRUCT_OPS (struct meta_qos_ops) policies.
+ *      across ext4/jbd2 (incl. kworker delalloc, iomap writepages, rsv_work, &
+ *      128 B compact multi-slot checkpoint home writes), XFS (CIL/AIL), F2FS (CP/GC),
+ *      and Btrfs (delayed tree refs, tree-log, ordered_io, CoW commits).
+ *   3) Programmable BPF_MAP_TYPE_STRUCT_OPS (struct meta_qos_ops) with atomic
+ *      BPF_LINK_UPDATE hot-swap and compact u16 cgroup slots (1..4095).
  */
 #ifndef _LINUX_META_EXT_H
 #define _LINUX_META_EXT_H
@@ -22,13 +24,14 @@
 
 #define META_EXT_MAX_DELAY_NS  (200ULL * NSEC_PER_MSEC)
 #define META_EXT_NAME_LEN      16
+#define META_EXT_MAX_SLOTS     4096
 
 enum meta_op_class {
 	META_OP_SYNC_BARRIER = 0,  /* fsync, fdatasync, sync_file_range, msync(MS_SYNC) */
 	META_OP_CREATE_UNLINK,     /* openat(O_CREAT|O_TRUNC), unlinkat, mkdirat, symlinkat */
 	META_OP_RENAME_LINK,       /* renameat2, linkat */
 	META_OP_ATTR_EXTENT,       /* truncate, ftruncate, fallocate, setxattr */
-	META_OP_DIRECT_SYNC_IO,    /* O_DIRECT / O_SYNC / RWF_SYNC write */
+	META_OP_DIRECT_SYNC_IO,    /* O_DIRECT / O_SYNC / RWF_SYNC write / writev */
 	META_OP_MMAP_MKWRITE,      /* MAP_SHARED clean-to-dirty fault */
 };
 
@@ -43,6 +46,9 @@ enum meta_commit_kind {
 #define META_FL_KWORKER_WBC      (1U << 2)
 #define META_FL_HOME_WB          (1U << 3)
 #define META_FL_SMALL_HINT       (1U << 4)
+#define META_FL_OVL_COPYUP       (1U << 5)
+#define META_FL_FS_GC            (1U << 6)
+#define META_FL_ORDERED_IO       (1U << 7)
 
 struct meta_admit_ctx {
 	u64 cgroup_id;
@@ -56,7 +62,7 @@ struct meta_admit_ctx {
 
 struct meta_admit_verdict {
 	u64 delay_ns;       /* clamped to [0, META_EXT_MAX_DELAY_NS] by kernel */
-	u32 locality_hint;  /* 0 = default Orlov; >0 = rotating coalesce block-group pool */
+	u32 locality_hint;  /* 0 = default allocator; >0 = rotating coalesce block-group pool */
 	u32 rpo_suppress;   /* 1 = opt-in bounded-RPO osync (order-only, skip flush) */
 };
 
@@ -90,14 +96,31 @@ int  __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 void __meta_ext_pre_admit_sleep(u64 delay_ns);
 void __meta_ext_charge_dirty(u64 cgid, u32 dev_id, u64 tx_seq, u64 bytes, u32 flags);
 void __meta_ext_charge_commit(u32 dev_id, u64 tx_seq, u64 phys_bytes, u32 flushes, u32 kind);
+u16  meta_ext_slot_for_cgid(u64 cgid);
+u64  meta_ext_cgid_for_slot(u16 slot);
 void __meta_ext_count_tmpfs_bypass(void);
 void __meta_ext_count_locality(void);
 void __meta_ext_count_rpo_suppress(void);
 void __meta_ext_count_io_uring_defer(void);
+void __meta_ext_count_io_uring_cancel(void);
+void __meta_ext_count_ovl_copyup(void);
+void __meta_ext_count_btrfs_tree_log(void);
+void __meta_ext_count_ext4_rsv_work(void);
 
 static inline bool meta_ext_enabled(void)
 {
 	return static_branch_unlikely(&meta_ext_active_key);
+}
+
+static inline struct block_device *meta_ext_backing_bdev(struct super_block *sb)
+{
+	if (unlikely(!sb))
+		return NULL;
+	if (likely(sb->s_bdev))
+		return sb->s_bdev;
+	if (sb->s_op && sb->s_op->meta_backing_bdev)
+		return sb->s_op->meta_backing_bdev(sb);
+	return NULL;
 }
 
 static inline u64 meta_ext_current_cgid(void)
@@ -111,18 +134,31 @@ static inline u64 meta_ext_current_cgid(void)
 #endif
 }
 
+static inline void meta_ext_admit_enter(void)
+{
+	current->meta_ext_admitted_depth++;
+}
+
+static inline void meta_ext_admit_exit(void)
+{
+	if (likely(current->meta_ext_admitted_depth > 0))
+		current->meta_ext_admitted_depth--;
+}
+
 static inline void meta_ext_pre_admit_sb(struct super_block *sb, u32 op_class,
 					 u32 flags, u64 ino, u64 hint_bytes,
 					 struct meta_admit_verdict *v_out)
 {
 	struct meta_admit_verdict v = { 0 };
+	struct block_device *bdev;
 
-	if (!meta_ext_enabled()) {
+	if (!meta_ext_enabled() || unlikely(current->meta_ext_admitted_depth > 0)) {
 		if (v_out)
 			*v_out = v;
 		return;
 	}
-	if (unlikely(!sb || !sb->s_bdev)) {
+	bdev = meta_ext_backing_bdev(sb);
+	if (unlikely(!bdev)) {
 		__meta_ext_count_tmpfs_bypass();
 		if (v_out)
 			*v_out = v;
@@ -152,7 +188,12 @@ static inline void meta_ext_charge_commit(struct block_device *bdev, u64 tx_seq,
 }
 #else
 static inline bool meta_ext_enabled(void) { return false; }
+static inline struct block_device *meta_ext_backing_bdev(struct super_block *sb) { return NULL; }
 static inline u64 meta_ext_current_cgid(void) { return 1; }
+static inline u16 meta_ext_slot_for_cgid(u64 cgid) { return 0; }
+static inline u64 meta_ext_cgid_for_slot(u16 slot) { return 0; }
+static inline void meta_ext_admit_enter(void) {}
+static inline void meta_ext_admit_exit(void) {}
 static inline int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 					     u64 ino, u64 hint_bytes, struct meta_admit_verdict *v_out)
 {
@@ -175,6 +216,10 @@ static inline void meta_ext_charge_commit(struct block_device *bdev, u64 tx_seq,
 static inline void __meta_ext_count_locality(void) {}
 static inline void __meta_ext_count_rpo_suppress(void) {}
 static inline void __meta_ext_count_io_uring_defer(void) {}
+static inline void __meta_ext_count_io_uring_cancel(void) {}
+static inline void __meta_ext_count_ovl_copyup(void) {}
+static inline void __meta_ext_count_btrfs_tree_log(void) {}
+static inline void __meta_ext_count_ext4_rsv_work(void) {}
 #endif
 
 #endif /* _LINUX_META_EXT_H */

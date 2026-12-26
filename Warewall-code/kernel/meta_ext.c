@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * kernel/bpf/meta_ext.c — Extensible Cross-Context Storage Metadata Isolation
+ * kernel/bpf/meta_ext.c — Extensible Cross-Context Storage Metadata Isolation (v2.1)
  *
- * Implements BPF_MAP_TYPE_STRUCT_OPS for struct meta_qos_ops, lock-free
- * TASK_KILLABLE pre-lock admission sleeping (verified with lockdep), and
+ * Implements BPF_MAP_TYPE_STRUCT_OPS for struct meta_qos_ops (with atomic
+ * BPF_LINK_UPDATE hot-swap), lock-free TASK_KILLABLE pre-lock admission sleeping
+ * (verified unconditionally + with CONFIG_PROVE_LOCKING), compact u16 cgroup
+ * slot mapping for 128 B journal_head multi-tenant checkpoint sharing, and
  * per-CPU /sys/kernel/meta_ext/stats telemetry counters.
  */
+#include <linux/atomic.h>
 #include <linux/bpf.h>
 #include <linux/bpf_verifier.h>
 #include <linux/btf.h>
+#include <linux/hash.h>
 #include <linux/hrtimer.h>
 #include <linux/kobject.h>
 #include <linux/lockdep.h>
 #include <linux/meta_ext.h>
 #include <linux/percpu.h>
+#include <linux/preempt.h>
 #include <linux/rcupdate.h>
 #include <linux/sched/signal.h>
 #include <linux/spinlock.h>
@@ -25,17 +30,67 @@ EXPORT_SYMBOL_GPL(meta_ext_active_key);
 static DEFINE_SPINLOCK(meta_ext_reg_lock);
 static struct meta_qos_ops __rcu *meta_ext_active_ops;
 
+/*
+ * Lockless open-addressed u16 cgroup slot table (1..4095, 32 KiB static array).
+ * Allows struct journal_head to keep sizeof(struct journal_head) == 128 B
+ * using u16 b_meta_slots[4] (8 B) with zero slab bloat and O(1) lockless lookup
+ * inside __jbd2_journal_remove_checkpoint() (under j_list_lock).
+ */
+static atomic64_t meta_ext_slot_cgids[META_EXT_MAX_SLOTS];
+
+u16 meta_ext_slot_for_cgid(u64 cgid)
+{
+	u32 idx, probe;
+
+	if (unlikely(!cgid))
+		return 0;
+
+	idx = hash_64(cgid, 12); /* 0..4095 */
+	for (probe = 0; probe < 16; probe++) {
+		u32 slot = (idx + probe) & (META_EXT_MAX_SLOTS - 1);
+		s64 cur;
+
+		if (unlikely(slot == 0))
+			slot = 1;
+		cur = atomic64_read(&meta_ext_slot_cgids[slot]);
+		if (likely((u64)cur == cgid))
+			return (u16)slot;
+		if (cur == 0) {
+			if (atomic64_cmpxchg(&meta_ext_slot_cgids[slot], 0,
+					     (s64)cgid) == 0)
+				return (u16)slot;
+			if ((u64)atomic64_read(&meta_ext_slot_cgids[slot]) == cgid)
+				return (u16)slot;
+		}
+	}
+	return 0;
+}
+EXPORT_SYMBOL_GPL(meta_ext_slot_for_cgid);
+
+u64 meta_ext_cgid_for_slot(u16 slot)
+{
+	if (unlikely(slot == 0 || slot >= META_EXT_MAX_SLOTS))
+		return 0;
+	return (u64)atomic64_read(&meta_ext_slot_cgids[slot]);
+}
+EXPORT_SYMBOL_GPL(meta_ext_cgid_for_slot);
+
 struct meta_ext_pcpu_stats {
 	u64 admit_calls;
 	u64 tmpfs_bypassed;
 	u64 delays_executed;
 	u64 delay_ns_total;
 	u64 io_uring_deferred;
+	u64 io_uring_canceled;
+	u64 ovl_copyup_admitted;
 	u64 rpo_suppressed;
 	u64 locality_steered;
 	u64 kworker_reattributed;
 	u64 ckpt_home_charged;
 	u64 commits_settled;
+	u64 btrfs_tree_log_settled;
+	u64 ext4_rsv_work_charged;
+	u64 policy_hotswaps;
 	u64 lockdep_violations;
 };
 
@@ -65,22 +120,48 @@ void __meta_ext_count_io_uring_defer(void)
 }
 EXPORT_SYMBOL_GPL(__meta_ext_count_io_uring_defer);
 
+void __meta_ext_count_io_uring_cancel(void)
+{
+	this_cpu_inc(meta_ext_stats.io_uring_canceled);
+}
+EXPORT_SYMBOL_GPL(__meta_ext_count_io_uring_cancel);
+
+void __meta_ext_count_ovl_copyup(void)
+{
+	this_cpu_inc(meta_ext_stats.ovl_copyup_admitted);
+}
+EXPORT_SYMBOL_GPL(__meta_ext_count_ovl_copyup);
+
+void __meta_ext_count_btrfs_tree_log(void)
+{
+	this_cpu_inc(meta_ext_stats.btrfs_tree_log_settled);
+}
+EXPORT_SYMBOL_GPL(__meta_ext_count_btrfs_tree_log);
+
+void __meta_ext_count_ext4_rsv_work(void)
+{
+	this_cpu_inc(meta_ext_stats.ext4_rsv_work_charged);
+}
+EXPORT_SYMBOL_GPL(__meta_ext_count_ext4_rsv_work);
+
 int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 			       u64 ino, u64 hint_bytes,
 			       struct meta_admit_verdict *v_out)
 {
+	struct block_device *bdev;
 	struct meta_qos_ops *ops;
 	struct meta_admit_ctx ctx;
 	u64 packed = 0;
 
 	memset(v_out, 0, sizeof(*v_out));
-	if (unlikely(!sb || !sb->s_bdev)) {
+	bdev = meta_ext_backing_bdev(sb);
+	if (unlikely(!bdev)) {
 		this_cpu_inc(meta_ext_stats.tmpfs_bypassed);
 		return 0;
 	}
 
 	ctx.cgroup_id  = meta_ext_current_cgid();
-	ctx.dev_id     = (u32)sb->s_bdev->bd_dev;
+	ctx.dev_id     = (u32)bdev->bd_dev;
 	ctx.fs_magic   = (u32)sb->s_magic;
 	ctx.op_class   = op_class;
 	ctx.flags      = flags;
@@ -88,6 +169,8 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 	ctx.hint_bytes = hint_bytes;
 
 	this_cpu_inc(meta_ext_stats.admit_calls);
+	if (unlikely(flags & META_FL_OVL_COPYUP))
+		this_cpu_inc(meta_ext_stats.ovl_copyup_admitted);
 
 	rcu_read_lock();
 	ops = rcu_dereference(meta_ext_active_ops);
@@ -114,6 +197,13 @@ void __meta_ext_pre_admit_sleep(u64 delay_ns)
 		return;
 	if (unlikely(delay_ns > META_EXT_MAX_DELAY_NS))
 		delay_ns = META_EXT_MAX_DELAY_NS;
+
+	/* Unconditional atomic/RCU guard (active even when CONFIG_LOCKDEP=n!) */
+	if (unlikely(in_atomic() || rcu_preempt_depth() > 0)) {
+		this_cpu_inc(meta_ext_stats.lockdep_violations);
+		WARN_ON_ONCE(1);
+		return;
+	}
 
 	/* Zero-Lock Wait Invariant: must NEVER sleep while holding any VFS/FS/journal lock! */
 #ifdef CONFIG_LOCKDEP
@@ -224,6 +314,37 @@ static int meta_qos_bpf_reg(void *kdata, struct bpf_link *link)
 	return 0;
 }
 
+static int meta_qos_bpf_update(void *kdata, void *old_kdata, struct bpf_link *link)
+{
+	struct meta_qos_ops *new_ops = kdata;
+	struct meta_qos_ops *old_ops = old_kdata;
+	int ret = 0;
+
+	spin_lock(&meta_ext_reg_lock);
+	if (rcu_dereference_protected(meta_ext_active_ops,
+				      lockdep_is_held(&meta_ext_reg_lock)) != old_ops) {
+		spin_unlock(&meta_ext_reg_lock);
+		return -EINVAL;
+	}
+	if (new_ops->init) {
+		ret = new_ops->init();
+		if (ret) {
+			spin_unlock(&meta_ext_reg_lock);
+			return ret;
+		}
+	}
+	rcu_assign_pointer(meta_ext_active_ops, new_ops);
+	spin_unlock(&meta_ext_reg_lock);
+
+	synchronize_rcu();
+	if (old_ops && old_ops->exit)
+		old_ops->exit();
+	this_cpu_inc(meta_ext_stats.policy_hotswaps);
+	pr_info("meta_ext: atomically hot-swapped BPF policy '%s' -> '%s'\n",
+		old_ops ? old_ops->name : "none", new_ops->name);
+	return 0;
+}
+
 static void meta_qos_bpf_unreg(void *kdata, struct bpf_link *link)
 {
 	struct meta_qos_ops *ops = kdata;
@@ -280,6 +401,7 @@ static struct bpf_struct_ops bpf_meta_qos_ops = {
 	.name         = "meta_qos_ops",
 	.init         = meta_qos_bpf_init,
 	.reg          = meta_qos_bpf_reg,
+	.update       = meta_qos_bpf_update,
 	.unreg        = meta_qos_bpf_unreg,
 	.cfi_stubs    = &__bpf_meta_qos_stubs,
 	.verifier_ops = &meta_qos_verifier_ops,
@@ -299,17 +421,22 @@ static ssize_t stats_show(struct kobject *kobj, struct kobj_attribute *attr, cha
 	for_each_possible_cpu(cpu) {
 		const struct meta_ext_pcpu_stats *s = per_cpu_ptr(&meta_ext_stats, cpu);
 
-		tot.admit_calls          += READ_ONCE(s->admit_calls);
-		tot.tmpfs_bypassed       += READ_ONCE(s->tmpfs_bypassed);
-		tot.delays_executed      += READ_ONCE(s->delays_executed);
-		tot.delay_ns_total       += READ_ONCE(s->delay_ns_total);
-		tot.io_uring_deferred    += READ_ONCE(s->io_uring_deferred);
-		tot.rpo_suppressed       += READ_ONCE(s->rpo_suppressed);
-		tot.locality_steered     += READ_ONCE(s->locality_steered);
-		tot.kworker_reattributed += READ_ONCE(s->kworker_reattributed);
-		tot.ckpt_home_charged    += READ_ONCE(s->ckpt_home_charged);
-		tot.commits_settled      += READ_ONCE(s->commits_settled);
-		tot.lockdep_violations   += READ_ONCE(s->lockdep_violations);
+		tot.admit_calls            += READ_ONCE(s->admit_calls);
+		tot.tmpfs_bypassed         += READ_ONCE(s->tmpfs_bypassed);
+		tot.delays_executed        += READ_ONCE(s->delays_executed);
+		tot.delay_ns_total         += READ_ONCE(s->delay_ns_total);
+		tot.io_uring_deferred      += READ_ONCE(s->io_uring_deferred);
+		tot.io_uring_canceled      += READ_ONCE(s->io_uring_canceled);
+		tot.ovl_copyup_admitted    += READ_ONCE(s->ovl_copyup_admitted);
+		tot.rpo_suppressed         += READ_ONCE(s->rpo_suppressed);
+		tot.locality_steered       += READ_ONCE(s->locality_steered);
+		tot.kworker_reattributed   += READ_ONCE(s->kworker_reattributed);
+		tot.ckpt_home_charged      += READ_ONCE(s->ckpt_home_charged);
+		tot.commits_settled        += READ_ONCE(s->commits_settled);
+		tot.btrfs_tree_log_settled += READ_ONCE(s->btrfs_tree_log_settled);
+		tot.ext4_rsv_work_charged  += READ_ONCE(s->ext4_rsv_work_charged);
+		tot.policy_hotswaps        += READ_ONCE(s->policy_hotswaps);
+		tot.lockdep_violations     += READ_ONCE(s->lockdep_violations);
 	}
 
 	rcu_read_lock();
@@ -320,13 +447,21 @@ static ssize_t stats_show(struct kobject *kobj, struct kobj_attribute *attr, cha
 
 	return sysfs_emit(buf,
 		"policy=%s\nadmit_calls=%llu\ntmpfs_bypassed=%llu\n"
-		"delays_executed=%llu\ndelay_ns_total=%llu\nio_uring_deferred=%llu\n"
-		"rpo_suppressed=%llu\nlocality_steered=%llu\nkworker_reattributed=%llu\n"
-		"ckpt_home_charged=%llu\ncommits_settled=%llu\nlockdep_violations=%llu\n",
+		"delays_executed=%llu\ndelay_ns_total=%llu\n"
+		"io_uring_deferred=%llu\nio_uring_canceled=%llu\n"
+		"ovl_copyup_admitted=%llu\nrpo_suppressed=%llu\n"
+		"locality_steered=%llu\nkworker_reattributed=%llu\n"
+		"ckpt_home_charged=%llu\ncommits_settled=%llu\n"
+		"btrfs_tree_log_settled=%llu\next4_rsv_work_charged=%llu\n"
+		"policy_hotswaps=%llu\nlockdep_violations=%llu\n",
 		pol_name, tot.admit_calls, tot.tmpfs_bypassed,
-		tot.delays_executed, tot.delay_ns_total, tot.io_uring_deferred,
-		tot.rpo_suppressed, tot.locality_steered, tot.kworker_reattributed,
-		tot.ckpt_home_charged, tot.commits_settled, tot.lockdep_violations);
+		tot.delays_executed, tot.delay_ns_total,
+		tot.io_uring_deferred, tot.io_uring_canceled,
+		tot.ovl_copyup_admitted, tot.rpo_suppressed,
+		tot.locality_steered, tot.kworker_reattributed,
+		tot.ckpt_home_charged, tot.commits_settled,
+		tot.btrfs_tree_log_settled, tot.ext4_rsv_work_charged,
+		tot.policy_hotswaps, tot.lockdep_violations);
 }
 
 static struct kobj_attribute meta_ext_stats_attr = __ATTR_RO(stats);
@@ -346,7 +481,7 @@ static int __init meta_ext_subsys_init(void)
 		if (sysfs_create_file(meta_ext_kobj, &meta_ext_stats_attr.attr))
 			pr_warn("meta_ext: failed to create sysfs stats\n");
 	}
-	pr_info("meta_ext: initialized (struct_ops meta_qos_ops ready)\n");
+	pr_info("meta_ext: initialized v2.1 (struct_ops + atomic hot-swap + u16 slots)\n");
 	return 0;
 }
 late_initcall(meta_ext_subsys_init);

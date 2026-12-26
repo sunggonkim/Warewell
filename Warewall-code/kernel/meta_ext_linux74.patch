@@ -50,8 +50,59 @@ index 232f56304..a52feea49 100644
  
  	spin_lock(&fs_info->trans_lock);
  	list_del_init(&cur_trans->list);
+diff --git a/fs/btrfs/tree-log.c b/fs/btrfs/tree-log.c
+index a209d5e15..324a86e92 100644
+--- a/fs/btrfs/tree-log.c
++++ b/fs/btrfs/tree-log.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/sched.h>
++#include <linux/meta_ext.h>
+ #include <linux/slab.h>
+ #include <linux/blkdev.h>
+ #include <linux/list_sort.h>
+@@ -3481,6 +3482,18 @@ int btrfs_sync_log(struct btrfs_trans_handle *trans,
+ 					 &log_root_tree->dirty_log_pages,
+ 					 EXTENT_DIRTY_LOG1 | EXTENT_DIRTY_LOG2);
+ 	blk_finish_plug(&plug);
++	if (!ret && meta_ext_enabled() && fs_info->fs_devices &&
++	    fs_info->fs_devices->latest_dev) {
++		u64 tseq = (u64)trans->transid * 1024ULL + (u64)(log_transid & 1023);
++		u64 lbytes = (u64)fs_info->nodesize * 2ULL;
++
++		meta_ext_charge_dirty(meta_ext_current_cgid(),
++				      fs_info->fs_devices->latest_dev->bdev,
++				      tseq, lbytes, 0);
++		meta_ext_charge_commit(fs_info->fs_devices->latest_dev->bdev,
++				       tseq, lbytes, 1, META_COMMIT_JOURNAL);
++		__meta_ext_count_btrfs_tree_log();
++	}
+ 	/*
+ 	 * As described above, -EAGAIN indicates a hole in the extents. We
+ 	 * cannot wait for these write outs since the waiting cause a
+diff --git a/fs/ext4/ext4.h b/fs/ext4/ext4.h
+index dc2c18133..dc2caee79 100644
+--- a/fs/ext4/ext4.h
++++ b/fs/ext4/ext4.h
+@@ -299,6 +299,7 @@ typedef struct ext4_io_end {
+ 	unsigned int		flag;		/* unwritten or not */
+ 	refcount_t		count;		/* reference counter */
+ 	struct list_head	list_vec;	/* list of ext4_io_end_vec */
++	u64			meta_cgid;	/* meta_ext (T4) rsv_work cgroup */
+ } ext4_io_end_t;
+ 
+ struct ext4_io_submit {
+@@ -1071,6 +1072,7 @@ struct ext4_inode_info {
+ 	 */
+ 	ext4_group_t	i_block_group;
+ 	ext4_lblk_t	i_dir_start_lookup;
++	u8		i_meta_rpo_pending;	/* meta_ext Tier B rename binding */
+ #if (BITS_PER_LONG < 64)
+ 	unsigned long	i_state_flags;		/* Dynamic state flags */
+ #endif
 diff --git a/fs/ext4/fsync.c b/fs/ext4/fsync.c
-index 2999c2cc8..51daed7a9 100644
+index 2999c2cc8..35ab25e61 100644
 --- a/fs/ext4/fsync.c
 +++ b/fs/ext4/fsync.c
 @@ -28,6 +28,7 @@
@@ -62,12 +113,21 @@ index 2999c2cc8..51daed7a9 100644
  #include <linux/buffer_head.h>
  
  #include "ext4.h"
-@@ -146,6 +147,9 @@ int ext4_sync_file(struct file *file, loff_t start, loff_t end, int datasync)
+@@ -146,6 +147,18 @@ int ext4_sync_file(struct file *file, loff_t start, loff_t end, int datasync)
  	if (ret)
  		goto out;
  
-+	if (unlikely(current->meta_ext_rpo_suppress))
-+		goto out;
++	if (unlikely(current->meta_ext_rpo_suppress)) {
++		/*
++		 * Mount safety guard (T6): allow Tier B bounded-RPO osync
++		 * ONLY under data=ordered with block barriers enabled!
++		 */
++		if (test_opt(inode->i_sb, DATA_FLAGS) == EXT4_MOUNT_ORDERED_DATA &&
++		    test_opt(inode->i_sb, BARRIER)) {
++			EXT4_I(inode)->i_meta_rpo_pending = 1;
++			goto out;
++		}
++	}
 +
  	if (!EXT4_SB(inode->i_sb)->s_journal) {
  		ret = ext4_fsync_nojournal(file, start, end, datasync,
@@ -114,7 +174,7 @@ index 3f24063d5..d5262475c 100644
  		ret2 = find_group_orlov(sb, dir, &group, mode, qstr);
  	else
 diff --git a/fs/ext4/inode.c b/fs/ext4/inode.c
-index 07a62d856..f083615d8 100644
+index 07a62d856..0164e91d3 100644
 --- a/fs/ext4/inode.c
 +++ b/fs/ext4/inode.c
 @@ -29,6 +29,7 @@
@@ -147,6 +207,112 @@ index 07a62d856..f083615d8 100644
  	trace_ext4_writepages_result(inode, wbc, ret,
  				     nr_to_write - wbc->nr_to_write);
  	return ret;
+@@ -4596,7 +4605,15 @@ static int ext4_iomap_writepages(struct address_space *mapping,
+ 	}
+ 
+ 	trace_ext4_writepages(inode, wbc);
+-	ret = iomap_writepages(&wpc);
++	{
++		u64 saved_wbc_cgid = current->meta_ext_wbc_cgid;
++#ifdef CONFIG_CGROUP_WRITEBACK
++		if (meta_ext_enabled() && wbc->wb && wbc->wb->blkcg_css)
++			current->meta_ext_wbc_cgid = cgroup_id(wbc->wb->blkcg_css->cgroup);
++#endif
++		ret = iomap_writepages(&wpc);
++		current->meta_ext_wbc_cgid = saved_wbc_cgid;
++	}
+ 	trace_ext4_writepages_result(inode, wbc, ret, nr - wbc->nr_to_write);
+ 	ext4_writepages_up_read(sb, alloc_ctx);
+ 
+diff --git a/fs/ext4/namei.c b/fs/ext4/namei.c
+index b2753daad..332b30fea 100644
+--- a/fs/ext4/namei.c
++++ b/fs/ext4/namei.c
+@@ -32,6 +32,7 @@
+ #include <linux/stat.h>
+ #include <linux/string.h>
+ #include <linux/quotaops.h>
++#include <linux/meta_ext.h>
+ #include <linux/buffer_head.h>
+ #include <linux/bio.h>
+ #include <linux/iversion.h>
+@@ -3755,6 +3756,18 @@ static int ext4_rename(const struct mnt_idmap *idmap, struct inode *old_dir,
+ 	if (IS_DIRSYNC(old.dir) || IS_DIRSYNC(new.dir))
+ 		ext4_handle_sync(handle);
+ 
++	/*
++	 * meta_ext (T6): bind RPO-suppressed tmp inode's data directly onto
++	 * ext4_rename()'s own transaction handle for volatile-cache safety.
++	 */
++	if (unlikely(EXT4_I(old.inode)->i_meta_rpo_pending)) {
++		EXT4_I(old.inode)->i_meta_rpo_pending = 0;
++		if (EXT4_I(old.inode)->jinode)
++			jbd2_journal_inode_ranged_write(handle,
++							EXT4_I(old.inode)->jinode,
++							0, LLONG_MAX);
++	}
++
+ 	if (S_ISDIR(old.inode->i_mode)) {
+ 		if (new.inode) {
+ 			retval = -ENOTEMPTY;
+@@ -3978,6 +3991,18 @@ static int ext4_cross_rename(struct inode *old_dir, struct dentry *old_dentry,
+ 	if (IS_DIRSYNC(old.dir) || IS_DIRSYNC(new.dir))
+ 		ext4_handle_sync(handle);
+ 
++	/*
++	 * meta_ext (T6): bind RPO-suppressed tmp inode's data directly onto
++	 * ext4_rename()'s own transaction handle for volatile-cache safety.
++	 */
++	if (unlikely(EXT4_I(old.inode)->i_meta_rpo_pending)) {
++		EXT4_I(old.inode)->i_meta_rpo_pending = 0;
++		if (EXT4_I(old.inode)->jinode)
++			jbd2_journal_inode_ranged_write(handle,
++							EXT4_I(old.inode)->jinode,
++							0, LLONG_MAX);
++	}
++
+ 	if (S_ISDIR(old.inode->i_mode)) {
+ 		retval = ext4_rename_dir_prepare(handle, &old, new.dir != old.dir);
+ 		if (retval)
+diff --git a/fs/ext4/page-io.c b/fs/ext4/page-io.c
+index 059827b96..8cb4ddfff 100644
+--- a/fs/ext4/page-io.c
++++ b/fs/ext4/page-io.c
+@@ -20,6 +20,7 @@
+ #include <linux/namei.h>
+ #include <linux/uio.h>
+ #include <linux/bio.h>
++#include <linux/meta_ext.h>
+ #include <linux/workqueue.h>
+ #include <linux/kernel.h>
+ #include <linux/iomap.h>
+@@ -280,11 +281,18 @@ static int ext4_do_flush_completed_IO(struct inode *inode,
+ 	spin_unlock_irqrestore(&ei->i_completed_io_lock, flags);
+ 
+ 	while (!list_empty(&unwritten)) {
++		u64 saved_cgid = current->meta_ext_wbc_cgid;
++
+ 		io_end = list_entry(unwritten.next, ext4_io_end_t, list);
+ 		BUG_ON(!(io_end->flag & EXT4_IO_END_DEFER_COMPLETION));
+ 		list_del_init(&io_end->list);
+ 
++		if (meta_ext_enabled() && io_end->meta_cgid) {
++			current->meta_ext_wbc_cgid = io_end->meta_cgid;
++			__meta_ext_count_ext4_rsv_work();
++		}
+ 		err = ext4_end_io_end(io_end);
++		current->meta_ext_wbc_cgid = saved_cgid;
+ 		if (unlikely(!ret && err))
+ 			ret = err;
+ 	}
+@@ -312,6 +320,7 @@ ext4_io_end_t *ext4_init_io_end(struct inode *inode, gfp_t flags)
+ 		INIT_LIST_HEAD(&io_end->list);
+ 		INIT_LIST_HEAD(&io_end->list_vec);
+ 		refcount_set(&io_end->count, 1);
++		io_end->meta_cgid = meta_ext_enabled() ? meta_ext_current_cgid() : 0;
+ 	}
+ 	return io_end;
+ }
 diff --git a/fs/f2fs/checkpoint.c b/fs/f2fs/checkpoint.c
 index 5c5b45d3c..ca31327e3 100644
 --- a/fs/f2fs/checkpoint.c
@@ -197,7 +363,7 @@ index 44f94000d..4e43f2bce 100644
  	e = __lookup_nat_cache(nm_i, ni->nid, true);
  	if (!e) {
 diff --git a/fs/jbd2/checkpoint.c b/fs/jbd2/checkpoint.c
-index 9bbce4c8c..6bac8ab68 100644
+index 9bbce4c8c..e2530f595 100644
 --- a/fs/jbd2/checkpoint.c
 +++ b/fs/jbd2/checkpoint.c
 @@ -17,6 +17,7 @@
@@ -208,15 +374,34 @@ index 9bbce4c8c..6bac8ab68 100644
  #include <linux/errno.h>
  #include <linux/slab.h>
  #include <linux/blkdev.h>
-@@ -599,6 +600,13 @@ int __jbd2_journal_remove_checkpoint(struct journal_head *jh)
+@@ -599,6 +600,32 @@ int __jbd2_journal_remove_checkpoint(struct journal_head *jh)
  
  	JBUFFER_TRACE(jh, "removing from transaction");
  
-+	if (meta_ext_enabled() && jh->b_meta_cgid) {
-+		meta_ext_charge_dirty(jh->b_meta_cgid, journal->j_fs_dev,
-+				      transaction->t_tid, jh2bh(jh)->b_size,
-+				      META_FL_HOME_WB);
-+		jh->b_meta_cgid = 0;
++	if (meta_ext_enabled() && jh->b_meta_slots[0]) {
++		int si, nslots = 0;
++		u64 share;
++
++		for (si = 0; si < 4; si++) {
++			if (jh->b_meta_slots[si])
++				nslots++;
++		}
++		if (likely(nslots > 0)) {
++			share = jh2bh(jh)->b_size / nslots;
++			for (si = 0; si < 4; si++) {
++				u16 slot = jh->b_meta_slots[si];
++				u64 cgid;
++
++				if (!slot)
++					continue;
++				cgid = meta_ext_cgid_for_slot(slot);
++				if (likely(cgid))
++					meta_ext_charge_dirty(cgid, journal->j_fs_dev,
++							      transaction->t_tid, share,
++							      META_FL_HOME_WB);
++				jh->b_meta_slots[si] = 0;
++			}
++		}
 +	}
 +
  	__buffer_unlink(jh);
@@ -245,7 +430,7 @@ index 00a5a6b36..b95891182 100644
  
  	commit_transaction->t_state = T_COMMIT_CALLBACK;
 diff --git a/fs/jbd2/transaction.c b/fs/jbd2/transaction.c
-index 85d84d909..0aa093f21 100644
+index 85d84d909..9c8ce3784 100644
 --- a/fs/jbd2/transaction.c
 +++ b/fs/jbd2/transaction.c
 @@ -17,6 +17,7 @@
@@ -266,13 +451,25 @@ index 85d84d909..0aa093f21 100644
  
  	if (is_handle_aborted(handle))
  		return -EROFS;
-@@ -1601,6 +1605,13 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
+@@ -1601,6 +1605,25 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
  		}
  		jh->b_modified = 1;
  		handle->h_total_credits--;
 +		if (meta_ext_enabled()) {
++			u16 slot;
++			int si;
++
 +			meta_cgid = meta_ext_current_cgid();
-+			jh->b_meta_cgid = meta_cgid;
++			slot = meta_ext_slot_for_cgid(meta_cgid);
++			if (likely(slot)) {
++				for (si = 0; si < 4; si++) {
++					if (jh->b_meta_slots[si] == slot ||
++					    jh->b_meta_slots[si] == 0) {
++						jh->b_meta_slots[si] = slot;
++						break;
++					}
++				}
++			}
 +			meta_flags = current->meta_ext_wbc_cgid ?
 +				     META_FL_KWORKER_WBC : 0;
 +			meta_dirty = true;
@@ -280,7 +477,7 @@ index 85d84d909..0aa093f21 100644
  	}
  
  	/*
-@@ -1678,6 +1689,10 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
+@@ -1678,6 +1701,10 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
  out_unlock_bh:
  	spin_unlock(&jh->b_state_lock);
  out:
@@ -292,7 +489,7 @@ index 85d84d909..0aa093f21 100644
  	return ret;
  }
 diff --git a/fs/namei.c b/fs/namei.c
-index cc46a2524..dac3a08ea 100644
+index cc46a2524..01c9b0a45 100644
 --- a/fs/namei.c
 +++ b/fs/namei.c
 @@ -38,6 +38,7 @@
@@ -303,23 +500,31 @@ index cc46a2524..dac3a08ea 100644
  #include <linux/init_task.h>
  #include <linux/uaccess.h>
  
-@@ -4467,6 +4468,15 @@ static struct dentry *lookup_open(struct nameidata *nd, struct file *file,
+@@ -4467,6 +4468,23 @@ static struct dentry *lookup_open(struct nameidata *nd, struct file *file,
  	shared_flag = (open_flag & O_CREAT) ? 0 : LOOKUP_SHARED;
  
  	if (open_flag & (O_CREAT | O_TRUNC | O_WRONLY | O_RDWR)) {
-+		if (meta_ext_enabled() && (open_flag & (O_CREAT | O_TRUNC))) {
++		if (meta_ext_enabled() && (open_flag & (O_CREAT | O_TRUNC)) &&
++		    likely(current->meta_ext_admitted_depth == 0)) {
 +			struct meta_admit_verdict mv = { 0 };
 +
-+			meta_ext_pre_admit_sb(nd->path.mnt->mnt_sb,
-+					      META_OP_CREATE_UNLINK, 0,
-+					      dir_inode->i_ino, 0, &mv);
++			__meta_ext_pre_admit_query(nd->path.mnt->mnt_sb,
++						   META_OP_CREATE_UNLINK, 0,
++						   dir_inode->i_ino, 0, &mv);
++			if (unlikely(mv.delay_ns > 0)) {
++				if (unlikely(nd->flags & LOOKUP_RCU)) {
++					if (!try_to_unlazy(nd))
++						return ERR_PTR(-ECHILD);
++				}
++				__meta_ext_pre_admit_sleep(mv.delay_ns);
++			}
 +			if (unlikely(mv.locality_hint))
 +				current->meta_ext_locality_hint = mv.locality_hint;
 +		}
  		got_write = !mnt_want_write(nd->path.mnt);
  		/*
  		 * do _not_ fail yet - we might not need that or fail with
-@@ -5109,6 +5119,14 @@ static struct dentry *filename_create(int dfd, struct filename *name,
+@@ -5109,6 +5127,14 @@ static struct dentry *filename_create(int dfd, struct filename *name,
  		goto out;
  
  	/* don't fail immediately if it's r/o, at least try to report other errors */
@@ -334,7 +539,7 @@ index cc46a2524..dac3a08ea 100644
  	error = mnt_want_write(path->mnt);
  	/*
  	 * Do the final lookup.  Suppress 'create' if there is a trailing
-@@ -5722,6 +5740,9 @@ int filename_unlinkat(int dfd, struct filename *name)
+@@ -5722,6 +5748,9 @@ int filename_unlinkat(int dfd, struct filename *name)
  	if (type != LAST_NORM)
  		goto exit_path_put;
  
@@ -344,7 +549,18 @@ index cc46a2524..dac3a08ea 100644
  	error = mnt_want_write(path.mnt);
  	if (error)
  		goto exit_path_put;
-@@ -6316,6 +6337,9 @@ int filename_renameat2(int olddfd, struct filename *from,
+@@ -5745,8 +5774,10 @@ int filename_unlinkat(int dfd, struct filename *name)
+ 	error = security_path_unlink(&path, dentry);
+ 	if (error)
+ 		goto exit_end_dirop;
++	meta_ext_admit_enter();
+ 	error = vfs_unlink(mnt_idmap(path.mnt), path.dentry->d_inode,
+ 			   dentry, &delegated_inode);
++	meta_ext_admit_exit();
+ exit_end_dirop:
+ 	end_dirop(dentry);
+ 	iput(inode);	/* truncate the inode here */
+@@ -6316,6 +6347,9 @@ int filename_renameat2(int olddfd, struct filename *from,
  	if (new_type != LAST_NORM)
  		goto exit2;
  
@@ -354,6 +570,16 @@ index cc46a2524..dac3a08ea 100644
  	error = mnt_want_write(old_path.mnt);
  	if (error)
  		goto exit2;
+@@ -6352,7 +6386,9 @@ int filename_renameat2(int olddfd, struct filename *from,
+ 	if (error)
+ 		goto exit_unlock;
+ 
++	meta_ext_admit_enter();
+ 	error = vfs_rename(&rd);
++	meta_ext_admit_exit();
+ exit_unlock:
+ 	end_renaming(&rd);
+ exit_lock_rename:
 diff --git a/fs/open.c b/fs/open.c
 index 7f367143c..064e3cf99 100644
 --- a/fs/open.c
@@ -396,8 +622,74 @@ index 7f367143c..064e3cf99 100644
  	/*
  	 * Modes are exclusive, even if that is not obvious from the encoding
  	 * as bit masks and the mix with the flag in the same namespace.
+diff --git a/fs/overlayfs/file.c b/fs/overlayfs/file.c
+index 7433220d4..b360b9798 100644
+--- a/fs/overlayfs/file.c
++++ b/fs/overlayfs/file.c
+@@ -12,6 +12,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/security.h>
+ #include <linux/fs.h>
++#include <linux/meta_ext.h>
+ #include <linux/backing-file.h>
+ #include "overlayfs.h"
+ 
+@@ -208,7 +209,21 @@ static int ovl_open(struct inode *inode, struct file *file)
+ 	if (err)
+ 		return err;
+ 
++	/*
++	 * meta_ext (T2): 0-lock pre-admission for OverlayFS open(O_WRONLY|O_RDWR)
++	 * copy_up BEFORE ovl_maybe_copy_up() acquires ovl_inode_lock.
++	 */
++	if (meta_ext_enabled() &&
++	    (file->f_flags & (O_WRONLY | O_RDWR | O_TRUNC | O_APPEND)) &&
++	    !ovl_dentry_upper(dentry)) {
++		meta_ext_pre_admit_sb(dentry->d_sb, META_OP_CREATE_UNLINK,
++				      META_FL_OVL_COPYUP, inode->i_ino,
++				      (u64)i_size_read(inode), NULL);
++	}
++
++	meta_ext_admit_enter();
+ 	err = ovl_maybe_copy_up(dentry, file->f_flags);
++	meta_ext_admit_exit();
+ 	if (err)
+ 		return err;
+ 
+diff --git a/fs/overlayfs/super.c b/fs/overlayfs/super.c
+index 4b13999c1..fa35c8993 100644
+--- a/fs/overlayfs/super.c
++++ b/fs/overlayfs/super.c
+@@ -319,6 +319,19 @@ static int ovl_statfs(struct dentry *dentry, struct kstatfs *buf)
+ 	return err;
+ }
+ 
++static struct block_device *ovl_meta_backing_bdev(struct super_block *sb)
++{
++	struct ovl_fs *ofs = OVL_FS(sb);
++	struct vfsmount *upper;
++
++	if (unlikely(!ofs))
++		return NULL;
++	upper = ovl_upper_mnt(ofs);
++	if (unlikely(!upper || !upper->mnt_sb))
++		return NULL;
++	return upper->mnt_sb->s_bdev;
++}
++
+ static const struct super_operations ovl_super_operations = {
+ 	.alloc_inode	= ovl_alloc_inode,
+ 	.free_inode	= ovl_free_inode,
+@@ -328,6 +341,7 @@ static const struct super_operations ovl_super_operations = {
+ 	.sync_fs	= ovl_sync_fs,
+ 	.statfs		= ovl_statfs,
+ 	.show_options	= ovl_show_options,
++	.meta_backing_bdev = ovl_meta_backing_bdev,
+ };
+ 
+ #define OVL_WORKDIR_NAME "work"
 diff --git a/fs/read_write.c b/fs/read_write.c
-index 473401fb6..846726630 100644
+index 473401fb6..5ed56630c 100644
 --- a/fs/read_write.c
 +++ b/fs/read_write.c
 @@ -20,6 +20,7 @@
@@ -422,8 +714,24 @@ index 473401fb6..846726630 100644
  	file_start_write(file);
  	if (file->f_op->write)
  		ret = file->f_op->write(file, buf, count, pos);
+@@ -1033,6 +1041,15 @@ static ssize_t vfs_writev(struct file *file, const struct iovec __user *vec,
+ 	if (ret < 0)
+ 		goto out;
+ 
++	if (meta_ext_enabled() &&
++	    unlikely((file->f_flags & (O_SYNC | O_DSYNC | O_DIRECT)) ||
++		     (flags & (RWF_SYNC | RWF_DSYNC)))) {
++		struct inode *inode = file_inode(file);
++
++		meta_ext_pre_admit_sb(inode->i_sb, META_OP_DIRECT_SYNC_IO, 0,
++				      inode->i_ino, tot_len, NULL);
++	}
++
+ 	file_start_write(file);
+ 	if (file->f_op->write_iter)
+ 		ret = do_iter_readv_writev(file, &iter, pos, WRITE, flags);
 diff --git a/fs/sync.c b/fs/sync.c
-index 4a84dd837..bf8f7fb47 100644
+index 4a84dd837..34661c949 100644
 --- a/fs/sync.c
 +++ b/fs/sync.c
 @@ -17,6 +17,7 @@
@@ -434,7 +742,7 @@ index 4a84dd837..bf8f7fb47 100644
  #include "internal.h"
  
  #define VALID_FLAGS (SYNC_FILE_RANGE_WAIT_BEFORE|SYNC_FILE_RANGE_WRITE| \
-@@ -178,12 +179,35 @@ SYSCALL_DEFINE1(syncfs, int, fd)
+@@ -178,12 +179,37 @@ SYSCALL_DEFINE1(syncfs, int, fd)
  int vfs_fsync_range(struct file *file, loff_t start, loff_t end, int datasync)
  {
  	struct inode *inode = file->f_mapping->host;
@@ -444,7 +752,7 @@ index 4a84dd837..bf8f7fb47 100644
  	if (!file->f_op->fsync)
  		return -EINVAL;
 +
-+	if (meta_ext_enabled()) {
++	if (meta_ext_enabled() && likely(current->meta_ext_admitted_depth == 0)) {
 +		u32 flags = datasync ? META_FL_DATASYNC_CLEAN : 0;
 +
 +		__meta_ext_pre_admit_query(inode->i_sb, META_OP_SYNC_BARRIER,
@@ -464,14 +772,16 @@ index 4a84dd837..bf8f7fb47 100644
 +		__meta_ext_count_rpo_suppress();
 +		current->meta_ext_rpo_suppress = 1;
 +	}
++	meta_ext_admit_enter();
 +	ret = file->f_op->fsync(file, start, end, datasync);
++	meta_ext_admit_exit();
 +	if (unlikely(v.rpo_suppress))
 +		current->meta_ext_rpo_suppress = 0;
 +	return ret;
  }
  EXPORT_SYMBOL(vfs_fsync_range);
  
-@@ -233,6 +257,13 @@ int sync_file_range(struct file *file, loff_t offset, loff_t nbytes,
+@@ -233,6 +259,13 @@ int sync_file_range(struct file *file, loff_t offset, loff_t nbytes,
  	if (flags & ~VALID_FLAGS)
  		goto out;
  
@@ -563,25 +873,77 @@ index b54a421ca..216ca4702 100644
  	return xlog_write(log, ctx, &ctx->lv_chain, ctx->ticket, chain_len);
  }
  
+diff --git a/include/linux/fs/super_types.h b/include/linux/fs/super_types.h
+index b09e8b208..63d1ba317 100644
+--- a/include/linux/fs/super_types.h
++++ b/include/linux/fs/super_types.h
+@@ -129,6 +129,7 @@ struct super_operations {
+ 
+ 	/* Report a filesystem error */
+ 	void (*report_error)(const struct fserror_event *event);
++	struct block_device *(*meta_backing_bdev)(struct super_block *sb);
+ };
+ 
+ /* A superblock's claim on a device, see fs/super.c. */
+diff --git a/include/linux/io_uring_types.h b/include/linux/io_uring_types.h
+index 7a835113e..26234b285 100644
+--- a/include/linux/io_uring_types.h
++++ b/include/linux/io_uring_types.h
+@@ -538,6 +538,11 @@ struct io_ring_ctx {
+ 	/* pending SEND_ZC notifications, protected by ->uring_lock */
+ 	unsigned			nr_notifs;
+ 
++	/* meta_ext (T3): SQPOLL cgroup identity & detached hrtimer cancel list */
++	u64				meta_cgid;
++	spinlock_t			meta_timer_lock;
++	struct list_head		meta_timer_list;
++
+ #ifdef CONFIG_NET_RX_BUSY_POLL
+ 	struct list_head	napi_list;	/* track busy poll napi_id */
+ 	spinlock_t		napi_lock;	/* napi_list lock */
+@@ -624,6 +629,7 @@ enum {
+ 	REQ_F_SQE_COPIED_BIT,
+ 	REQ_F_IOPOLL_BIT,
+ 	REQ_F_DMABUF_BIT,
++	REQ_F_META_ADMITTED_BIT,
+ 
+ 	/* not a real bit, just to check we're not overflowing the space */
+ 	__REQ_F_LAST_BIT,
+@@ -721,6 +727,7 @@ enum {
+ 	REQ_F_IOPOLL		= IO_REQ_FLAG(REQ_F_IOPOLL_BIT),
+ 	/* there is a dma map attached to request that needs to be dropped */
+ 	REQ_F_DMABUF		= IO_REQ_FLAG(REQ_F_DMABUF_BIT),
++	REQ_F_META_ADMITTED	= IO_REQ_FLAG(REQ_F_META_ADMITTED_BIT),
+ };
+ 
+ struct io_tw_req {
+@@ -844,6 +851,7 @@ struct io_kiocb {
+ 	const struct cred		*creds;
+ 	struct io_wq_work		work;
+ 	struct dma_buf_io_map		*dmabuf_map;
++	void				*meta_timer;
+ 
+ 	struct io_big_cqe {
+ 		u64			extra1;
 diff --git a/include/linux/journal-head.h b/include/linux/journal-head.h
-index 75bc56109..cb0a5e301 100644
+index 75bc56109..7e0ff5642 100644
 --- a/include/linux/journal-head.h
 +++ b/include/linux/journal-head.h
 @@ -36,6 +36,9 @@ struct journal_head {
  	 */
  	int b_jcount;
  
-+	/* meta_ext: originating cgroup v2 ID for journal + checkpoint home-write attribution */
-+	u64 b_meta_cgid;
++	/* meta_ext (T4): 4 compact u16 cgroup slots (8 B total -> sizeof(jh) == 128 B!) */
++	u16 b_meta_slots[4];
 +
  	/*
  	 * Journalling list for this buffer [b_state_lock]
  	 * NOTE: We *cannot* combine this with b_modified into a bitfield
 diff --git a/include/linux/sched.h b/include/linux/sched.h
-index adde12445..6ec039b30 100644
+index adde12445..68b7accf9 100644
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
-@@ -1687,6 +1687,11 @@ struct task_struct {
+@@ -1687,6 +1687,13 @@ struct task_struct {
  	struct unwind_task_info		unwind_info;
  #endif
  
@@ -589,33 +951,123 @@ index adde12445..6ec039b30 100644
 +	u64				meta_ext_wbc_cgid;
 +	u32				meta_ext_locality_hint;
 +	u8				meta_ext_rpo_suppress;
++	u8				meta_ext_admitted_depth;
++	u8				meta_ext_fault_retried;
 +
  	/* CPU-specific state of this task: */
  	struct thread_struct		thread;
  
 diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
-index e04c86901..d41389529 100644
+index e04c86901..d79b3459d 100644
 --- a/io_uring/io_uring.c
 +++ b/io_uring/io_uring.c
-@@ -47,6 +47,7 @@
+@@ -47,6 +47,8 @@
  
  #include <linux/sched/signal.h>
  #include <linux/fs.h>
++#include <linux/fs_struct.h>
 +#include <linux/meta_ext.h>
  #include <linux/mm.h>
  #include <linux/percpu.h>
  #include <linux/slab.h>
-@@ -1526,6 +1527,51 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
+@@ -1526,6 +1528,186 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
  	return ret;
  }
  
++/* ---- meta_ext (T3): Detached kmem_cache hrtimer & path-opcode admission ---- */
++#define META_TMR_ARMED      0
++#define META_TMR_FIRED      1
++#define META_TMR_CANCELING  2
++
++struct meta_uring_timer {
++	struct hrtimer		timer;
++	struct list_head	list;
++	struct io_kiocb		*req;
++	atomic_t		state;
++};
++
++static struct kmem_cache *meta_uring_timer_cache;
++
++static enum hrtimer_restart meta_ext_uring_timer_cb(struct hrtimer *t)
++{
++	struct meta_uring_timer *mt = container_of(t, struct meta_uring_timer, timer);
++	struct io_kiocb *req = mt->req;
++	struct io_ring_ctx *ctx = req->ctx;
++	unsigned long flags;
++
++	if (atomic_cmpxchg(&mt->state, META_TMR_ARMED, META_TMR_FIRED) != META_TMR_ARMED)
++		return HRTIMER_NORESTART;
++
++	spin_lock_irqsave(&ctx->meta_timer_lock, flags);
++	list_del_init(&mt->list);
++	req->meta_timer = NULL;
++	spin_unlock_irqrestore(&ctx->meta_timer_lock, flags);
++
++	kmem_cache_free(meta_uring_timer_cache, mt);
++	req->flags |= REQ_F_META_ADMITTED;
++	req->io_task_work.func = io_req_task_submit;
++	io_req_task_work_add(req);
++	return HRTIMER_NORESTART;
++}
++
++static void meta_ext_uring_cancel_all(struct io_ring_ctx *ctx)
++{
++	unsigned long flags;
++
++	for (;;) {
++		struct meta_uring_timer *mt = NULL;
++		struct io_kiocb *req = NULL;
++
++		spin_lock_irqsave(&ctx->meta_timer_lock, flags);
++		if (!list_empty(&ctx->meta_timer_list)) {
++			mt = list_first_entry(&ctx->meta_timer_list,
++					      struct meta_uring_timer, list);
++			if (atomic_cmpxchg(&mt->state, META_TMR_ARMED,
++					   META_TMR_CANCELING) == META_TMR_ARMED) {
++				list_del_init(&mt->list);
++				req = mt->req;
++				req->meta_timer = NULL;
++			} else {
++				mt = NULL;
++			}
++		}
++		spin_unlock_irqrestore(&ctx->meta_timer_lock, flags);
++
++		if (!mt)
++			break;
++
++		/* Lock released before hrtimer_cancel() -> zero -1 spinlock deadlock! */
++		hrtimer_cancel(&mt->timer);
++		kmem_cache_free(meta_uring_timer_cache, mt);
++		__meta_ext_count_io_uring_cancel();
++		req->flags |= REQ_F_META_ADMITTED;
++		io_req_task_queue_fail(req, -ECANCELED);
++	}
++}
++
++static struct super_block *meta_ext_uring_path_sb(void)
++{
++	struct super_block *sb = NULL;
++	struct path pwd;
++
++	if (current->fs) {
++		get_fs_pwd(current->fs, &pwd);
++		if (pwd.mnt)
++			sb = pwd.mnt->mnt_sb;
++		path_put(&pwd);
++	}
++	return sb;
++}
++
 +static int meta_ext_uring_admit(struct io_kiocb *req, unsigned int issue_flags)
 +{
 +	struct meta_admit_verdict mv = { 0 };
-+	struct inode *inode;
++	struct super_block *sb = NULL;
++	u64 ino = 0;
++	u64 saved_wbc_cgid;
 +	u32 op_class;
 +
-+	if (!meta_ext_enabled() || !req->file)
++	if (!meta_ext_enabled() || (req->flags & REQ_F_META_ADMITTED))
 +		return 0;
 +
 +	switch (req->opcode) {
@@ -630,46 +1082,125 @@ index e04c86901..d41389529 100644
 +	case IORING_OP_WRITE:
 +	case IORING_OP_WRITEV:
 +	case IORING_OP_WRITE_FIXED:
-+		if (!(req->file->f_flags & (O_SYNC | O_DSYNC | O_DIRECT)))
++		if (!req->file || !(req->file->f_flags & (O_SYNC | O_DSYNC | O_DIRECT)))
 +			return 0;
 +		op_class = META_OP_DIRECT_SYNC_IO;
++		break;
++	case IORING_OP_OPENAT:
++	case IORING_OP_OPENAT2:
++	case IORING_OP_UNLINKAT:
++	case IORING_OP_MKDIRAT:
++		op_class = META_OP_CREATE_UNLINK;
++		break;
++	case IORING_OP_RENAMEAT:
++		op_class = META_OP_RENAME_LINK;
 +		break;
 +	default:
 +		return 0;
 +	}
 +
-+	inode = file_inode(req->file);
-+	if (!inode || !inode->i_sb || !inode->i_sb->s_bdev)
++	if (req->file) {
++		struct inode *inode = file_inode(req->file);
++		if (inode) {
++			sb = inode->i_sb;
++			ino = inode->i_ino;
++		}
++	} else {
++		/* Path opcodes (req->file == NULL): resolve backing sb from cwd */
++		sb = meta_ext_uring_path_sb();
++	}
++
++	if (!sb || !meta_ext_backing_bdev(sb))
 +		return 0;
 +
-+	__meta_ext_pre_admit_query(inode->i_sb, op_class, META_FL_IO_URING,
-+				   inode->i_ino, 0, &mv);
++	/* Preserve submitting container cgroup under IORING_SETUP_SQPOLL / ATTACH_WQ */
++	saved_wbc_cgid = current->meta_ext_wbc_cgid;
++	if ((req->ctx->flags & IORING_SETUP_SQPOLL) && req->ctx->meta_cgid)
++		current->meta_ext_wbc_cgid = req->ctx->meta_cgid;
++
++	__meta_ext_pre_admit_query(sb, op_class, META_FL_IO_URING, ino, 0, &mv);
++	current->meta_ext_wbc_cgid = saved_wbc_cgid;
++
 +	if (unlikely(mv.delay_ns > 0)) {
++		if (likely(meta_uring_timer_cache)) {
++			struct meta_uring_timer *mt;
++			unsigned long flags;
++
++			mt = kmem_cache_alloc(meta_uring_timer_cache, GFP_ATOMIC);
++			if (likely(mt)) {
++				mt->req = req;
++				atomic_set(&mt->state, META_TMR_ARMED);
++				req->meta_timer = mt;
++
++				spin_lock_irqsave(&req->ctx->meta_timer_lock, flags);
++				list_add_tail(&mt->list, &req->ctx->meta_timer_list);
++				spin_unlock_irqrestore(&req->ctx->meta_timer_lock, flags);
++
++				hrtimer_setup(&mt->timer, meta_ext_uring_timer_cb,
++					      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
++				hrtimer_start(&mt->timer, ns_to_ktime(mv.delay_ns),
++					      HRTIMER_MODE_REL);
++				__meta_ext_count_io_uring_defer();
++				return IOU_ISSUE_SKIP_COMPLETE;
++			}
++		}
 +		if (issue_flags & IO_URING_F_NONBLOCK) {
 +			__meta_ext_count_io_uring_defer();
 +			return -EAGAIN;
 +		}
 +		__meta_ext_pre_admit_sleep(mv.delay_ns);
 +	}
++	req->flags |= REQ_F_META_ADMITTED;
 +	return 0;
 +}
 +
  static int io_issue_sqe(struct io_kiocb *req, unsigned int issue_flags)
  {
  	const struct io_issue_def *def = &io_issue_defs[req->opcode];
-@@ -1534,6 +1580,12 @@ static int io_issue_sqe(struct io_kiocb *req, unsigned int issue_flags)
+@@ -1534,6 +1716,15 @@ static int io_issue_sqe(struct io_kiocb *req, unsigned int issue_flags)
  	if (unlikely(!io_assign_file(req, def, issue_flags)))
  		return -EBADF;
  
 +	if (meta_ext_enabled()) {
 +		ret = meta_ext_uring_admit(req, issue_flags);
-+		if (unlikely(ret))
++		if (unlikely(ret)) {
++			if (ret == IOU_ISSUE_SKIP_COMPLETE)
++				return 0;
 +			return ret;
++		}
 +	}
 +
  	ret = __io_issue_sqe(req, issue_flags, def);
  
  	if (ret == IOU_COMPLETE) {
+@@ -2467,6 +2658,8 @@ static __cold void io_ring_ctx_cancel(struct io_ring_ctx *ctx)
+ {
+ 	struct io_sq_data *sqd = ctx->sq_data;
+ 
++	meta_ext_uring_cancel_all(ctx);
++
+ 	if (test_bit(IO_CHECK_CQ_OVERFLOW_BIT, &ctx->check_cq)) {
+ 		scoped_guard(mutex, &ctx->uring_lock)
+ 			io_cqring_overflow_kill(ctx);
+@@ -3244,6 +3437,9 @@ static __cold int io_uring_create(struct io_ctx_config *config)
+ 
+ 	ctx->clockid = CLOCK_MONOTONIC;
+ 	ctx->clock_offset = 0;
++	ctx->meta_cgid = meta_ext_current_cgid();
++	spin_lock_init(&ctx->meta_timer_lock);
++	INIT_LIST_HEAD(&ctx->meta_timer_list);
+ 
+ 	if (!(ctx->flags & IORING_SETUP_NO_SQARRAY))
+ 		static_branch_deferred_inc(&io_key_has_sqarray);
+@@ -3513,6 +3709,8 @@ static int __init io_uring_init(void)
+ 	req_cachep = kmem_cache_create("io_kiocb", sizeof(struct io_kiocb), &kmem_args,
+ 				SLAB_HWCACHE_ALIGN | SLAB_PANIC | SLAB_ACCOUNT |
+ 				SLAB_TYPESAFE_BY_RCU);
++	meta_uring_timer_cache = KMEM_CACHE(meta_uring_timer,
++				SLAB_HWCACHE_ALIGN | SLAB_PANIC);
+ 
+ 	iou_wq = alloc_workqueue("iou_exit", WQ_UNBOUND, 64);
+ 	BUG_ON(!iou_wq);
 diff --git a/kernel/bpf/Makefile b/kernel/bpf/Makefile
 index 269810b12..c177e1cde 100644
 --- a/kernel/bpf/Makefile
@@ -683,7 +1214,7 @@ index 269810b12..c177e1cde 100644
  obj-$(CONFIG_BPF_SYSCALL) += dmabuf_iter.o
  endif
 diff --git a/mm/memory.c b/mm/memory.c
-index 7d09749c2..2dc40eb50 100644
+index 7d09749c2..f1fd801f6 100644
 --- a/mm/memory.c
 +++ b/mm/memory.c
 @@ -40,6 +40,7 @@
@@ -694,28 +1225,60 @@ index 7d09749c2..2dc40eb50 100644
  #include <linux/mm.h>
  #include <linux/mm_inline.h>
  #include <linux/sched/mm.h>
-@@ -4314,6 +4315,24 @@ static vm_fault_t wp_page_shared(struct vm_fault *vmf, struct folio *folio)
+@@ -4314,6 +4315,28 @@ static vm_fault_t wp_page_shared(struct vm_fault *vmf, struct folio *folio)
  			return tmp;
  		}
  
 +		if (meta_ext_enabled() && vmf->vma->vm_file &&
-+		    (vmf->flags & FAULT_FLAG_ALLOW_RETRY) &&
-+		    !(vmf->flags & (FAULT_FLAG_TRIED | FAULT_FLAG_VMA_LOCK))) {
-+			struct meta_admit_verdict mv = { 0 };
-+			struct inode *minode = vmf->vma->vm_file->f_mapping->host;
++		    (vmf->flags & FAULT_FLAG_ALLOW_RETRY)) {
++			if (unlikely(current->meta_ext_fault_retried)) {
++				current->meta_ext_fault_retried = 0;
++			} else if (!(vmf->flags & FAULT_FLAG_TRIED)) {
++				struct meta_admit_verdict mv = { 0 };
++				struct inode *minode = vmf->vma->vm_file->f_mapping->host;
 +
-+			__meta_ext_pre_admit_query(minode->i_sb,
-+						   META_OP_MMAP_MKWRITE, 0,
-+						   minode->i_ino, PAGE_SIZE,
-+						   &mv);
-+			if (unlikely(mv.delay_ns > 0)) {
-+				folio_put(folio);
-+				mmap_read_unlock(vmf->vma->vm_mm);
-+				__meta_ext_pre_admit_sleep(mv.delay_ns);
-+				return VM_FAULT_RETRY;
++				__meta_ext_pre_admit_query(minode->i_sb,
++							   META_OP_MMAP_MKWRITE, 0,
++							   minode->i_ino, PAGE_SIZE,
++							   &mv);
++				if (unlikely(mv.delay_ns > 0)) {
++					current->meta_ext_fault_retried = 1;
++					folio_put(folio);
++					release_fault_lock(vmf);
++					__meta_ext_pre_admit_sleep(mv.delay_ns);
++					return VM_FAULT_RETRY;
++				}
 +			}
 +		}
 +
  		tmp = do_page_mkwrite(vmf, folio);
  		if (unlikely(!tmp || (tmp &
  				      (VM_FAULT_ERROR | VM_FAULT_NOPAGE)))) {
+@@ -6212,6 +6235,27 @@ static vm_fault_t do_shared_fault(struct vm_fault *vmf)
+ 	 */
+ 	if (vma->vm_ops->page_mkwrite) {
+ 		folio_unlock(folio);
++		if (meta_ext_enabled() && vma->vm_file &&
++		    (vmf->flags & FAULT_FLAG_ALLOW_RETRY)) {
++			if (unlikely(current->meta_ext_fault_retried)) {
++				current->meta_ext_fault_retried = 0;
++			} else if (!(vmf->flags & FAULT_FLAG_TRIED)) {
++				struct meta_admit_verdict mv = { 0 };
++				struct inode *minode = vma->vm_file->f_mapping->host;
++
++				__meta_ext_pre_admit_query(minode->i_sb,
++							   META_OP_MMAP_MKWRITE, 0,
++							   minode->i_ino, PAGE_SIZE,
++							   &mv);
++				if (unlikely(mv.delay_ns > 0)) {
++					current->meta_ext_fault_retried = 1;
++					folio_put(folio);
++					release_fault_lock(vmf);
++					__meta_ext_pre_admit_sleep(mv.delay_ns);
++					return VM_FAULT_RETRY;
++				}
++			}
++		}
+ 		tmp = do_page_mkwrite(vmf, folio);
+ 		if (unlikely(!tmp ||
+ 				(tmp & (VM_FAULT_ERROR | VM_FAULT_NOPAGE)))) {
