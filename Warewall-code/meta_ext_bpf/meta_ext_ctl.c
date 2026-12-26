@@ -29,6 +29,7 @@ struct tenant_arg {
 	uint32_t rpo_ms;
 	uint32_t loc;
 	uint64_t wal_ino;
+	uint64_t db_ino;
 };
 
 static uint16_t bind_kernel_slot(uint64_t cgid)
@@ -146,13 +147,14 @@ int main(int argc, char **argv)
 			struct tenant_arg *t = &tenants[n_tenants];
 			memset(t, 0, sizeof(*t));
 			t->loc = 1;
-			unsigned long long cg = 0, rk = 0, wino = 0;
+			unsigned long long cg = 0, rk = 0, wino = 0, dino = 0;
 			unsigned int pr = 0, fl = 0, rpo = 0, loc = 1;
-			int n = sscanf(argv[++i], "%llu:%llu:%u:%u:%u:%u:%llu",
-				       &cg, &rk, &pr, &fl, &rpo, &loc, &wino);
+			int n = sscanf(argv[++i], "%llu:%llu:%u:%u:%u:%u:%llu:%llu",
+				       &cg, &rk, &pr, &fl, &rpo, &loc, &wino, &dino);
 			if (n >= 3) {
 				t->cgid = cg; t->rate_kibs = rk; t->priority = pr;
-				t->flags = fl; t->rpo_ms = rpo; t->loc = loc; t->wal_ino = wino;
+				t->flags = fl; t->rpo_ms = rpo; t->loc = loc;
+				t->wal_ino = wino; t->db_ino = dino;
 				n_tenants++;
 			}
 		}
@@ -206,6 +208,7 @@ int main(int argc, char **argv)
 				.rpo_ms = tenants[i].rpo_ms,
 				.locality_hint = tenants[i].loc ? tenants[i].loc : 1,
 				.wal_ino = tenants[i].wal_ino,
+				.db_ino = tenants[i].db_ino,
 			};
 			if (cfg.burst_bytes < 65536ULL)
 				cfg.burst_bytes = 65536ULL;

@@ -31,8 +31,9 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	/* Intra-container WAL fast-path: WAL inode gets 0 delay even inside throttled cgroup! */
-	if (cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino) {
+	/* Intra-container WAL/DB fast-path: WAL and DB inodes get 0 delay even inside throttled cgroup! */
+	if ((cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino) ||
+	    (cfg->db_ino != 0 && mctx->ino == cfg->db_ino)) {
 		if (gst)
 			gst->last_fg_ns = now;
 		return 0;

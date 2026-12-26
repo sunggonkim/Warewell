@@ -59,6 +59,7 @@ struct meta_tenant_cfg {
 	__u32 rpo_ms;		/* Tier B bounded RPO window (ms) */
 	__u32 locality_hint;	/* Non-zero G_coal group hint */
 	__u64 wal_ino;		/* AppAware: foreground WAL inode (0=disabled) */
+	__u64 db_ino;		/* AppAware: foreground main DB inode (0=disabled) */
 };
 
 struct meta_tenant_state {

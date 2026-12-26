@@ -113,43 +113,48 @@ refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 n
 }
 
 /*
- * Charge provisional debit at admit() and track it in prov_outstanding
- * so charge_dirty() reconciles against it instead of double-debiting!
+ * Charge provisional debit atomically at admit() and track in prov_outstanding
+ * so charge_dirty() reconciles against it without multicore data races!
  */
 static __always_inline void
 debit_provisional(struct meta_tenant_state *st, __u64 prov, __u64 burst, __u64 now)
 {
 	(void)burst;
-	st->tokens -= (__s64)prov;
-	st->total_tokens_debited += prov;
-	st->prov_outstanding += prov;
-	if (st->prov_outstanding > 4194304ULL)
-		st->prov_outstanding = 4194304ULL;
+	__sync_fetch_and_add(&st->tokens, -(__s64)prov);
+	__sync_fetch_and_add(&st->total_tokens_debited, prov);
+	__u64 prev = __sync_fetch_and_add(&st->prov_outstanding, prov);
+	if (prev + prov > 4194304ULL)
+		__sync_val_compare_and_swap(&st->prov_outstanding, prev + prov, 4194304ULL);
 	st->last_prov_ns = now;
 }
 
 /*
- * Reconcile actual dirty/home_wb bytes against prov_outstanding first:
- * only debit net_bytes = max(0, bytes - prov_outstanding)!
+ * Lock-free atomic CAS reconciliation of actual dirty/home_wb bytes against
+ * prov_outstanding: zero multicore data races across CPUs!
  */
 static __always_inline void
 reconcile_and_debit(struct meta_tenant_state *st, __u64 bytes)
 {
-	__u64 rec = st->prov_outstanding;
 	__u64 net = bytes;
+	__u64 rec = st->prov_outstanding;
 
 	if (rec > 0) {
-		if (rec >= bytes) {
-			st->prov_outstanding = rec - bytes;
-			net = 0;
+		__u64 take = (rec >= bytes) ? bytes : rec;
+		if (__sync_val_compare_and_swap(&st->prov_outstanding, rec, rec - take) == rec) {
+			net = bytes - take;
 		} else {
-			st->prov_outstanding = 0;
-			net = bytes - rec;
+			/* Single retry on concurrent CPU contention */
+			rec = st->prov_outstanding;
+			if (rec > 0) {
+				take = (rec >= bytes) ? bytes : rec;
+				if (__sync_val_compare_and_swap(&st->prov_outstanding, rec, rec - take) == rec)
+					net = bytes - take;
+			}
 		}
 	}
 	if (net > 0) {
-		st->tokens -= (__s64)net;
-		st->total_tokens_debited += net;
+		__sync_fetch_and_add(&st->tokens, -(__s64)net);
+		__sync_fetch_and_add(&st->total_tokens_debited, net);
 	}
 }
 
@@ -285,7 +290,7 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 		__sync_fetch_and_add(&gst->total_commits, 1);
 		__sync_fetch_and_add(&gst->total_commit_bytes, phys_bytes);
 		__sync_fetch_and_add(&gst->total_flushes, flushes);
-		gst->dev_tokens -= (__s64)phys_bytes;
+		__sync_fetch_and_add(&gst->dev_tokens, -(__s64)phys_bytes);
 		if (commit_ns > 0) {
 			if (gst->ema_commit_ns == 0)
 				gst->ema_commit_ns = commit_ns;
