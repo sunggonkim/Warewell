@@ -1,66 +1,32 @@
 \section{Introduction}
 \label{sec:intro}
 
-Managed edge gateways and IoT appliances consolidate multiple stateful services onto a single Linux host backed by one consumer microSD card or eMMC module.
-Platforms such as Home Assistant, \texttt{k3s}, balenaOS, and industrial PLC hubs co-locate a latency-sensitive core database alongside third-party add-ons, configuration checkpointers, MQTT message spools, and telemetry loggers inside separate containers~\cite{homeassistant2025recorder}.
-To protect finite flash program-erase (P/E) endurance~\cite{sandisk2024endurance} and bound noisy-neighbor contention, operators isolate each container with its own mount namespace, directory tree, and \texttt{cgroup v2} I/O limit (\texttt{io.max} or \texttt{io.cost})~\cite{linux2026cgroupv2,heo2022iocost}.
-In practice, this logical separation fails silently. Excessive small synchronous writes exhaust home-automation microSD cards within months~\cite{homeassistant2025recorder} and triggered the 2021 Tesla MCU1 recall of 134,951 vehicles after eMMC wear-out disabled infotainment and defrost controls~\cite{nhtsa2021tesla}.
+Multi-tenant container deployments on edge gateways, industrial controllers, and dense cloud nodes routinely co-locate latency-sensitive transactional stores (such as \textit{SQLite} WAL or single-node \texttt{etcd}) alongside chatty telemetry add-ons, configuration writers, and message spools on a single shared filesystem~\cite{homeassistant2025recorder,nhtsa2021tesla}.
+Operators rely on Linux \texttt{cgroup v2} I/O controllers---\texttt{io.max}, \texttt{io.latency}, and \texttt{blk-iocost}~\cite{heo2022iocost}---to isolate tail latency and bound flash write amplification (TBW).
+Yet when containers share a filesystem partition, logical namespace isolation collapses inside the kernel's shared metadata commit engine.
 
-The root cause is a structural split between logical container boundaries and physical journal execution in Linux.
-While buffered data pages inherit the issuing container's cgroup via cgroup writeback, metadata updates from every container on the partition converge into a single shared journaling daemon (\texttt{ext4/jbd2})~\cite{linux2026ext4}.
-Linux runs \texttt{jbd2} in the root cgroup so a throttled tenant cannot stall a global transaction lock and block unrelated containers via priority inversion~\cite{linux2026cgroupv2}.
-Thus, \texttt{jbd2} block writes bypass \texttt{io.max} and disappear from \texttt{io.stat} and \texttt{/proc/<pid>/io}, even under benign software.
-On Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD, Figure~\ref{fig:intro}(a)), an atomic state checkpointer (\texttt{AtomicJSON}, 20.4~KiB/s logical JSON via \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ dir \texttt{fsync}) drives 8.14~MiB/s (687~GiB/day) of host-visible writes with 79.5\% (6.47~MiB/s) leaking into \texttt{jbd2}, while \texttt{MQTTSpool} (55.0~KiB/s logical) leaks 77.9\% of its 7.79~MiB/s physical load.
+The root cause is a fundamental OS design conflict that we term the \emph{Shared-Metadata Isolation Trilemma}: no single layer in Linux simultaneously has (i) \emph{tenant identity} (available at VFS/\texttt{io\_uring} entry), (ii) \emph{exact physical metadata cost} (known only downstream when shared journal threads, checkpoint workers, or \texttt{kworker} writeback threads commit), and (iii) \emph{lock-free preemption} (impossible once a thread enters the filesystem and acquires inode, directory, or journal-handle locks).
+Attempting to throttle the shared journal thread (\texttt{jbd2}) or block layer directly triggers severe priority inversion~\cite{yang2015split}: delaying a shared commit stalls compliant latency-critical tenants waiting on the same transaction barrier.
+Conversely, leaving shared metadata unthrottled in the root cgroup lets ordinary crash-consistent idioms---such as atomic JSON save (\texttt{open}+\texttt{write}+\texttt{fsync}+\texttt{rename}+\texttt{fsync(dir)}) or small-file spooling---bypass \texttt{cgroup v2} completely.
 
-\begin{figure}[t]
-\centering
-\subfloat[Real-app \texttt{jbd2} accounting leakage.]{\includegraphics[width=0.49\linewidth]{fig1_intro_a}\label{fig:intro_a}}\hfill
-\subfloat[Core \textit{SQLite} TPS vs.\ baselines (60~s $\times$ 5).]{\includegraphics[width=0.49\linewidth]{fig1_intro_b}\label{fig:intro_b}}
-\caption{Motivation and replicated 60~s isolation on Raspberry Pi 5 (Linux 6.18, Samsung \texttt{EE4S5} microSD). (a) Benign POSIX atomic saves leak up to 79.5\% of host-visible block writes past container accounting into shared \texttt{jbd2}. (b) Co-locating two chatty add-ons collapses warm \textit{SQLite} WAL from 600.5 to 173.9~TPS. Native \texttt{memcg} \texttt{io.max} (197.5~TPS) and \texttt{ext4 commit=60} (174.4~TPS) fail to recover DB service, and \texttt{BFQ} (1000:1) plus \texttt{io.max} still leaks 2.28$\times$ add-on writes (1,598 vs.\ 700~KiB/s), whereas \WEARWALL recovers 453.5~TPS (454.7~TPS, 2.60$\times$ over 300~s $\times$ 3).}
-\label{fig:intro}
-\end{figure}
+On a Raspberry Pi~5 running mainline Linux~7.4 with \texttt{cgroup\_enable=memory} active, we observe that \texttt{io.latency} with \texttt{blk-wbt} and even Linux~7.4's upstream \texttt{blk-iocost} with \texttt{flushiops}~\cite{linux2026flushiops} fail to isolate a co-located \textit{SQLite} database under two chatty add-ons: \textit{SQLite} remains collapsed at 168.9 and 167.2~TPS (vs.\ 162.7~TPS unprotected), while host flash writes remain saturated at 7.66--7.74~MiB/s.
+Mount-level filesystem tweaks such as \texttt{ext4 min\_batch\_time=15000} and \texttt{fast\_commit}~\cite{shirwadkar2024fastcommit} actually degrade \textit{SQLite} P99 latency by 2.1--2.2$\times$ (69.4--71.1~ms vs.\ 32.3~ms) because they delay or reshape shared commits without differentiating tenants.
 
-When \texttt{AtomicJSON} and \texttt{MQTTSpool} share a microSD card with a warm \textit{SQLite} WAL core database~\cite{jeong2013sqlite,lee2015waldio} and a periodic sensor logger, shared journal contention collapses core performance (Figure~\ref{fig:intro}(b)). Across five 60~s trials, \textit{SQLite} throughput drops from 600.5 to 173.9~TPS (29.0\% of solo) while P99 latency rises from 4.65 to 15.26~ms.
-Existing mitigations fail along distinct axes (Table~\ref{tab:comparison}).
-First, \texttt{cgroup v2 io.max} fails on shared metadata because even with \texttt{cgroup\_enable=memory} active and functional cgroup writeback, native kernel \texttt{io.max} (\texttt{wbps=358400}) leaks 11.7$\times$ to 19.9$\times$ solo across 4~KiB and 16~KiB Linux kernels and 6.59$\times$ in four-container stacks (4,615 vs.\ 700~KiB/s), while \texttt{ext4 commit=60} cannot defer explicit \texttt{fsync()} commits.
-Second, proportional-share \texttt{BFQ}~\cite{valente2010bfq} (1000:1 weight) combined with \texttt{io.max} recovers saturated \textit{SQLite} throughput (451.4~TPS) yet leaks 2.28$\times$ past the add-on cap and reduces host writes by 0\% under realistic 5 to 20~Hz edge database rates (\S\ref{sec:eval_stack}).
-Third, naive \texttt{fsync} rate limiting crushes \textit{SQLite} WAL to 39.8~TPS, whereas global \texttt{jbd2} backpressure stalls all containers indiscriminately.
-Fourth, kernel journal partitioning~\cite{yang2015split,kim2017enlightening,lu2014icefs,oh2023cjfs,yoo2025djfs} and enterprise NVMe isolation~\cite{huang2017flashblox,kwon2020dcstore,bergman2022znswap,moon2026efdp} require kernel patches or ZNS/FDP hardware absent from commodity edge flash.
+A natural question is whether userspace syscall interposition (such as \texttt{SECCOMP\_RET\_USER\_NOTIF}, which we evaluate as our legacy fallback \texttt{meta\_ext-user}) suffices.
+In practice, userspace interposition hits four structural walls analogous to why \texttt{userfaultfd} cannot match in-kernel eBPF paging: (1) every intercepted syscall incurs a 7--10~$\mu$s user-kernel-user round-trip, penalizing \texttt{tmpfs} and non-storage paths unless filtered by fragile path heuristics; (2) native \texttt{io\_uring} submission rings bypass \texttt{seccomp} entirely; (3) userspace cannot observe kernel-internal \texttt{kworker} delayed-allocation (\texttt{delalloc}) writeback or \texttt{jbd2} clean-buffer checkpoint home writes; and (4) pacing alone cannot eliminate redundant physical flash writes under open-loop workloads that must eventually complete 100\% of their operations.
 
-\begin{table}[t]
-\centering
-\caption{Comparison of storage isolation and syscall-mediation approaches for multi-container edge flash.}
-\label{tab:comparison}
-\scriptsize
-\setlength{\tabcolsep}{0.9pt}
-\renewcommand{\arraystretch}{1.04}
-\begin{tabular}{@{}lcccc@{}}
-\toprule
-\textbf{System / Mechanism} & \makecell{\textbf{Kernel}\\\textbf{Mod.}} & \makecell{\textbf{Journal}\\\textbf{Attrib.}} & \makecell{\textbf{Pre-Lock}\\\textbf{Pacing}} & \makecell{\textbf{Stock}\\\textbf{RPi~5}} \\
-\midrule
-\texttt{io.max} / \texttt{IOCost}~\cite{linux2026cgroupv2,heo2022iocost} & None & Data only & No & \texttt{memcg} off \\
-\texttt{BFQ} / \texttt{Kyber}~\cite{valente2010bfq} & None & Data only & No & No cap \\
-\texttt{FastCommit} / \texttt{c=60}~\cite{shirwadkar2024fastcommit} & None & None & No & Fallback \\
-Split-Level / Enlight.~\cite{yang2015split,kim2017enlightening} & Patch & Exact & No & No \\
-IceFS / CJFS / DJFS~\cite{lu2014icefs,oh2023cjfs,yoo2025djfs} & Patch & Per-FS & No & No \\
-FlashBlox / eFDP~\cite{huang2017flashblox,moon2026efdp} & Patch/BPF & Device & No & No ZNS/FDP \\
-\texttt{PADLL}~\cite{macedo2023padll} / \texttt{PAIO}~\cite{macedo2022paio} & None & Op-rate & Yes & Static \\
-\texttt{bypass4netns} / Chronos~\cite{matsumoto2024bypass4netns,naeem2026chronos} & None & None & Net/Race & Stock \\
-\midrule
-\textbf{\WEARWALL} & \textbf{None} & \textbf{Closed-Loop} & \textbf{Yes} & \textbf{Yes} \\
-\bottomrule
-\end{tabular}
-\end{table}
+Inspired by recent extensible kernel subsystems such as \texttt{cache\_ext}~\cite{zussman2025cacheext}, we design and implement \METAEXT, a 798-line Linux~7.4 kernel extension (532~LOC core subsystem + 266 insertions across 21 VFS, \texttt{mm}, \texttt{io\_uring}, and filesystem files) that breaks the Shared-Metadata Isolation Trilemma directly inside the kernel.
+\METAEXT decouples three clean primitives:
+\begin{enumerate}
+  \item \textbf{Lock-Free Pre-Admission (\texttt{meta\_ext\_pre\_admit}):} Intercepts metadata-bearing operations at VFS entry (strictly before \texttt{mnt\_want\_write} and inode/journal locks, verified with \texttt{lockdep\_depth == 0}) and inside \texttt{io\_uring}'s \texttt{io\_issue\_sqe} (returning \texttt{-EAGAIN} under \texttt{IO\_URING\_F\_NONBLOCK} to punt only delayed SQEs asynchronously to \texttt{io-wq}). A \texttt{static\_branch\_unlikely} fast path and \texttt{sb->s\_bdev == NULL} check bypass \texttt{tmpfs}/pseudo-filesystems in 13.7~ns (0.17\% throughput drop at 90k~ops/s).
+  \item \textbf{Cross-Context Causal Metadata Charging:} Propagates originating cgroup IDs across asynchronous kernel contexts: \texttt{ext4\_do\_writepages} carries \texttt{blkcg\_css} into \texttt{meta\_ext\_wbc\_cgid} for \texttt{kworker} \texttt{delalloc} attribution, \texttt{b\_meta\_cgid} on each \texttt{journal\_head} attributes \texttt{jbd2} checkpoint home writes back to their originating tenant, and lightweight 6--9 line hooks generalize causal dirty/commit accounting to \texttt{XFS} (CIL/\texttt{iclog}), \texttt{F2FS} (NAT/checkpoint), and \texttt{Btrfs} (delayed tree refs/CoW commits).
+  \item \textbf{Programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} Policies:} Exposes \texttt{struct meta\_qos\_ops} (\texttt{admit}, \texttt{charge\_dirty}, \texttt{charge\_commit}) so operators load verifier-checked eBPF policies without recompiling the kernel. We implement three distinct policies---\texttt{TailGuard}, \texttt{WearBudget}, and \texttt{ElasticFair}---each under 260~LOC of C, plus an opt-in Tier~B bounded-RPO \texttt{osync} mode that preserves ordered data while suppressing redundant per-op journal flushes.
+\end{enumerate}
 
-We present \WEARWALL, a zero-kernel-modification framework providing shared-journal QoS isolation and configurable aggregate host-write rate control on stock Linux 6.18 by addressing three systems challenges.
-First, static pre-entry cost models and even dynamic elastic op-rate pacers (\texttt{PADLL-Dynamic}) overshoot unseen data-heavy workloads by +101\% to +103\% and multi-phase regime shifts by 38\% to 91\% MAE because op-rate pacers remain blind to downstream byte-per-op amplification, while ARM64 16~KiB kernels over 4~KiB \texttt{ext4} blocks overcount \texttt{/proc/<pid>/io} by 2.51$\times$ and userspace residual estimators suffer +23.1~pp cross-tenant pollution under untracked external host writers.
-\WEARWALL resolves this with a tiered 50~ms telemetry pipeline. On privileged hosts lacking kernel BTF (such as stock Raspberry Pi OS 6.18), Tier~0 loads pure-C \texttt{BPF\_PROG\_TYPE\_TRACEPOINT} bytecode (\texttt{jbd2\_handle\_stats} and \texttt{jbd2\_run\_stats}, zero \texttt{clang}/\texttt{libbpf}/BTF) that dynamically parses tracepoint offsets from \texttt{/sys/kernel/tracing}, attributes exact physical journal bytes causally by \texttt{cgroup\_id}, and isolates untracked host writers in a dedicated external slot (0\% pollution). On rootless hosts, Tier~1 \texttt{io.stat} and Tier~2 block-geometry \texttt{/proc/io} feed a parameter-free 50~ms residual loop (\texttt{FixedRes}).
-Second, \WEARWALL supports a continuous QoS-vs-cap trade-off from per-add-on QoS caps to aggregate host-write caps with refill-rate-conserving elastic slack sharing.
-Third, to avoid head-of-line (HoL) stalls, wakeup bursts, Go \texttt{SIGURG} \texttt{EINTR} corruption, supervisor-crash \texttt{-ENOSYS}, \texttt{overlay2} \texttt{copy\_up} leaks, and sync/\texttt{O\_DIRECT} bypasses, \WEARWALL defers syscalls pre-lock via an asynchronous \texttt{epoll+timerfd} \texttt{SECCOMP\_RET\_USER\_NOTIF} gate with two-phase re-checking, FD-holder hot-restart, cBPF flag filtering, and process-targeted \texttt{O\_SYNC}/\texttt{O\_DIRECT} pulsing.
-
-Our contributions are fourfold:
-(1)~characterizing shared \texttt{ext4/jbd2} leakage (79.5\%), three-tier \texttt{io.max} failure across 4~KiB and 16~KiB kernels, hidden \textit{SQLite} WAL checkpoint \texttt{jbd2} traffic (538~KiB/s) that causes userspace residual estimators to falsely throttle compliant loggers by 2.1$\times$, and why \texttt{BFQ} plus \texttt{io.max} fails on intermittent databases and \texttt{etcd} Raft WAL (\S\ref{sec:bg}, \S\ref{sec:eval}),
-(2)~a tiered 50~ms causal attribution engine pairing BTF-free in-kernel \texttt{jbd2} eBPF and direct per-tenant cost calibration (0\% external-writer contamination, 1.0\% MAE on unseen \texttt{fio-32K}+\texttt{ZeroXattr} vs.\ 139.1\% for \texttt{PADLL-Dynamic}, 1.7\% MAE on 180~s regime shifts vs.\ 84.4\%) with a parameter-free \texttt{FixedRes} rootless fallback (\S\ref{sec:design}),
-(3)~an asynchronous pre-lock admission gate with refill-rate conservation, debt-aware serialized liveness, 5$\times$ \texttt{SIGKILL} FD-holder hot-restart, writable \texttt{openat} \texttt{overlay2} sealing ($-$97.3\% \texttt{copy\_up} traffic), and process-targeted \texttt{SIGSTOP} preserving co-located Mosquitto QoS-1 liveness (\S\ref{sec:design}), and
-(4)~replicated 60~s to 7,200~s Raspberry Pi 5 microSD evaluations across 16~KiB and 4~KiB kernels covering \texttt{BFQ}/\texttt{Kyber}/\texttt{commit=60}/\texttt{fast\_commit}, real \texttt{etcd}~3.5.16 Raft WAL across 5 to 50~Hz ($-$73.6\% to $-$84.5\% host writes, 0\% $>$100~ms spikes), a 2-hour continuous soak (36.2~GiB, 395,592 eBPF transactions, 0.000\% clipped debt), unseen \texttt{fio-32K}/\texttt{ZeroXattr} transfer, 180~s regime shifts, 79\%-full preconditioned flash, and live Docker \texttt{overlay2} containers under Tier-0 eBPF (\S\ref{sec:eval}).
-We will release \WEARWALL and all harnesses as open-source artifacts.
+We evaluate \METAEXT on a Raspberry Pi~5 booting Linux~7.4.0-\METAEXT with full kernel BTF and 4~KiB pages over physical microSD flash:
+\begin{itemize}
+  \item \textbf{Zero-Overhead Bypass \& Safety:} \texttt{tmpfs} drops by only 0.17\% (89,953 vs.\ 89,800~ops/s, +13.7~ns/call) with zero \texttt{lockdep} violations; native \texttt{io\_uring} \texttt{IORING\_OP\_FSYNC} is paced from 1,315.9 to 19.8~ops/s inside the kernel.
+  \item \textbf{Multi-Policy QoS over Linux 7.4 Baselines:} Under saturated 4-tenant contention, \METAEXT lifts \textit{SQLite} throughput 3.05--3.55$\times$ (495.6--577.8 vs.\ 162.7~TPS) and cuts P99 latency 78.2--80.6\% (6.31--7.10 vs.\ 32.52~ms), outperforming \texttt{io.max} (397.6~TPS), \texttt{io.latency+wbt} (168.9~TPS), and \texttt{blk-iocost+flushiops} (167.2~TPS). Under intermittent 20~Hz \textit{SQLite}, \texttt{TailGuard} cuts host writes 87.6\% (7.71 to 0.96~MiB/s) and P99 latency 87.1\% (66.0 to 8.49~ms).
+  \item \textbf{4-Filesystem Generalization:} On physical \texttt{--direct-io=on} mounts, \METAEXT improves \textit{SQLite} TPS by 4.06$\times$ on \texttt{ext4}, 2.20$\times$ on \texttt{XFS}, and 6.13$\times$ on \texttt{F2FS}, while cutting \texttt{Btrfs} host writes by 15.6\%.
+  \item \textbf{Physical TBW Reduction \& Crash Consistency:} On open-loop 100\%-completion \texttt{AtomicJSON} (750/750 ops), Tier~B bounded-RPO \texttt{osync} cuts physical microSD writes by 12.02$\times$ (61.01 to 5.07~MiB) while recovering 160/160 valid JSON files (0 corrupted, 0 zero-byte) across 10 \texttt{dm-flakey} sudden power-cut replays. Over a 300~s continuous soak, \texttt{WearBudget} sustains 587.4~TPS (3.12$\times$) and 5.81~ms P99 while cutting total host writes by 29.5\% (2.126 to 1.498~GiB).
+\end{itemize}

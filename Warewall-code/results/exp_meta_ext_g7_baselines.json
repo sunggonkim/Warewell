@@ -1,0 +1,242 @@
+{
+  "unprotected": {
+    "label": "unprotected",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 7320,
+      "elapsed_s": 45.001,
+      "tps": 162.66,
+      "p50_ms": 5.059,
+      "p99_ms": 32.518
+    },
+    "host_mib": 337.574,
+    "host_gib": 0.329662,
+    "host_mibs": 7.502,
+    "meta_ext_delta": {
+      "admit_calls": 0,
+      "tmpfs_bypassed": 0,
+      "delays_executed": 0,
+      "delay_ns_total": 0,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 0,
+      "ckpt_home_charged": 0,
+      "commits_settled": 0,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {}
+  },
+  "iomax_wbps_wiops": {
+    "label": "iomax_wbps_wiops",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 17893,
+      "elapsed_s": 45.0,
+      "tps": 397.62,
+      "p50_ms": 1.559,
+      "p99_ms": 11.486
+    },
+    "host_mib": 279.566,
+    "host_gib": 0.273014,
+    "host_mibs": 6.213,
+    "meta_ext_delta": {
+      "admit_calls": 0,
+      "tmpfs_bypassed": 0,
+      "delays_executed": 0,
+      "delay_ns_total": 0,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 0,
+      "ckpt_home_charged": 0,
+      "commits_settled": 0,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {}
+  },
+  "iolatency_wbt": {
+    "label": "iolatency_wbt",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 7602,
+      "elapsed_s": 45.001,
+      "tps": 168.93,
+      "p50_ms": 5.024,
+      "p99_ms": 20.313
+    },
+    "host_mib": 348.227,
+    "host_gib": 0.340065,
+    "host_mibs": 7.738,
+    "meta_ext_delta": {
+      "admit_calls": 0,
+      "tmpfs_bypassed": 0,
+      "delays_executed": 0,
+      "delay_ns_total": 0,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 0,
+      "ckpt_home_charged": 0,
+      "commits_settled": 0,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {}
+  },
+  "iocost_flushiops": {
+    "label": "iocost_flushiops",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 7526,
+      "elapsed_s": 45.002,
+      "tps": 167.24,
+      "p50_ms": 4.855,
+      "p99_ms": 19.463
+    },
+    "host_mib": 344.844,
+    "host_gib": 0.336761,
+    "host_mibs": 7.663,
+    "meta_ext_delta": {
+      "admit_calls": 0,
+      "tmpfs_bypassed": 0,
+      "delays_executed": 0,
+      "delay_ns_total": 0,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 0,
+      "ckpt_home_charged": 0,
+      "commits_settled": 0,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {}
+  },
+  "meta_ext_tailguard": {
+    "label": "meta_ext_tailguard",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 22304,
+      "elapsed_s": 45.0,
+      "tps": 495.64,
+      "p50_ms": 1.244,
+      "p99_ms": 6.959
+    },
+    "host_mib": 216.293,
+    "host_gib": 0.211224,
+    "host_mibs": 4.807,
+    "meta_ext_delta": {
+      "admit_calls": 23240,
+      "tmpfs_bypassed": 2,
+      "delays_executed": 716,
+      "delay_ns_total": 82138295588,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 2978,
+      "ckpt_home_charged": 6243,
+      "commits_settled": 1129,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {
+      "total_commits": 1129,
+      "total_commit_bytes": 35520512,
+      "total_flushes": 1129
+    }
+  },
+  "meta_ext_wearbudget_tiera": {
+    "label": "meta_ext_wearbudget_tiera",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 25822,
+      "elapsed_s": 45.016,
+      "tps": 573.62,
+      "p50_ms": 1.241,
+      "p99_ms": 6.855
+    },
+    "host_mib": 244.98,
+    "host_gib": 0.239239,
+    "host_mibs": 5.444,
+    "meta_ext_delta": {
+      "admit_calls": 26857,
+      "tmpfs_bypassed": 0,
+      "delays_executed": 826,
+      "delay_ns_total": 87976634386,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 2968,
+      "ckpt_home_charged": 6271,
+      "commits_settled": 1145,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {
+      "total_commits": 1145,
+      "total_commit_bytes": 35835904,
+      "total_flushes": 1145
+    }
+  },
+  "meta_ext_wearbudget_tierb": {
+    "label": "meta_ext_wearbudget_tierb",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 26001,
+      "elapsed_s": 45.001,
+      "tps": 577.79,
+      "p50_ms": 1.261,
+      "p99_ms": 6.313
+    },
+    "host_mib": 246.645,
+    "host_gib": 0.240864,
+    "host_mibs": 5.481,
+    "meta_ext_delta": {
+      "admit_calls": 32732,
+      "tmpfs_bypassed": 38,
+      "delays_executed": 3731,
+      "delay_ns_total": 84416580350,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 2682,
+      "locality_steered": 0,
+      "kworker_reattributed": 2870,
+      "ckpt_home_charged": 4897,
+      "commits_settled": 992,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {
+      "total_commits": 992,
+      "total_commit_bytes": 29466624,
+      "total_flushes": 992
+    }
+  },
+  "meta_ext_elasticfair": {
+    "label": "meta_ext_elasticfair",
+    "duration_s": 45,
+    "sqlite": {
+      "tx": 22343,
+      "elapsed_s": 45.001,
+      "tps": 496.5,
+      "p50_ms": 1.357,
+      "p99_ms": 7.101
+    },
+    "host_mib": 265.758,
+    "host_gib": 0.259529,
+    "host_mibs": 5.906,
+    "meta_ext_delta": {
+      "admit_calls": 26196,
+      "tmpfs_bypassed": 1,
+      "delays_executed": 3267,
+      "delay_ns_total": 76359801181,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 3613,
+      "ckpt_home_charged": 14849,
+      "commits_settled": 2141,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {
+      "total_commits": 2141,
+      "total_commit_bytes": 83615744,
+      "total_flushes": 2141
+    }
+  }
+}

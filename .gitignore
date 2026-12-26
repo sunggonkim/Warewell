@@ -1,12 +1,18 @@
-# Exclude private reference paper archives and scratch pilot tests
+# Exclude private reference paper archives, slides, kernel build tree, and scratch pilot tests
 *.zip
+*.pptx
 pilots/
+linux-meta-ext/
 
 # Compiled binaries & temporary experiment outputs
 Warewall-code/bin/
 Warewall-code/results/_tmp*
 Warewall-code/bpf/*.o
 Warewall-code/bpf/vmlinux.h
+Warewall-code/meta_ext_bpf/*.o
+Warewall-code/meta_ext_bpf/vmlinux.h
+Warewall-code/meta_ext_bpf/meta_ext_ctl
+Warewall-code/meta_ext_bpf/bench_meta_ext
 
 # LaTeX intermediate build artifacts (keep final main.pdf & Figures/*.pdf!)
 Warewall-Paper/*.aux

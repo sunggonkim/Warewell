@@ -1,57 +1,41 @@
 \section{Background and Motivation}
 \label{sec:bg}
 
-Edge storage isolation differs from datacenter NVMe because commodity microSD/eMMC devices combine narrow random-write IOPS envelopes with strict P/E endurance limits.
-Below we examine edge flash constraints, how Linux's shared \texttt{ext4/jbd2} breaks container isolation, and our Raspberry Pi 5 audit.
+\subsection{Why Linux I/O Controllers Miss Shared Metadata}
 
-\subsection{Edge Flash Endurance and Write Amplification}
-\label{sec:bg_flash}
+Linux \texttt{cgroup v2} provides three mature block-layer controllers: \texttt{io.max} (hard byte/IOPS caps), \texttt{io.latency} (target-latency protection coupled with \texttt{blk-wbt}), and \texttt{blk-iocost} (proportional cost-model scheduling, extended in Linux~7.4 with \texttt{flushiops}~\cite{heo2022iocost,linux2026flushiops}).
+When containers write buffered file data, \texttt{CONFIG\_CGROUP\_WRITEBACK} tags dirty folios with the originating \texttt{blkcg} so background writeback charges the correct cgroup.
 
-Edge gateways rely on one microSD card or eMMC chip for the OS, container layers, and persistent volumes.
-Our Raspberry Pi 5 testbed uses a 256~GB (238.8~GiB) Samsung \texttt{EE4S5} microSD (\texttt{manfid=0x1b}, \texttt{oemid=0x534d}, \texttt{hwrev=0x3}) with \texttt{ext4} (4~KiB blocks, \texttt{data=ordered}) under \texttt{mq-deadline}, where 4~KiB synchronous random writes saturate at 600 to 800~IOPS with sharp tail-latency cliffs.
-Industrial and high-endurance consumer TLC microSD cards specify finite total bytes written (TBW) ratings~\cite{sandisk2024endurance}, and internal FTL garbage collection amplifies small random block writes into higher physical NAND erasures~\cite{jeong2013sqlite,lee2015waldio}.
-Because commodity SD/eMMC firmware hides internal FTL wear counters, we report directly measured host-visible \texttt{/sys/block/mmcblk0/stat} write traffic in binary IEC units (\texttt{KiB/s}, \texttt{MiB/s}, \texttt{GiB}) rather than extrapolating NAND lifetime linearly.
-Real-world incidents confirm the operational impact, including NHTSA Recall 21V-035 on 134,951 Tesla eMMCs~\cite{nhtsa2021tesla} and Home Assistant's 5~s \texttt{commit\_interval} and SD wear advisories~\cite{homeassistant2025recorder}.
-Linux's \texttt{dirty\_writeback}=5~s and \texttt{dirty\_expire}=30~s defaults further motivate our 60~s to 300~s steady-state evaluations (\S\ref{sec:eval_stack}).
+Metadata and durability barriers break this model across all major Linux filesystems:
+\begin{itemize}
+  \item \textbf{\texttt{ext4/jbd2}:} Every \texttt{fsync}, \texttt{rename}, \texttt{unlink}, \texttt{setxattr}, or extent allocation joins a single running \texttt{jbd2} transaction. The \texttt{jbd2} kernel thread writes journal blocks, commit records, and \texttt{REQ\_PREFLUSH} barriers under the \emph{root} cgroup so a low-weight tenant cannot stall a shared commit~\cite{yang2015split}. Furthermore, delayed-allocation (\texttt{delalloc}) metadata dirtied by \texttt{kworker} writeback and subsequent clean-buffer checkpoint home writes lose the originating tenant's cgroup identity.
+  \item \textbf{\texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}:} Analogous cross-context convergence occurs in \texttt{XFS}'s Committed Item List (\texttt{xlog\_cil\_push\_work} writing \texttt{iclog}s), \texttt{F2FS}'s global \texttt{cp\_global\_sem} checkpoint serialization~\cite{lee2015f2fs}, and \texttt{Btrfs}'s shared copy-on-write transaction commit.
+\end{itemize}
 
-\subsection{Logically Separated, Physically Unseparated Writes}
-\label{sec:bg_unsep}
-
-Container orchestrators isolate application state by assigning each container its own bind-mounted directory, mount namespace, and \texttt{cgroup v2} I/O controller~\cite{linux2026cgroupv2}.
-Figure~\ref{fig:unseparated} illustrates why this separation breaks inside the Linux storage stack.
-When a container issues buffered file writes, Linux cgroup writeback associates dirty data pages with the owning inode's cgroup so that \texttt{bio} requests passing through the block layer are accounted in \texttt{io.stat} and throttled by \texttt{io.max}.
-In contrast, structural filesystem modifications, including file creation (\texttt{openat(O\_CREAT)}), atomic replacement (\texttt{renameat2}), deletion (\texttt{unlinkat}), extended attributes (\texttt{setxattr}), directory entry updates, inode bitmap mutations, and synchronous commits (\texttt{fsync}/\texttt{fdatasync}), mutate shared \texttt{ext4} metadata structures managed by a single per-filesystem \texttt{jbd2} kernel thread~\cite{linux2026ext4}.
-
-\begin{figure*}[t]
+\begin{table}[t]
 \centering
-\includegraphics[width=0.99\textwidth]{fig2_unseparated}
-\caption{Logically separated edge containers converge inside the shared \texttt{ext4/jbd2} journal. Buffered data pages pass through \texttt{cgroup v2 io.max}, whereas \texttt{jbd2} metadata commits execute in the root cgroup to prevent priority inversion, leaking up to 79.5\% of host-visible block writes and inducing cross-container P99 tail spikes.}
-\label{fig:unseparated}
-\end{figure*}
+\scriptsize
+\resizebox{\columnwidth}{!}{%
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Mechanism} & \textbf{Tenant ID} & \textbf{Exact Cost} & \textbf{Lock-Free} & \textbf{\texttt{io\_uring}/4-FS} \\
+\midrule
+\texttt{cgroup v2 io.max / iocost} & Root only & Block-level & Yes & Block only \\
+\texttt{ext4} mount tuning & None & Global only & No & \texttt{ext4} only \\
+Userspace \texttt{seccomp} (\texttt{meta\_ext-user}) & Syscall & Proxy/eBPF & Yes & No \texttt{io\_uring} \\
+\textbf{\METAEXT (Linux 7.4 \texttt{struct\_ops})} & \textbf{Exact} & \textbf{Causal 4-FS} & \textbf{Yes (0 locks)} & \textbf{Full} \\
+\bottomrule
+\end{tabular}}
+\caption{How \METAEXT resolves the Shared-Metadata Isolation Trilemma compared to block-layer cgroup controllers, filesystem mount options, and userspace syscall interposition.}
+\label{tab:trilemma}
+\end{table}
 
-To guarantee crash consistency, \texttt{jbd2} batches concurrent metadata handles from all containers into one compound transaction protected by global locks (\texttt{j\_state\_lock}, handles, and checkpoint lists).
-Any \texttt{fsync()} or size-extending \texttt{fdatasync()} calls \texttt{jbd2\_log\_start\_commit()}, flushing ordered-mode dirty data, descriptor/metadata/revoke blocks, and a \texttt{REQ\_PREFLUSH|REQ\_FUA} commit block from the root cgroup, bypassing \texttt{io.max} and disappearing from \texttt{io.stat} and \texttt{/proc/<pid>/io}.
-Because throttling \texttt{jbd2} directly induces priority inversion~\cite{linux2026cgroupv2}, a low-priority container triggering a commit blocks high-priority containers such as core \textit{SQLite} in uninterruptible \texttt{D}-state.
+\subsection{The Shared-Metadata Isolation Trilemma}
 
-\subsection{The \texttt{cgroup v2 io.max} Paradox and Edge App Audit}
-\label{sec:bg_audit}
+Table~\ref{tab:trilemma} summarizes why existing layers fail.
+Block-layer controllers operate where physical writes are visible, but after tenant identity has been erased by shared kernel threads.
+Filesystem mount tunables (\texttt{min\_batch\_time}, \texttt{fast\_commit}, \texttt{data=writeback}) operate inside the filesystem, but lack per-tenant policies and therefore delay latency-critical databases alongside noisy add-ons.
+Userspace \texttt{SECCOMP\_RET\_USER\_NOTIF} interposition (\texttt{meta\_ext-user}) preserves tenant identity and avoids kernel locks, but suffers 7--10~$\mu$s user-kernel round-trip overhead on every trapped call, cannot intercept \texttt{io\_uring} rings without blocking submission, and cannot observe \texttt{kworker} \texttt{delalloc} or checkpoint home writeback.
 
-To measure how severely everyday edge software triggers this accounting leak, we audited standard POSIX persistence patterns on stock Linux 6.18 (Raspberry Pi 5, 16~KiB kernel pages, Samsung \texttt{EE4S5} microSD).
-Each pattern runs in isolation while we compare logical application bytes, kernel per-task write accounting (\texttt{/proc/<pid>/io write\_bytes}), and host-visible block writes (\texttt{/sys/block/mmcblk0/stat}).
-
-\noindent\textbf{Benign POSIX atomic saves leak nearly 80\% of physical writes.}
-Configuration managers (including Home Assistant's \texttt{.storage} JSON persistence) persist small files via \texttt{openat(O\_CREAT)} $\to$ \texttt{write} $\to$ \texttt{fsync} $\to$ \texttt{renameat2} $\to$ directory \texttt{fsync}.
-In Figure~\ref{fig:intro}(a), \texttt{AtomicJSON} writes 20.4~KiB/s logical JSON (256~B/op) yet drives 8.14~MiB/s (687~GiB/day, 408$\times$ block amplification) onto flash, with only 1.67~MiB/s (20.5\%) in per-task accounting and 6.47~MiB/s (79.5\%) escaping through \texttt{jbd2}.
-\texttt{MQTTSpool} (512~B messages created, synced, and unlinked at 55.0~KiB/s logical) drives 7.79~MiB/s with 77.9\% (6.07~MiB/s) unaccounted.
-In contrast, pre-allocated \textit{SQLite} WAL overwrites existing extents without continuous inode or directory churn, generating 9.42~KiB/tx accounted in \texttt{io.stat} vs.\ 9.56~KiB/tx total on \texttt{mmcblk0} (only 0.14~KiB/tx unaccounted).
-
-\noindent\textbf{Three-tier \texttt{cgroup v2 io.max} failure on stock edge Linux.}
-Our audit of stock Raspberry Pi OS (Debian 13, Linux 6.18.50) uncovers a three-tier failure (\S\ref{sec:eval_stack}, \S\ref{sec:eval_docker}).
-First, \texttt{docker 26.1.5+dfsg1} CLI drops \texttt{-{}-device-write-bps} silently via \texttt{docker/cli~\#5321} (\texttt{BlkioDeviceWriteBps=[]}).
-Second, even when setting \texttt{179:0 wbps=358400} via the Engine API (verified by throttling \texttt{O\_DIRECT} to 360.9~KiB/s), stock Raspberry Pi OS boots with \texttt{cgroup\_disable=memory} (and without \texttt{CONFIG\_BLK\_CGROUP\_IOCOST} or \texttt{CONFIG\_BPF\_LSM}), disabling cgroup writeback so buffered \texttt{fsync} writes bypass genuine \texttt{io.max} with 0~B in \texttt{io.stat}.
-Third, even after rebooting with \texttt{cgroup\_enable=memory} active (our primary evaluation configuration), throttling 100\% of accounted data pages still leaks 11.7$\times$ to 19.9$\times$ solo and 6.59$\times$ in four-container stacks through \texttt{jbd2}, while failing 100\% on metadata-only churn (\texttt{ZeroXattr}).
-
-\noindent\textbf{16~KiB ARM64 folio amplification and \texttt{fdatasync} divergence.}
-Raspberry Pi 5's 16~KiB kernel pages over 4~KiB \texttt{ext4} blocks~\cite{linux2026ext4} create two subtle effects.
-First, \texttt{task\_io\_account\_write()} increments \texttt{/proc/<pid>/io write\_bytes} by a full 16~KiB folio per dirty 4~KiB sub-block. On warm pre-allocated \textit{SQLite} WAL, \texttt{/proc/io} reports 20.6~KiB/tx vs.\ 8.2 to 9.6~KiB/tx actual \texttt{mmcblk0} writes (2.51$\times$ overcount), whereas dedicated cgroup \texttt{io.stat} reports block-layer \texttt{bio} bytes directly (9.42~KiB/tx).
-Second, \texttt{fdatasync()} exhibits binary journal behavior in \texttt{fs/ext4/fsync.c}. An in-place overwrite inside a pre-allocated \textit{SQLite} WAL skips \texttt{jbd2} (0.14~KiB/tx). In contrast, a 256~B file-extending \texttt{append\_log} at 40~Hz dirties \texttt{i\_disksize} (\texttt{I\_DIRTY\_DATASYNC}), triggering 240 \texttt{jbd2} commits across 239 calls and leaking 1,180~KiB/s of unaccounted journal writes.
+To achieve both low-overhead isolation and physical TBW reduction without priority inversion, the kernel must \emph{separate where it observes cost from where it enforces backpressure}, while exposing policy decisions to programmable eBPF.

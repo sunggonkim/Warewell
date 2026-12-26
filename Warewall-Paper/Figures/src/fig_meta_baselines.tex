@@ -1,0 +1,56 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    name=leftplot,
+    width=8.4cm, height=4.8cm,
+    ybar=2pt,
+    bar width=7.5pt,
+    ylabel={SQLite TPS ($\uparrow$)},
+    ylabel style={font=\sffamily\footnotesize},
+    yticklabel style={font=\sffamily\scriptsize},
+    ymin=0, ymax=680,
+    symbolic x coords={Unprot.,io.lat,iocost,io.max,TailG.,Wear-A,Wear-B,Elast.},
+    xtick=data,
+    xticklabel style={font=\sffamily\scriptsize, rotate=22, anchor=east},
+    title={(a) Saturated 4-Tenant SQLite TPS (45 s, Linux 7.4)},
+    title style={font=\sffamily\footnotesize\bfseries, yshift=-3pt},
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny, rotate=90, anchor=west},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+]
+\addplot[fill=blue!55!white, draw=blue!70!black] coordinates {
+    (Unprot.,162.7) (io.lat,168.9) (iocost,167.2) (io.max,397.6)
+    (TailG.,495.6) (Wear-A,573.6) (Wear-B,577.8) (Elast.,496.5)
+};
+\end{axis}
+
+\begin{axis}[
+    name=rightplot,
+    at={(leftplot.outer east)}, anchor=outer west, xshift=0.45cm,
+    width=7.4cm, height=4.8cm,
+    ybar=2pt,
+    bar width=9pt,
+    ylabel={Host Write MiB/s ($\downarrow$)},
+    ylabel style={font=\sffamily\footnotesize},
+    yticklabel style={font=\sffamily\scriptsize},
+    ymin=0, ymax=9.8,
+    symbolic x coords={Unprot.,iocost,io.max,TailG.,Wear-B},
+    xtick=data,
+    xticklabel style={font=\sffamily\scriptsize, rotate=22, anchor=east},
+    title={(b) Intermittent 20 Hz SQLite Host Writes (30 s)},
+    title style={font=\sffamily\footnotesize\bfseries, yshift=-3pt},
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny, anchor=south},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+]
+\addplot[fill=orange!70!white, draw=orange!80!black] coordinates {
+    (Unprot.,7.71) (iocost,8.17) (io.max,2.95) (TailG.,0.96) (Wear-B,0.98)
+};
+\end{axis}
+\end{tikzpicture}
+\end{document}

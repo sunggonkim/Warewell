@@ -1,0 +1,44 @@
+{
+  "g1_tmpfs": {
+    "off": {
+      "mode": "tmpfs",
+      "ops": 40000,
+      "elapsed_s": 0.4361,
+      "ops_per_s": 91718.9,
+      "p50_ns": 9870,
+      "p99_ns": 19148
+    },
+    "on": {
+      "mode": "tmpfs",
+      "ops": 40000,
+      "elapsed_s": 0.445,
+      "ops_per_s": 89880.9,
+      "p50_ns": 9889,
+      "p99_ns": 20703
+    },
+    "throughput_drop_pct": 2.004,
+    "delta_tmpfs_bypassed": 120001,
+    "lockdep_violations": 0,
+    "pass": false
+  },
+  "g2_delalloc": {
+    "bench": {
+      "mode": "delalloc",
+      "mb": 32,
+      "elapsed_s": 1.441
+    },
+    "tenant_telemetry": {
+      "dirty_bytes": 36864,
+      "kworker_bytes": 4096,
+      "ckpt_home_bytes": 4096,
+      "committed_bytes": 84898,
+      "admit_calls": 2,
+      "delayed_calls": 0,
+      "delay_ns_total": 0,
+      "rpo_suppressed": 0
+    },
+    "delta_kworker_reattributed": 15,
+    "delta_ckpt_home_charged": 12,
+    "pass": true
+  }
+}

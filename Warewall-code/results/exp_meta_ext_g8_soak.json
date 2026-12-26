@@ -1,0 +1,62 @@
+{
+  "unprotected_soak": {
+    "label": "unprotected_soak",
+    "duration_s": 300,
+    "sqlite": {
+      "tx": 56483,
+      "elapsed_s": 300.001,
+      "tps": 188.28,
+      "p50_ms": 4.607,
+      "p99_ms": 19.078
+    },
+    "host_mib": 2177.188,
+    "host_gib": 2.12616,
+    "host_mibs": 7.257,
+    "meta_ext_delta": {
+      "admit_calls": 0,
+      "tmpfs_bypassed": 0,
+      "delays_executed": 0,
+      "delay_ns_total": 0,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 0,
+      "locality_steered": 0,
+      "kworker_reattributed": 0,
+      "ckpt_home_charged": 0,
+      "commits_settled": 0,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {}
+  },
+  "meta_ext_wearbudget_tierb_soak": {
+    "label": "meta_ext_wearbudget_tierb_soak",
+    "duration_s": 300,
+    "sqlite": {
+      "tx": 176212,
+      "elapsed_s": 300.001,
+      "tps": 587.37,
+      "p50_ms": 1.25,
+      "p99_ms": 5.809
+    },
+    "host_mib": 1534.23,
+    "host_gib": 1.498272,
+    "host_mibs": 5.114,
+    "meta_ext_delta": {
+      "admit_calls": 226096,
+      "tmpfs_bypassed": 4,
+      "delays_executed": 27787,
+      "delay_ns_total": 539557570331,
+      "io_uring_deferred": 0,
+      "rpo_suppressed": 20295,
+      "locality_steered": 0,
+      "kworker_reattributed": 3127,
+      "ckpt_home_charged": 10806,
+      "commits_settled": 1506,
+      "lockdep_violations": 0
+    },
+    "bpf_global": {
+      "total_commits": 1506,
+      "total_commit_bytes": 64393216,
+      "total_flushes": 1506
+    }
+  }
+}

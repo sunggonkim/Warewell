@@ -1,0 +1,122 @@
+{
+  "ext4": {
+    "unprotected": {
+      "sqlite": {
+        "tx": 847,
+        "elapsed_s": 20.003,
+        "tps": 42.34,
+        "p50_ms": 20.955,
+        "p99_ms": 74.54
+      },
+      "host_mib": 120.547,
+      "host_gib": 0.117722,
+      "commits_captured": 0,
+      "bg_dirty_bytes": 0,
+      "bg_committed_bytes": 0
+    },
+    "meta_ext_tailguard": {
+      "sqlite": {
+        "tx": 3440,
+        "elapsed_s": 20.004,
+        "tps": 171.97,
+        "p50_ms": 4.675,
+        "p99_ms": 16.832
+      },
+      "host_mib": 106.305,
+      "host_gib": 0.103813,
+      "commits_captured": 5108,
+      "bg_dirty_bytes": 3932160,
+      "bg_committed_bytes": 2230183
+    }
+  },
+  "xfs": {
+    "unprotected": {
+      "sqlite": {
+        "tx": 1665,
+        "elapsed_s": 20.011,
+        "tps": 83.2,
+        "p50_ms": 12.212,
+        "p99_ms": 23.286
+      },
+      "host_mib": 99.012,
+      "host_gib": 0.096692,
+      "commits_captured": 0,
+      "bg_dirty_bytes": 0,
+      "bg_committed_bytes": 0
+    },
+    "meta_ext_tailguard": {
+      "sqlite": {
+        "tx": 3654,
+        "elapsed_s": 20.004,
+        "tps": 182.66,
+        "p50_ms": 4.568,
+        "p99_ms": 13.949
+      },
+      "host_mib": 86.981,
+      "host_gib": 0.084943,
+      "commits_captured": 5328,
+      "bg_dirty_bytes": 895736,
+      "bg_committed_bytes": 778644
+    }
+  },
+  "f2fs": {
+    "unprotected": {
+      "sqlite": {
+        "tx": 701,
+        "elapsed_s": 20.027,
+        "tps": 35.0,
+        "p50_ms": 22.767,
+        "p99_ms": 128.854
+      },
+      "host_mib": 90.613,
+      "host_gib": 0.08849,
+      "commits_captured": 0,
+      "bg_dirty_bytes": 0,
+      "bg_committed_bytes": 0
+    },
+    "meta_ext_tailguard": {
+      "sqlite": {
+        "tx": 4293,
+        "elapsed_s": 20.001,
+        "tps": 214.64,
+        "p50_ms": 4.319,
+        "p99_ms": 14.846
+      },
+      "host_mib": 101.73,
+      "host_gib": 0.099346,
+      "commits_captured": 4171,
+      "bg_dirty_bytes": 1470464,
+      "bg_committed_bytes": 0
+    }
+  },
+  "btrfs": {
+    "unprotected": {
+      "sqlite": {
+        "tx": 596,
+        "elapsed_s": 20.008,
+        "tps": 29.79,
+        "p50_ms": 31.048,
+        "p99_ms": 68.662
+      },
+      "host_mib": 162.582,
+      "host_gib": 0.158772,
+      "commits_captured": 0,
+      "bg_dirty_bytes": 0,
+      "bg_committed_bytes": 0
+    },
+    "meta_ext_tailguard": {
+      "sqlite": {
+        "tx": 550,
+        "elapsed_s": 20.016,
+        "tps": 27.48,
+        "p50_ms": 30.384,
+        "p99_ms": 105.579
+      },
+      "host_mib": 137.195,
+      "host_gib": 0.13398,
+      "commits_captured": 2389,
+      "bg_dirty_bytes": 6897664,
+      "bg_committed_bytes": 363024
+    }
+  }
+}

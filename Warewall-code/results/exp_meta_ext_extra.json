@@ -1,0 +1,211 @@
+{
+  "tmpfs_5trial": {
+    "trials": 5,
+    "off_ops_s_mean": 89952.9,
+    "on_ops_s_mean": 89799.6,
+    "drop_pct": 0.17,
+    "off_p50_ns": 9988.6,
+    "on_p50_ns": 10029.6,
+    "per_vfs_call_delta_ns": 13.7
+  },
+  "intermittent_20hz": {
+    "unprotected_20hz": {
+      "label": "unprotected_20hz",
+      "duration_s": 30,
+      "sqlite": {
+        "tx": 601,
+        "elapsed_s": 30.007,
+        "tps": 20.03,
+        "p50_ms": 12.287,
+        "p99_ms": 65.959
+      },
+      "host_mib": 231.418,
+      "host_gib": 0.225994,
+      "host_mibs": 7.714,
+      "meta_ext_delta": {
+        "admit_calls": 0,
+        "tmpfs_bypassed": 0,
+        "delays_executed": 0,
+        "delay_ns_total": 0,
+        "io_uring_deferred": 0,
+        "rpo_suppressed": 0,
+        "locality_steered": 0,
+        "kworker_reattributed": 0,
+        "ckpt_home_charged": 0,
+        "commits_settled": 0,
+        "lockdep_violations": 0
+      },
+      "bpf_global": {}
+    },
+    "iomax_wiops_20hz": {
+      "label": "iomax_wiops_20hz",
+      "duration_s": 30,
+      "sqlite": {
+        "tx": 601,
+        "elapsed_s": 30.005,
+        "tps": 20.03,
+        "p50_ms": 4.826,
+        "p99_ms": 14.895
+      },
+      "host_mib": 88.352,
+      "host_gib": 0.086281,
+      "host_mibs": 2.945,
+      "meta_ext_delta": {
+        "admit_calls": 0,
+        "tmpfs_bypassed": 0,
+        "delays_executed": 0,
+        "delay_ns_total": 0,
+        "io_uring_deferred": 0,
+        "rpo_suppressed": 0,
+        "locality_steered": 0,
+        "kworker_reattributed": 0,
+        "ckpt_home_charged": 0,
+        "commits_settled": 0,
+        "lockdep_violations": 0
+      },
+      "bpf_global": {}
+    },
+    "iocost_flushiops_20hz": {
+      "label": "iocost_flushiops_20hz",
+      "duration_s": 30,
+      "sqlite": {
+        "tx": 601,
+        "elapsed_s": 30.014,
+        "tps": 20.02,
+        "p50_ms": 10.675,
+        "p99_ms": 58.518
+      },
+      "host_mib": 245.141,
+      "host_gib": 0.239395,
+      "host_mibs": 8.171,
+      "meta_ext_delta": {
+        "admit_calls": 0,
+        "tmpfs_bypassed": 0,
+        "delays_executed": 0,
+        "delay_ns_total": 0,
+        "io_uring_deferred": 0,
+        "rpo_suppressed": 0,
+        "locality_steered": 0,
+        "kworker_reattributed": 0,
+        "ckpt_home_charged": 0,
+        "commits_settled": 0,
+        "lockdep_violations": 0
+      },
+      "bpf_global": {}
+    },
+    "meta_ext_tailguard_20hz": {
+      "label": "meta_ext_tailguard_20hz",
+      "duration_s": 30,
+      "sqlite": {
+        "tx": 601,
+        "elapsed_s": 30.004,
+        "tps": 20.03,
+        "p50_ms": 4.976,
+        "p99_ms": 8.494
+      },
+      "host_mib": 28.699,
+      "host_gib": 0.028027,
+      "host_mibs": 0.957,
+      "meta_ext_delta": {
+        "admit_calls": 1151,
+        "tmpfs_bypassed": 0,
+        "delays_executed": 462,
+        "delay_ns_total": 60599581513,
+        "io_uring_deferred": 0,
+        "rpo_suppressed": 0,
+        "locality_steered": 0,
+        "kworker_reattributed": 2146,
+        "ckpt_home_charged": 4256,
+        "commits_settled": 666,
+        "lockdep_violations": 0
+      },
+      "bpf_global": {
+        "total_commits": 666,
+        "total_commit_bytes": 23392256,
+        "total_flushes": 666
+      }
+    },
+    "meta_ext_wearbudget_tierb_20hz": {
+      "label": "meta_ext_wearbudget_tierb_20hz",
+      "duration_s": 30,
+      "sqlite": {
+        "tx": 601,
+        "elapsed_s": 30.008,
+        "tps": 20.03,
+        "p50_ms": 5.063,
+        "p99_ms": 10.417
+      },
+      "host_mib": 29.383,
+      "host_gib": 0.028694,
+      "host_mibs": 0.979,
+      "meta_ext_delta": {
+        "admit_calls": 1275,
+        "tmpfs_bypassed": 0,
+        "delays_executed": 360,
+        "delay_ns_total": 60386076566,
+        "io_uring_deferred": 0,
+        "rpo_suppressed": 199,
+        "locality_steered": 0,
+        "kworker_reattributed": 1993,
+        "ckpt_home_charged": 4382,
+        "commits_settled": 662,
+        "lockdep_violations": 0
+      },
+      "bpf_global": {
+        "total_commits": 662,
+        "total_commit_bytes": 23924736,
+        "total_flushes": 662
+      }
+    }
+  },
+  "ext4_mount_baselines": {
+    "ext4_default": {
+      "sqlite": {
+        "tx": 1098,
+        "elapsed_s": 20.006,
+        "tps": 54.88,
+        "p50_ms": 20.224,
+        "p99_ms": 32.321
+      },
+      "host_mib": 131.629,
+      "host_gib": 0.128544,
+      "host_mibs": 6.581
+    },
+    "ext4_min_batch_15ms": {
+      "sqlite": {
+        "tx": 1018,
+        "elapsed_s": 20.007,
+        "tps": 50.88,
+        "p50_ms": 20.547,
+        "p99_ms": 71.145
+      },
+      "host_mib": 127.836,
+      "host_gib": 0.12484,
+      "host_mibs": 6.392
+    },
+    "ext4_fast_commit": {
+      "sqlite": {
+        "tx": 1276,
+        "elapsed_s": 20.008,
+        "tps": 63.77,
+        "p50_ms": 16.519,
+        "p99_ms": 69.399
+      },
+      "host_mib": 117.961,
+      "host_gib": 0.115196,
+      "host_mibs": 5.898
+    },
+    "ext4_data_writeback": {
+      "sqlite": {
+        "tx": 1137,
+        "elapsed_s": 20.0,
+        "tps": 56.85,
+        "p50_ms": 19.966,
+        "p99_ms": 30.906
+      },
+      "host_mib": 129.496,
+      "host_gib": 0.126461,
+      "host_mibs": 6.475
+    }
+  }
+}

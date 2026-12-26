@@ -1,20 +1,14 @@
 \section{Related Work}
 \label{sec:related}
 
-\noindent\textbf{Linux I/O isolation, schedulers, and causal attribution.}
-Split-Level I/O~\cite{yang2015split} and Enlightening~\cite{kim2017enlightening} propagate causal identity inside the Linux storage stack, providing exact journal accounting through invasive kernel modifications absent from stock edge distributions.
-\texttt{mClock}~\cite{gulati2010mclock}, \texttt{IOCost}~\cite{heo2022iocost}, and \texttt{BFQ}~\cite{valente2010bfq} schedule block queues in hypervisors and \texttt{cgroup v2}~\cite{linux2026cgroupv2} yet leave root-cgroup \texttt{jbd2} commits unattributed and cannot bound background write rates when foreground databases run intermittently (\S\ref{sec:eval_stack}), while SchedBlame~\cite{li2026schedblame} uses privileged eBPF for CPU contention blame and GW-RLS~\cite{leung2024gwrls} retains excitation windows for online system identification.
+\paragraph{Extensible eBPF Kernel Subsystems.}
+Recent OS research demonstrates that small, well-scoped kernel hooks paired with \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} unlock major performance and isolation gains over userspace interposition.
+\texttt{cache\_ext}~\cite{zussman2025cacheext} customizes Linux page-cache eviction via eBPF \texttt{struct\_ops}; \METAEXT applies this extensible-OS paradigm to the storage metadata admission and cross-context journal charging plane.
 
-\WEARWALL requires zero kernel patches or kernel BTF, pairing Tier-0 BTF-free raw eBPF \texttt{jbd2} causal attribution (for privileged hosts) with a rootless Tier-1/2 \texttt{io.stat} and 50~ms residual feedback fallback.
+\paragraph{Storage I/O Isolation and Attribution.}
+Split-Level I/O~\cite{yang2015split} identified that journaling and background writeback erase tenant identity across kernel layers, motivating kernel-level identity propagation.
+Linux \texttt{blk-iocost}~\cite{heo2022iocost} (extended in Linux~7.4 with \texttt{flushiops}~\cite{linux2026flushiops}), \texttt{io.latency}, and \texttt{BFQ}~\cite{valente2010bfq} operate at the block layer and therefore miss root-cgroup \texttt{jbd2}/CIL/checkpoint traffic (\S\ref{sec:eval:baselines}).
+Userspace storage QoS frameworks such as \texttt{PAIO}~\cite{macedo2022paio} and \texttt{PADLL}~\cite{macedo2023padll} enforce rate limits via \texttt{LD\_PRELOAD} or RPC interception, which require library injection and cannot observe kernel-internal \texttt{kworker} writeback or \texttt{jbd2} commits.
 
-\noindent\textbf{Journaling, SQLite amplification, and shared flash.}
-Jeong et al.~\cite{jeong2013sqlite} and WALDIO~\cite{lee2015waldio} characterize journaling-of-journal write amplification in \textit{SQLite} on mobile flash, Mohan et al.~\cite{mohan2017ioamp} separate synchronous and checkpoint I/O amplification, and LockScope~\cite{anjali2025lockscope} and Sync+Sync~\cite{jiang2024syncsync} quantify shared journal lock and \texttt{fsync} device contention.
-BarrierFS~\cite{won2018barrierfs}, F2FS~\cite{lee2015f2fs}, IceFS~\cite{lu2014icefs}, iJournaling~\cite{park2017ijournaling}, Z-Journal~\cite{kim2021zjournal}, CJFS~\cite{oh2023cjfs}, DJFS~\cite{yoo2025djfs}, and FastCommit~\cite{shirwadkar2024fastcommit} redesign, compress, or partition filesystem journals.
-
-Our evaluations (\S\ref{sec:eval_docker}) show that \texttt{ext4 commit=60} fails on \texttt{fsync()} and FastCommit reverts under xattrs, whereas \WEARWALL paces noisy tenants pre-lock on stock \texttt{ext4}.
-
-\noindent\textbf{Flash endurance, container isolation, and SLO pacing.}
-FlashBlox~\cite{huang2017flashblox}, DC-Store~\cite{kwon2020dcstore}, FlashAlloc~\cite{park2023flashalloc}, ZNSwap~\cite{bergman2022znswap}, and eFDP~\cite{moon2026efdp} isolate multi-tenant SSDs using multi-channel flash controllers, NVMe streams, or FDP placement hardware absent from single-queue microSD and eMMC media.
-Zhang et al.~\cite{zhang2019mobileflash} analyze mobile flash wear, while PARDA~\cite{gulati2009parda}, Pisces~\cite{shue2012pisces}, Cake~\cite{wang2012cake}, PAIO~\cite{macedo2022paio}, PADLL~\cite{macedo2023padll}, HTBQueue~\cite{bosk2021htbqueue}, and Delta Fair Sharing~\cite{griggs2026deltafair} enforce storage fairness, downstream-corrected data-plane staging, dynamic operation-rate limits, or elastic token borrowing.
-
-In contrast to PAIO, PADLL, and elastic token buckets, which establish user-level feedback and allocation conservation on accounted paths, \WEARWALL focuses specifically on reconciling partially observable shared-\texttt{ext4/jbd2} journal writes on stock Linux and enforcing pre-lock admission across static binaries and OCI \texttt{overlay2} containers~\cite{gao2019houdini,satou2021overlayfs,wang2026free,matsumoto2024bypass4netns,naeem2026chronos,yang2024nexpoline,jia2023seccomp}.
+\paragraph{Filesystem Metadata Scalability and Crash Consistency.}
+\texttt{ext4} \texttt{FastCommit}~\cite{shirwadkar2024fastcommit}, \texttt{iJournaling}~\cite{park2017ijournaling}, \texttt{Z-Journal}~\cite{kim2021zjournal}, \texttt{IceFS}~\cite{lu2014icefs}, \texttt{F2FS}~\cite{lee2015f2fs}, and \texttt{BarrierFS}~\cite{won2018barrierfs} optimize single-filesystem commit paths or separate per-file/per-container journals, whereas \METAEXT provides a uniform, programmable multi-filesystem isolation plane across unmodified \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} on-disk formats.

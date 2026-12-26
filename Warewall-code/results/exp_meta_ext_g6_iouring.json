@@ -1,0 +1,36 @@
+{
+  "unprotected": {
+    "iouring": {
+      "mode": "iouring",
+      "ops": 200,
+      "inflight": 8,
+      "elapsed_s": 0.152,
+      "ops_per_s": 1315.9,
+      "avg_enter_us": 751.8
+    },
+    "mmap": {
+      "mode": "mmap",
+      "pages": 512,
+      "elapsed_s": 0.035
+    },
+    "delta_io_uring_deferred": 0,
+    "lockdep_violations": 0
+  },
+  "meta_ext_tailguard": {
+    "iouring": {
+      "mode": "iouring",
+      "ops": 200,
+      "inflight": 8,
+      "elapsed_s": 10.112,
+      "ops_per_s": 19.8,
+      "avg_enter_us": 50552.9
+    },
+    "mmap": {
+      "mode": "mmap",
+      "pages": 512,
+      "elapsed_s": 0.111
+    },
+    "delta_io_uring_deferred": 0,
+    "lockdep_violations": 0
+  }
+}

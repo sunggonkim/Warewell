@@ -1,0 +1,7 @@
+{
+  "trials": 10,
+  "valid_json_files_recovered": 160,
+  "zero_byte_files": 0,
+  "corrupted_files": 0,
+  "pass": true
+}

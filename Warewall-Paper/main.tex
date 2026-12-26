@@ -1,5 +1,4 @@
-%% WearWall paper: USENIX format (usenix.sty: two columns, 10 pt on 12 pt
-%% leading, 7 x 9 in text block on letter paper).
+%% meta_ext paper: USENIX/SOSP two-column format (10 pt on 12 pt leading)
 \documentclass[letterpaper,twocolumn,10pt]{article}
 \usepackage{usenix}
 
@@ -24,15 +23,14 @@
 
 \setlength{\emergencystretch}{1em}
 
-% Tight spacing matching USENIX systems template
 \usepackage{titlesec}
-\titlespacing{\subsection}{0pt}{2pt}{1pt}
-\titlespacing{\section}{0pt}{3pt}{1pt}
-\setlength{\textfloatsep}{3pt plus 1pt minus 1pt}
-\setlength{\floatsep}{3pt plus 1pt minus 1pt}
-\setlength{\intextsep}{3pt plus 1pt minus 1pt}
-\setlength{\dbltextfloatsep}{3pt plus 1pt minus 1pt}
-\setlength{\dblfloatsep}{3pt plus 1pt minus 1pt}
+\titlespacing{\subsection}{0pt}{2.5pt}{1.2pt}
+\titlespacing{\section}{0pt}{4pt}{1.5pt}
+\setlength{\textfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\floatsep}{4pt plus 1pt minus 1pt}
+\setlength{\intextsep}{4pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{4pt plus 1pt minus 1pt}
 \captionsetup{font=small, skip=2.5pt}
 
 \makeatletter
@@ -68,24 +66,22 @@
 
 \definecolor{dingblue}{HTML}{2563EB}
 \newcommand{\bding}[1]{\textcolor{dingblue}{\ding{#1}}}
-\newcommand{\WEARWALL}{\texttt{WearWall}\xspace}
+\newcommand{\METAEXT}{\texttt{meta\_ext}\xspace}
 
 \begin{document}
 
 \date{}
-\title{\WEARWALL: Isolating Shared Filesystem Metadata Costs across Containers on Edge Flash Storage}
+\title{\METAEXT: Extensible Cross-Context Storage Metadata Isolation and Pre-Lock Coalescing in Linux}
 \author{Anonymous Author(s)}
 \maketitle
 
 \begin{abstract}
-Managed edge gateways co-locate latency-sensitive embedded databases alongside chatty add-ons, message spools, and loggers inside separate containers sharing a single microSD or eMMC partition.
-Although containers receive isolated directories, mount namespaces, and \texttt{cgroup v2 io.max} limits, their crash-consistent updates converge inside Linux's shared \texttt{ext4/jbd2} journal, which executes in the root cgroup to prevent priority inversion.
-Even with \texttt{cgroup\_enable=memory} active and functional cgroup writeback, native kernel \texttt{io.max} (\texttt{wbps=358400}) leaks 11.7$\times$ to 19.9$\times$ past cap solo across 4~KiB and 16~KiB ARM64 kernels, \texttt{ext4 commit=60} fails to isolate \textit{SQLite} WAL, and \texttt{BFQ} (1000:1 weight) combined with \texttt{io.max} still leaks 2.28$\times$ under saturated database load and reduces host writes by 0\% at 5 to 20~Hz database rates.
+Containers sharing a Linux filesystem remain vulnerable to severe cross-tenant interference and flash wear amplification even under strict \texttt{cgroup v2} I/O controls.
+Because shared metadata commit paths---the \texttt{ext4/jbd2} journal thread, \texttt{XFS} CIL push workers, \texttt{F2FS} checkpoints, \texttt{Btrfs} CoW commits, and background \texttt{kworker} delayed-allocation writeback---execute in kernel contexts outside the originating tenant's cgroup, existing block-layer controllers fail to isolate them.
+On Linux 7.4, we show that \texttt{cgroup v2 io.latency} with \texttt{blk-wbt} and upstream \texttt{blk-iocost} with \texttt{flushiops} provide virtually zero protection for a co-located \textit{SQLite} database (168.9 and 167.2~TPS vs.\ 162.7~TPS unprotected, with 7.66--7.74~MiB/s host writes), while \texttt{ext4} mount-level tuning (\texttt{min\_batch\_time}, \texttt{fast\_commit}) worsens P99 tail latency by 2.1--2.2$\times$.
 
-We present \WEARWALL, a zero-kernel-modification framework providing shared-journal QoS isolation and configurable aggregate host-write rate control on stock Linux.
-\WEARWALL combines an asynchronous \texttt{SECCOMP\_RET\_USER\_NOTIF} pre-lock gate (VFS \texttt{fdatasync} growth classification, writable \texttt{openat} \texttt{overlay2} trapping, FD-holder \texttt{SIGKILL} hot-restart, debt-aware liveness, and process-targeted \texttt{O\_DIRECT}/\texttt{O\_SYNC} pulsing) with a tiered 50~ms causal controller: on privileged hosts lacking kernel BTF, Tier~0 loads pure-C \texttt{BPF\_PROG\_TYPE\_TRACEPOINT} bytecode (\texttt{jbd2\_handle\_stats} and \texttt{jbd2\_run\_stats}, zero \texttt{clang}/\texttt{libbpf}/BTF) to attribute physical journal blocks causally by cgroup, calibrate per-tenant op costs directly without matrix inversion, and isolate untracked host writers in a dedicated external slot (0\% cross-tenant pollution under +2.5~MiB/s external noise vs.\ +22~pp in userspace); on rootless hosts, Tier~1/2 \texttt{FixedRes} provides a parameter-free residual fallback.
-Across replicated 120~s to 7,200~s Raspberry Pi 5 microSD evaluations (4~KiB and 16~KiB Linux 6.18 kernels), \WEARWALL lifts \textit{SQLite} 2.44$\times$ to 2.60$\times$ ($-$21\% to $-$26\% host writes), sustains 484.6~TPS across a 2-hour continuous soak (36.2~GiB host writes, 395,592 eBPF transactions, $\pm$0.6\% window stability, 0.000\% clipped debt, 0 forced releases, 1.53\% CPU), cuts real \texttt{etcd}~3.5.16 Raft WAL host writes 73.6\% to 84.5\% across 5 to 50~Hz while lowering P99 69.5\% to 75.8\% vs.\ \texttt{BFQ}+\texttt{io.max} (0\% $>$100~ms spikes), improves live Docker \texttt{overlay2} \textit{SQLite} 2.17$\times$ under Tier-0 eBPF ($-$36.2\% host writes), and cuts unseen \texttt{fio-32K}/\texttt{ZeroXattr} per-tenant error 139$\times$ over dynamic \texttt{PADLL-Dynamic} (1.0\% vs.\ 139.1\% MAE; 1.7\% vs.\ 84.4\% MAE on 180~s regime shifts).
-Under aggregate device caps (2.5 to 4.0~MiB/s), \WEARWALL lowers host writes 44.1\% to 64.7\% ($<$0.2\% mean overshoot) while lifting \textit{SQLite} 1.40$\times$ to 2.17$\times$ over unprotected Linux.
+We present \METAEXT, a 798-line Linux 7.4 kernel extension that resolves the \emph{Shared-Metadata Isolation Trilemma} by decoupling three mechanisms: (1) a lock-free pre-admission layer (\texttt{meta\_ext\_pre\_admit}) covering VFS metadata calls and native \texttt{io\_uring} asynchronous \texttt{io-wq} deferral, with a 13.7~ns \texttt{s\_bdev == NULL} fast bypass for \texttt{tmpfs} (0.17\% throughput drop at 90k~ops/s); (2) cross-context causal metadata charging across four filesystems (\texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F2FS}, \texttt{Btrfs}), propagating cgroup identity across \texttt{kworker} delayed-allocation writeback and \texttt{jbd2} clean-buffer checkpoint home writes; and (3) a programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} interface (\texttt{struct meta\_qos\_ops}) enabling verifier-checked policies (\texttt{TailGuard}, \texttt{WearBudget}, \texttt{ElasticFair}) and opt-in crash-consistent bounded-RPO flush suppression.
+Across physical microSD experiments on Raspberry Pi~5 running Linux~7.4.0-\METAEXT, \METAEXT improves saturated \textit{SQLite} throughput by 3.05--3.55$\times$ (cutting P99 latency by 78.2--80.6\%), reduces intermittent 20~Hz host writes by 87.6\% (8.06$\times$) while lowering P99 by 87.1\%, generalizes across \texttt{ext4} (4.06$\times$), \texttt{XFS} (2.20$\times$), and \texttt{F2FS} (6.13$\times$), cuts open-loop physical TBW by 12.02$\times$ at 100\% work completion with zero corrupted or zero-byte files across 10 \texttt{dm-flakey} power-cut replays, and sustains 3.12$\times$ \textit{SQLite} TPS with 29.5\% fewer host writes over a 300~s continuous soak.
 \end{abstract}
 
 \input{1.Introduction}

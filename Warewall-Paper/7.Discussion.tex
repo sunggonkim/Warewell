@@ -1,17 +1,16 @@
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-\noindent\textbf{Supervisor resilience, BTF-free eBPF, \texttt{io\_uring}, and \texttt{SIGSTOP} scope.}
-Stock Raspberry Pi OS 6.18 omits \texttt{/sys/kernel/btf/vmlinux} and disables \texttt{CONFIG\_BPF\_LSM}, yet ships with \texttt{CONFIG\_BPF\_SYSCALL=y} and \texttt{CONFIG\_TRACEPOINTS=y}.
-Thus, \WEARWALL runs Tier-0 BTF-free raw eBPF bytecode directly on privileged hosts (1.55\% CPU over a 30-min soak, 0\% external-writer pollution) while gracefully reverting to rootless Tier-1/2 \texttt{io.stat}/\texttt{/proc} telemetry (2.19\% of one core at $N=32$, \S\ref{sec:eval_overhead}).
-\texttt{wearwall\_fdholder} mirrors \texttt{systemd}'s \texttt{FDSTORE=1} to recover from 5$\times$ \texttt{SIGKILL} crashes in 0.59~ms mean with 0~\texttt{-ENOSYS} (\S\ref{sec:eval_overhead}). Closing the microsecond window before \texttt{/dev/shm} logging awaits upstream \texttt{NOTIF\_REQUEUE}.
-For \texttt{io\_uring}, cBPF returns \texttt{-ENOSYS} for POSIX fallback, whereas future Linux \texttt{io\_uring} BPF opcode filters can allow async network rings while denying sync/create opcodes.
-Finally, \texttt{SECCOMP\_RET\_USER\_NOTIF} provides QoS admission rather than a TOCTOU-free sandbox, and process-targeted \texttt{SIGSTOP} leaves sibling processes unaffected (0~disconnects on \texttt{mosquitto}, \S\ref{sec:eval_overhead}) while pausing threads sharing one \texttt{tgid} (up to 501.5~ms).
+\paragraph{Strict-POSIX Tier~A vs.\ Opt-In Tier~B TBW Tradeoff.}
+Our open-loop experiment (\S\ref{sec:eval:tbw}) exposes an instructive systems boundary: for a \emph{single-threaded} sequential \texttt{fsync} loop, strict POSIX durability forbids deferring a commit past \texttt{fsync()} return, so pre-lock pacing alone cannot reduce per-op physical writes (Tier~A yields $-$5.9\% on a lone thread).
+Physical TBW reduction at 100\% work completion requires either concurrent multi-tenant group-commit batching (as in our 300~s soak, where \METAEXT delivers 3.12$\times$ TPS at $-$29.5\% host writes) or opt-in bounded-RPO \texttt{osync} (Tier~B, 12.02$\times$ TBW reduction with verified \texttt{dm-flakey} crash consistency).
+We keep Tier~B strictly opt-in per cgroup so latency-critical databases (\textit{SQLite}/\texttt{etcd}) retain full POSIX durability while telemetry add-ons and caches opt into 0.5--1~s bounded RPO.
 
-\noindent\textbf{Media scope and host-write vs.\ NAND wear.}
-Tracee RTT (5.71~$\mu$s P50 unloaded, 23.0~$\mu$s at $N=32$) adds $<$0.2\% to 3.05~ms microSD syncs vs.\ $\sim$11\% on 50~$\mu$s NVMe flushes, targeting millisecond edge flash.
-Although we validate 79\%-occupancy preconditioned flash, a 2-hour continuous soak (36.2~GiB), multi-rate \texttt{etcd}~3.5.16, and 4~KiB/16~KiB kernels, all runs use one Raspberry Pi 5 and one Samsung \texttt{EE4S5} microSD. Evaluating multi-vendor eMMC, raw physical per-container partitions (avoiding loop-device \texttt{lo\_req\_flush} artifacts on a single-partition rootfs), and multi-TBW NAND aging remains future study, so \WEARWALL bounds directly measured host writes without assuming $\text{WAF}_{\text{FTL}}=1$.
+\paragraph{\texttt{Btrfs} CoW Serialization.}
+While \METAEXT captures 2,389 \texttt{Btrfs} commits and reduces host writes by 15.6\%, \textit{SQLite} TPS does not scale as sharply on \texttt{Btrfs} as on \texttt{ext4} (4.06$\times$), \texttt{XFS} (2.20$\times$), or \texttt{F2FS} (6.13$\times$).
+On \texttt{Btrfs}, even a single background \texttt{fsync} that falls back from \texttt{tree-log} to a full CoW transaction commit serializes global root-tree updates; extending \METAEXT to coordinate \texttt{Btrfs} subvolume transaction groups is promising future work.
 
-\noindent\textbf{Intra-tenant locks and paced-add-on latency.}
-Pre-entry deferral acquires zero kernel locks from the deferred syscall, shifting latency onto paced add-ons (313 to 328~ms P99 in QoS mode) without disconnecting async event-loop brokers such as live \texttt{eclipse-mosquitto} QoS-1 (\S\ref{sec:eval_overhead}).
-Under tight aggregate caps ($R_{\text{dev}} = 2.5$ to $4.0$~MiB/s), pacing the database raises \textit{SQLite} P99 to 24.5 to 68.7~ms (vs.\ 7.5~ms in QoS mode) and pausing a thread holding a userspace advisory lock (\texttt{WAL\_WRITE\_LOCK}) delays sibling threads inside that container. Thus, operators should assign generous quotas to latency-critical databases in QoS mode.
+\paragraph{Hardware Scope and Legacy Fallback.}
+Our measurements use a single Raspberry Pi~5 microSD flash controller (plus \texttt{--direct-io=on} multi-FS and \texttt{dm-flakey} targets).
+Because the Shared-Metadata Isolation Trilemma is a kernel-architecture property rather than a device quirk, we expect \METAEXT's pre-lock isolation and 13.7~ns fast path to transfer directly to multi-tenant NVMe and ZNS servers, which we leave to future multi-device evaluation.
+For deployments that cannot upgrade kernels, our userspace \texttt{SECCOMP\_RET\_USER\_NOTIF} fallback (\texttt{meta\_ext-user}) remains deployable on stock Linux~6.x, trading \texttt{io\_uring} coverage and 530$\times$ higher syscall latency for zero kernel changes.

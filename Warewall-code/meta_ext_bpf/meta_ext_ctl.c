@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * meta_ext_ctl.c — Userspace libbpf loader & telemetry controller for meta_ext
+ *
+ * Usage:
+ *   meta_ext_ctl --obj <policy.bpf.o> [--dev-rate-kibs N] [--coalesce-ms M]
+ *                [--tenant cgid:rate_kibs:prio:rpo_ms:loc_pool ...]
+ *                [--duration S] [--dump-json path]
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <bpf/bpf.h>
+#include <bpf/libbpf.h>
+#include "meta_ext_common.h"
+
+static volatile sig_atomic_t g_stop = 0;
+
+static void on_sig(int sig)
+{
+	(void)sig;
+	g_stop = 1;
+}
+
+static uint64_t cgroup_path_to_id(const char *arg)
+{
+	if (arg[0] == '/') {
+		struct stat st;
+		if (stat(arg, &st) == 0)
+			return (uint64_t)st.st_ino;
+		fprintf(stderr, "meta_ext_ctl: stat(%s) failed: %s\n", arg, strerror(errno));
+		return 0;
+	}
+	return strtoull(arg, NULL, 10);
+}
+
+struct tenant_arg {
+	uint64_t cgid;
+	struct meta_tenant_cfg cfg;
+};
+
+int main(int argc, char **argv)
+{
+	const char *obj_path = NULL;
+	const char *dump_json = NULL;
+	uint64_t dev_rate_kibs = 0;
+	uint64_t coalesce_ms = 0;
+	uint32_t crit_grace_ms = 250;
+	int duration_s = 0;
+	struct tenant_arg tenants[META_MAX_TENANTS];
+	int nr_tenants = 0;
+
+	for (int i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "--obj") && i + 1 < argc) {
+			obj_path = argv[++i];
+		} else if (!strcmp(argv[i], "--dev-rate-kibs") && i + 1 < argc) {
+			dev_rate_kibs = strtoull(argv[++i], NULL, 10);
+		} else if (!strcmp(argv[i], "--coalesce-ms") && i + 1 < argc) {
+			coalesce_ms = strtoull(argv[++i], NULL, 10);
+		} else if (!strcmp(argv[i], "--crit-grace-ms") && i + 1 < argc) {
+			crit_grace_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
+		} else if (!strcmp(argv[i], "--duration") && i + 1 < argc) {
+			duration_s = atoi(argv[++i]);
+		} else if (!strcmp(argv[i], "--dump-json") && i + 1 < argc) {
+			dump_json = argv[++i];
+		} else if (!strcmp(argv[i], "--tenant") && i + 1 < argc && nr_tenants < META_MAX_TENANTS) {
+			/* format: <cgid_or_path>:<rate_kibs>:<prio>:<rpo_ms>:<loc_pool> */
+			char buf[512];
+			snprintf(buf, sizeof(buf), "%s", argv[++i]);
+			char *p1 = strchr(buf, ':');
+			if (!p1) continue;
+			*p1++ = '\0';
+			uint64_t cgid = cgroup_path_to_id(buf);
+			uint64_t rate_kibs = 350;
+			uint32_t prio = 1, rpo_ms = 0, loc_pool = 0;
+			sscanf(p1, "%llu:%u:%u:%u",
+			       (unsigned long long *)&rate_kibs, &prio, &rpo_ms, &loc_pool);
+			struct tenant_arg *t = &tenants[nr_tenants++];
+			memset(t, 0, sizeof(*t));
+			t->cgid = cgid;
+			t->cfg.rate_bps = rate_kibs * 1024ULL;
+			t->cfg.burst_bytes = (rate_kibs > 0 ? rate_kibs : 64) * 1024ULL / 4;
+			if (t->cfg.burst_bytes < 32768)
+				t->cfg.burst_bytes = 32768;
+			t->cfg.priority = prio;
+			t->cfg.rpo_ms = rpo_ms;
+			t->cfg.locality_pool = loc_pool;
+			t->cfg.flags = META_CFG_F_ENABLED |
+				       (loc_pool ? META_CFG_F_LOCALITY : 0) |
+				       (rpo_ms ? META_CFG_F_RPO_OPTIN : 0);
+		}
+	}
+
+	if (!obj_path) {
+		fprintf(stderr, "Usage: %s --obj <policy.bpf.o> [--tenant cgid:rate_kibs:prio:rpo_ms:loc_pool]\n", argv[0]);
+		return 1;
+	}
+
+	signal(SIGINT, on_sig);
+	signal(SIGTERM, on_sig);
+
+	struct bpf_object *obj = bpf_object__open_file(obj_path, NULL);
+	if (libbpf_get_error(obj)) {
+		fprintf(stderr, "meta_ext_ctl: failed to open %s\n", obj_path);
+		return 1;
+	}
+
+	if (bpf_object__load(obj)) {
+		fprintf(stderr, "meta_ext_ctl: failed to load %s (errno=%d)\n", obj_path, errno);
+		bpf_object__close(obj);
+		return 1;
+	}
+
+	/* Populate global_cfg_map */
+	struct bpf_map *gcfg_map = bpf_object__find_map_by_name(obj, "global_cfg_map");
+	if (gcfg_map) {
+		uint32_t zero = 0;
+		struct meta_global_cfg gcfg = {
+			.dev_rate_bps = dev_rate_kibs * 1024ULL,
+			.dev_burst_bytes = dev_rate_kibs ? (dev_rate_kibs * 1024ULL / 2) : (256 * 1024ULL),
+			.coalesce_delay_ns = coalesce_ms * 1000000ULL,
+			.crit_grace_ms = crit_grace_ms,
+			.flags = 1,
+		};
+		bpf_map_update_elem(bpf_map__fd(gcfg_map), &zero, &gcfg, BPF_ANY);
+	}
+
+	/* Populate tenant_cfg_map */
+	struct bpf_map *tcfg_map = bpf_object__find_map_by_name(obj, "tenant_cfg_map");
+	if (tcfg_map) {
+		int fd = bpf_map__fd(tcfg_map);
+		for (int i = 0; i < nr_tenants; i++)
+			bpf_map_update_elem(fd, &tenants[i].cgid, &tenants[i].cfg, BPF_ANY);
+	}
+
+	/* Attach struct_ops map */
+	struct bpf_map *ops_map = NULL;
+	struct bpf_map *m;
+	bpf_object__for_each_map(m, obj) {
+		if (bpf_map__type(m) == BPF_MAP_TYPE_STRUCT_OPS) {
+			ops_map = m;
+			break;
+		}
+	}
+	if (!ops_map) {
+		fprintf(stderr, "meta_ext_ctl: no struct_ops map found in %s\n", obj_path);
+		bpf_object__close(obj);
+		return 1;
+	}
+
+	struct bpf_link *link = bpf_map__attach_struct_ops(ops_map);
+	if (libbpf_get_error(link)) {
+		fprintf(stderr, "meta_ext_ctl: attach_struct_ops failed: %s\n",
+			strerror((int)-libbpf_get_error(link)));
+		bpf_object__close(obj);
+		return 1;
+	}
+
+	fprintf(stderr, "meta_ext_ctl: attached %s (%d tenants, dev_rate=%llu KiB/s, coalesce=%llu ms)\n",
+		obj_path, nr_tenants, (unsigned long long)dev_rate_kibs, (unsigned long long)coalesce_ms);
+	fflush(stderr);
+
+	int elapsed = 0;
+	while (!g_stop) {
+		sleep(1);
+		elapsed++;
+		if (duration_s > 0 && elapsed >= duration_s)
+			break;
+	}
+
+	/* Dump telemetry JSON before detaching */
+	FILE *fp = dump_json ? fopen(dump_json, "w") : stdout;
+	if (fp) {
+		struct bpf_map *gst_map = bpf_object__find_map_by_name(obj, "global_state_map");
+		struct bpf_map *tst_map = bpf_object__find_map_by_name(obj, "tenant_state_map");
+		struct meta_global_state gst = {};
+		uint32_t zero = 0;
+		if (gst_map)
+			bpf_map_lookup_elem(bpf_map__fd(gst_map), &zero, &gst);
+
+		fprintf(fp, "{\n");
+		fprintf(fp, "  \"policy\": \"%s\",\n", obj_path);
+		fprintf(fp, "  \"global\": {\"total_commits\": %llu, \"total_commit_bytes\": %llu, \"total_flushes\": %llu},\n",
+			(unsigned long long)gst.total_commits,
+			(unsigned long long)gst.total_commit_bytes,
+			(unsigned long long)gst.total_flushes);
+		fprintf(fp, "  \"tenants\": {\n");
+		if (tst_map) {
+			int fd = bpf_map__fd(tst_map);
+			uint64_t key = 0, next_key = 0;
+			int first = 1;
+			while (bpf_map_get_next_key(fd, first ? NULL : &key, &next_key) == 0) {
+				struct meta_tenant_state st = {};
+				if (bpf_map_lookup_elem(fd, &next_key, &st) == 0) {
+					if (!first)
+						fprintf(fp, ",\n");
+					fprintf(fp, "    \"%llu\": {\"dirty_bytes\": %llu, \"kworker_bytes\": %llu, \"ckpt_home_bytes\": %llu, \"committed_bytes\": %llu, \"admit_calls\": %llu, \"delayed_calls\": %llu, \"delay_ns_total\": %llu, \"rpo_suppressed\": %llu}",
+						(unsigned long long)next_key,
+						(unsigned long long)st.dirty_bytes_total,
+						(unsigned long long)st.kworker_bytes_total,
+						(unsigned long long)st.ckpt_home_bytes_total,
+						(unsigned long long)st.committed_bytes_total,
+						(unsigned long long)st.admit_calls,
+						(unsigned long long)st.delayed_calls,
+						(unsigned long long)st.delay_ns_total,
+						(unsigned long long)st.rpo_suppressed);
+					first = 0;
+				}
+				key = next_key;
+			}
+		}
+		fprintf(fp, "\n  }\n}\n");
+		if (dump_json)
+			fclose(fp);
+	}
+
+	bpf_link__destroy(link);
+	bpf_object__close(obj);
+	return 0;
+}
