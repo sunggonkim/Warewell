@@ -1,20 +1,17 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * meta_ext_slot_helpers.h — Shared 2-Level Lockless Slot & Eager bpf_loop Helpers (v2.1-LOCKED)
+ * meta_ext_slot_helpers.h — v3.0 Lock-Free BPF_MAP_TYPE_ARRAY Settlement,
+ *                           Provisional Reconciliation (Bug 1 Fix),
+ *                           and Multi-Device (dev_id, tx_seq) Ring.
  *
- * Level 1 (admit / sync charge_dirty): cgid_to_slot_map resolves cgid -> u32 slot [1..4095].
- * Level 2 (charge_commit bpf_loop & HOME_WB): 100% lockless O(1) BPF_MAP_TYPE_ARRAY
- * indexing into tenant_cfg_slots[4096] & tenant_state_slots[4096] (zero hash/cgroup locks!).
+ * ZERO BPF_MAP_TYPE_HASH lookups in admit(), charge_dirty(), or charge_commit()!
+ * Kernel passes u16 slot directly via mctx->cgroup_slot and (slot_flags >> 16),
+ * guaranteeing strict O(1) lock-free array access even under j_list_lock.
  */
 #ifndef _META_EXT_SLOT_HELPERS_H
 #define _META_EXT_SLOT_HELPERS_H
 
-struct {
-	__uint(type, BPF_MAP_TYPE_HASH);
-	__uint(max_entries, META_MAX_SLOTS);
-	__type(key, __u64);
-	__type(value, __u32);
-} cgid_to_slot_map SEC(".maps");
+#include "meta_ext_common.h"
 
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
@@ -51,229 +48,272 @@ struct {
 	__type(value, struct meta_tx_slot);
 } tx_ring_map SEC(".maps");
 
-static __always_inline __u32 resolve_or_alloc_slot(__u64 cgid, __u64 now, __u64 burst)
+static __always_inline __u32 tx_ring_idx(__u32 dev_id, __u64 tx_seq)
 {
-	__u32 *sp = bpf_map_lookup_elem(&cgid_to_slot_map, &cgid);
-	if (sp) {
-		__u32 slot = *sp;
-		if (slot > 0 && slot < META_MAX_SLOTS) {
-			struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &slot);
-			if (st && st->cgid == 0) {
-				st->cgid = cgid;
-				st->tokens = (__s64)burst;
-				st->last_refill_ns = now;
-				st->last_active_ns = now;
-				st->last_rpo_flush_ns = now;
-			}
-			return slot;
-		}
-	}
-	__u32 zero = 0;
-	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &zero);
-	if (!gst)
-		return 0;
-	__u32 next = gst->next_slot + 1;
-	if (next >= META_MAX_SLOTS)
-		return 0;
-	gst->next_slot = next;
-	bpf_map_update_elem(&cgid_to_slot_map, &cgid, &next, BPF_NOEXIST);
-	sp = bpf_map_lookup_elem(&cgid_to_slot_map, &cgid);
-	if (!sp)
-		return 0;
-	__u32 slot = *sp;
-	if (slot > 0 && slot < META_MAX_SLOTS) {
-		struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &slot);
-		if (st && st->cgid == 0) {
-			st->cgid = cgid;
-			st->tokens = (__s64)burst;
-			st->last_refill_ns = now;
-			st->last_active_ns = now;
-			st->last_rpo_flush_ns = now;
-		}
-		return slot;
-	}
-	return 0;
+	__u32 h = (dev_id * 2654435761U) ^ (__u32)tx_seq;
+	return h & (META_TX_RING_SIZE - 1);
 }
 
-static __always_inline __u64 calc_provisional(const struct meta_admit_ctx *mctx)
+static __always_inline struct meta_tenant_state *
+get_tenant_state(__u16 slot, __u64 cgid)
 {
-	if (mctx->flags & (1U << 5)) { /* META_FL_OVL_COPYUP */
-		__u64 h = mctx->hint_bytes;
-		if (h > 65536) h = 65536;
-		return h > META_PROV_DIR_OP ? h : META_PROV_DIR_OP;
+	__u32 key = (__u32)slot;
+	struct meta_tenant_state *st;
+
+	if (slot == 0 || slot >= META_MAX_SLOTS)
+		return NULL;
+	st = bpf_map_lookup_elem(&tenant_state_slots, &key);
+	if (st && st->cgid != cgid && cgid != 0)
+		st->cgid = cgid;
+	return st;
+}
+
+static __always_inline struct meta_tenant_cfg *
+get_tenant_cfg(__u16 slot)
+{
+	__u32 key = (__u32)slot;
+
+	if (slot == 0 || slot >= META_MAX_SLOTS)
+		return NULL;
+	return bpf_map_lookup_elem(&tenant_cfg_slots, &key);
+}
+
+static __always_inline void
+refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 now)
+{
+	if (st->last_refill_ns == 0) {
+		st->last_refill_ns = now;
+		st->tokens = (__s64)burst;
+		return;
 	}
-	if (mctx->op_class == 0) /* META_OP_SYNC_BARRIER */
-		return META_PROV_SYNC_BARRIER;
-	if (mctx->op_class == 1 || mctx->op_class == 2) /* CREATE/UNLINK/RENAME */
-		return META_PROV_DIR_OP;
-	return META_PROV_OTHER_OP;
+	if (now > st->last_refill_ns) {
+		__u64 dt = now - st->last_refill_ns;
+		if (dt > META_NS_PER_SEC)
+			dt = META_NS_PER_SEC;
+		__u64 add = (rate_bps * dt) / META_NS_PER_SEC;
+		if (add > 0) {
+			__s64 nt = st->tokens + (__s64)add;
+			if (nt > (__s64)burst)
+				nt = (__s64)burst;
+			st->tokens = nt;
+			st->last_refill_ns = now;
+		}
+	}
+	/* Decay/refund stale unreconciled provisional debits after 100 ms */
+	if (st->prov_outstanding > 0 && st->last_prov_ns > 0 &&
+	    now > st->last_prov_ns + 100000000ULL) {
+		__u64 refund = st->prov_outstanding;
+		st->prov_outstanding = 0;
+		st->tokens += (__s64)refund;
+		if (st->tokens > (__s64)burst)
+			st->tokens = (__s64)burst;
+		if (st->total_tokens_debited >= refund)
+			st->total_tokens_debited -= refund;
+	}
+}
+
+/*
+ * Charge provisional debit at admit() and track it in prov_outstanding
+ * so charge_dirty() reconciles against it instead of double-debiting!
+ */
+static __always_inline void
+debit_provisional(struct meta_tenant_state *st, __u64 prov, __u64 burst, __u64 now)
+{
+	(void)burst;
+	st->tokens -= (__s64)prov;
+	st->total_tokens_debited += prov;
+	st->prov_outstanding += prov;
+	if (st->prov_outstanding > 4194304ULL)
+		st->prov_outstanding = 4194304ULL;
+	st->last_prov_ns = now;
+}
+
+/*
+ * Reconcile actual dirty/home_wb bytes against prov_outstanding first:
+ * only debit net_bytes = max(0, bytes - prov_outstanding)!
+ */
+static __always_inline void
+reconcile_and_debit(struct meta_tenant_state *st, __u64 bytes)
+{
+	__u64 rec = st->prov_outstanding;
+	__u64 net = bytes;
+
+	if (rec > 0) {
+		if (rec >= bytes) {
+			st->prov_outstanding = rec - bytes;
+			net = 0;
+		} else {
+			st->prov_outstanding = 0;
+			net = bytes - rec;
+		}
+	}
+	if (net > 0) {
+		st->tokens -= (__s64)net;
+		st->total_tokens_debited += net;
+	}
 }
 
 struct tx_add_ctx {
-	struct meta_tx_slot *slot;
-	__u16 tslot;
-	__u64 bytes;
-	__u32 inserted;
+	struct meta_tx_slot *ts;
+	__u16 slot;
+	__u32 bytes;
+	__u32 done;
 };
 
-static long tx_add_cb(__u32 i, void *data)
+static long tx_add_cb(__u32 idx, void *data)
 {
 	struct tx_add_ctx *c = data;
-	struct meta_tx_slot *slot = c->slot;
 
-	if (i >= META_TX_MAX_PARTIC)
-		return 1;
-	__u32 idx = i;
 	asm volatile("" : "+r"(idx));
 	idx &= (META_TX_MAX_PARTIC - 1);
-	if (idx < slot->nr_entries) {
-		if (slot->slots[idx] == c->tslot) {
-			__sync_fetch_and_add(&slot->dirty[idx], c->bytes);
-			c->inserted = 1;
-			return 1;
-		}
-		return 0;
+	if (idx >= c->ts->nr_entries) {
+		c->ts->slots[idx] = c->slot;
+		c->ts->dirty[idx] = c->bytes;
+		c->ts->nr_entries = idx + 1;
+		c->done = 1;
+		return 1;
 	}
-	slot->slots[idx] = c->tslot;
-	slot->dirty[idx] = c->bytes;
-	slot->nr_entries = idx + 1;
-	c->inserted = 1;
-	return 1;
-}
-
-struct tx_settle_ctx {
-	struct meta_tx_slot *slot;
-	__u64 phys_bytes;
-	__u64 total_d;
-	__u32 n;
-	__u32 charge_all; /* 1 for ElasticFair, 0 for prio>0 only */
-};
-
-static long tx_settle_cb(__u32 i, void *data)
-{
-	struct tx_settle_ctx *c = data;
-
-	if (i >= c->n || i >= META_TX_MAX_PARTIC)
+	if (c->ts->slots[idx] == c->slot) {
+		c->ts->dirty[idx] += c->bytes;
+		c->done = 1;
 		return 1;
-	__u32 idx = i;
-	asm volatile("" : "+r"(idx));
-	idx &= (META_TX_MAX_PARTIC - 1);
-	__u32 tslot = c->slot->slots[idx];
-	__u64 d = c->slot->dirty[idx];
-	if (tslot == 0 || tslot >= META_MAX_SLOTS)
-		return 0;
-	__u64 share = (c->phys_bytes * d) / c->total_d;
-
-	/* 100% LOCKLESS O(1) ARRAY INDEXING — zero hash lock, zero cgroup refcount! */
-	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &tslot);
-	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &tslot);
-	if (st) {
-		__sync_fetch_and_add(&st->committed_bytes_total, share);
-		if (cfg && (cfg->flags & META_CFG_F_ENABLED) &&
-		    (c->charge_all || cfg->priority > META_PRIO_CRITICAL) &&
-		    share > d) {
-			__s64 floor = -((__s64)(cfg->burst_bytes ? cfg->burst_bytes : 65536) * 4);
-			st->tokens -= (__s64)(share - d);
-			if (st->tokens < floor)
-				st->tokens = floor;
-		}
 	}
 	return 0;
 }
 
-static __always_inline void common_charge_dirty(__u64 cgid, __u64 tx_seq, __u64 bytes,
-						__u32 flags, __u32 charge_all)
+static __always_inline void
+common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 slot_flags)
 {
-	__u64 now = bpf_ktime_get_ns();
-	__u32 zero = 0;
-	__u32 tslot = resolve_or_alloc_slot(cgid, now, 65536);
-	if (!tslot)
+	__u32 z = 0;
+	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
+	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
+	__u16 slot = (__u16)(slot_flags >> META_FL_SLOT_SHIFT);
+	__u32 flags = slot_flags & META_FL_FLAGS_MASK;
+	struct meta_tenant_state *st;
+
+	if (gcfg && gcfg->ablation_mode == META_ABL_PROV_ONLY)
+		return;
+	if (slot == 0 || slot >= META_MAX_SLOTS)
+		return;
+	st = get_tenant_state(slot, cgid);
+	if (!st)
 		return;
 
-	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &tslot);
-	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &tslot);
-	if (st) {
-		if (flags & (1U << 3)) { /* META_FL_HOME_WB */
-			__sync_fetch_and_add(&st->ckpt_home_bytes_total, bytes);
-		} else {
-			__sync_fetch_and_add(&st->dirty_bytes_total, bytes);
-			if (flags & (1U << 2)) /* META_FL_KWORKER_WBC */
-				__sync_fetch_and_add(&st->kworker_bytes_total, bytes);
-		}
-		if (cfg && (cfg->flags & META_CFG_F_ENABLED) &&
-		    (charge_all || cfg->priority > META_PRIO_CRITICAL)) {
-			__s64 floor = -((__s64)(cfg->burst_bytes ? cfg->burst_bytes : 65536) * 4);
-			st->tokens -= (__s64)bytes;
-			if (st->tokens < floor)
-				st->tokens = floor;
-		}
+	if (flags & META_FL_HOME_WB) {
+		if (gcfg && gcfg->ablation_mode == META_ABL_NO_HOME_WB)
+			return;
+		__sync_fetch_and_add(&st->ckpt_home_bytes, bytes);
+		reconcile_and_debit(st, bytes);
+		return;
 	}
 
-	if (flags & (1U << 3))
+	__sync_fetch_and_add(&st->dirty_bytes, bytes);
+	if (flags & META_FL_KWORKER_WBC)
+		__sync_fetch_and_add(&st->kworker_bytes, bytes);
+	reconcile_and_debit(st, bytes);
+
+	if (tx_seq == 0)
 		return;
 
-	__u32 ridx = (__u32)(tx_seq & META_TX_RING_MASK);
-	struct meta_tx_slot *slot = bpf_map_lookup_elem(&tx_ring_map, &ridx);
-	if (!slot)
+	__u32 ridx = tx_ring_idx(dev_id, tx_seq);
+	struct meta_tx_slot *ts = bpf_map_lookup_elem(&tx_ring_map, &ridx);
+	if (!ts)
 		return;
-	if (slot->tx_seq != tx_seq) {
-		if (slot->tx_seq != 0 && !slot->settled) {
-			struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &zero);
-			if (gst)
-				__sync_fetch_and_add(&gst->ring_overwrites, 1);
-		}
-		slot->tx_seq = tx_seq;
-		slot->total_dirty = 0;
-		slot->nr_entries = 0;
-		slot->settled = 0;
+
+	if (ts->tx_seq != tx_seq || ts->dev_id != dev_id) {
+		if (ts->tx_seq != 0 && ts->total_dirty > 0 && gst)
+			__sync_fetch_and_add(&gst->ring_overwrites, 1);
+		ts->dev_id = dev_id;
+		ts->tx_seq = tx_seq;
+		ts->total_dirty = 0;
+		ts->nr_entries = 0;
 	}
-	__sync_fetch_and_add(&slot->total_dirty, bytes);
+	ts->total_dirty += bytes;
 
-	struct tx_add_ctx actx = { .slot = slot, .tslot = (__u16)tslot, .bytes = bytes, .inserted = 0 };
+	struct tx_add_ctx actx = {
+		.ts = ts,
+		.slot = slot,
+		.bytes = (__u32)bytes,
+		.done = 0,
+	};
 	bpf_loop(META_TX_MAX_PARTIC, tx_add_cb, &actx, 0);
-	if (!actx.inserted) {
-		struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &zero);
-		if (gst)
-			__sync_fetch_and_add(&gst->participant_drops, 1);
-	}
+	if (!actx.done && gst)
+		__sync_fetch_and_add(&gst->participant_drops, 1);
 }
 
-static __always_inline void common_charge_commit(__u64 tx_seq, __u64 phys_bytes,
-						 __u32 flushes, __u32 charge_dev, __u32 charge_all)
+struct tx_settle_ctx {
+	struct meta_tx_slot *ts;
+	__u64 phys_bytes;
+	__u64 total_dirty;
+};
+
+static long tx_settle_cb(__u32 idx, void *data)
 {
-	__u32 zero = 0;
-	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &zero);
-	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &zero);
+	struct tx_settle_ctx *c = data;
+
+	asm volatile("" : "+r"(idx));
+	idx &= (META_TX_MAX_PARTIC - 1);
+	if (idx >= c->ts->nr_entries)
+		return 1;
+
+	__u32 slot = (__u32)c->ts->slots[idx];
+	__u64 d = (__u64)c->ts->dirty[idx];
+	if (slot == 0 || slot >= META_MAX_SLOTS || d == 0)
+		return 0;
+
+	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &slot);
+	if (!st)
+		return 0;
+
+	__u64 share = (c->phys_bytes * d) / c->total_dirty;
+	__sync_fetch_and_add(&st->committed_bytes, share);
+	if (share > d)
+		reconcile_and_debit(st, share - d);
+	return 0;
+}
+
+static __always_inline void
+common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
+		     __u32 flushes_kind, __u64 commit_ns)
+{
+	__u32 z = 0;
+	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
+	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
+	__u32 flushes = flushes_kind & 0xFFFFU;
+
 	if (gst) {
 		__sync_fetch_and_add(&gst->total_commits, 1);
 		__sync_fetch_and_add(&gst->total_commit_bytes, phys_bytes);
 		__sync_fetch_and_add(&gst->total_flushes, flushes);
-		if (charge_dev && gcfg && gcfg->dev_rate_bps > 0) {
-			__s64 dfloor = -((__s64)(gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : 262144) * 4);
-			gst->dev_tokens -= (__s64)phys_bytes;
-			if (gst->dev_tokens < dfloor)
-				gst->dev_tokens = dfloor;
+		gst->dev_tokens -= (__s64)phys_bytes;
+		if (commit_ns > 0) {
+			if (gst->ema_commit_ns == 0)
+				gst->ema_commit_ns = commit_ns;
+			else
+				gst->ema_commit_ns = (gst->ema_commit_ns * 7 + commit_ns) >> 3;
 		}
 	}
 
-	__u32 ridx = (__u32)(tx_seq & META_TX_RING_MASK);
-	struct meta_tx_slot *slot = bpf_map_lookup_elem(&tx_ring_map, &ridx);
-	if (!slot || slot->tx_seq != tx_seq || slot->total_dirty == 0)
+	if (gcfg && (gcfg->ablation_mode == META_ABL_PROV_ONLY ||
+		     gcfg->ablation_mode == META_ABL_NO_COMMIT))
 		return;
 
-	__u32 n = slot->nr_entries;
-	if (n > META_TX_MAX_PARTIC)
-		n = META_TX_MAX_PARTIC;
+	__u32 ridx = tx_ring_idx(dev_id, tx_seq);
+	struct meta_tx_slot *ts = bpf_map_lookup_elem(&tx_ring_map, &ridx);
+	if (!ts || ts->tx_seq != tx_seq || ts->dev_id != dev_id || ts->total_dirty == 0)
+		return;
 
 	struct tx_settle_ctx sctx = {
-		.slot = slot,
+		.ts = ts,
 		.phys_bytes = phys_bytes,
-		.total_d = slot->total_dirty,
-		.n = n,
-		.charge_all = charge_all,
+		.total_dirty = ts->total_dirty,
 	};
-	bpf_loop(n, tx_settle_cb, &sctx, 0);
-	slot->settled = 1;
+	bpf_loop(META_TX_MAX_PARTIC, tx_settle_cb, &sctx, 0);
+
+	ts->tx_seq = 0;
+	ts->dev_id = 0;
+	ts->total_dirty = 0;
+	ts->nr_entries = 0;
 }
 
 #endif /* _META_EXT_SLOT_HELPERS_H */

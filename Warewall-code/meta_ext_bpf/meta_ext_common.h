@@ -1,53 +1,78 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * meta_ext_common.h — Shared v3.0 ABI between Linux 7.4 kernel, eBPF policies,
+ *                     and libbpf userspace controller (meta_ext_ctl).
+ */
 #ifndef _META_EXT_COMMON_H
 #define _META_EXT_COMMON_H
 
-/*
- * v2.1-LOCKED: 2-Level Slot Architecture
- *   - Level 1 (admit / sync charge_dirty): cgid -> u32 slot_id (1..4095)
- *   - Level 2 (charge_commit bpf_loop & HOME_WB): 100% lockless O(1)
- *     BPF_MAP_TYPE_ARRAY (tenant_cfg_slots[4096], tenant_state_slots[4096])
- *   - Active transaction table: 64 slots x 64 u16 participants = 42.0 KiB
- */
-#define META_MAX_SLOTS        4096
-#define META_MAX_TENANTS      4096
-#define META_TX_RING_SIZE     64
-#define META_TX_RING_MASK     (META_TX_RING_SIZE - 1)
-#define META_TX_MAX_PARTIC    64
+#define META_MAX_SLOTS			4096
+#define META_TX_RING_SIZE		64
+#define META_TX_MAX_PARTIC		64
+#define META_MAX_DELAY_NS		200000000ULL
+#define META_NS_PER_SEC			1000000000ULL
 
-#define META_PRIO_CRITICAL    0
-#define META_PRIO_NORMAL      1
-#define META_PRIO_BULK        2
+/* Operation classes (must match include/linux/meta_ext.h) */
+#define META_OP_SYNC_BARRIER		1
+#define META_OP_CREATE_UNLINK		2
+#define META_OP_RENAME_LINK		3
+#define META_OP_ATTR_EXTENT		4
+#define META_OP_DIRECT_SYNC_IO		5
+#define META_OP_MMAP_MKWRITE		6
 
-#define META_CFG_F_ENABLED    (1U << 0)
-#define META_CFG_F_LOCALITY   (1U << 1)
-#define META_CFG_F_RPO_OPTIN  (1U << 2)
+/* Flags (low 16 bits; upper 16 bits carry kernel u16 slot) */
+#define META_FL_DIR_SYNC		(1U << 0)
+#define META_FL_KWORKER_WBC		(1U << 1)
+#define META_FL_HOME_WB			(1U << 2)
+#define META_FL_IO_URING		(1U << 3)
+#define META_FL_OVL_COPYUP		(1U << 4)
+#define META_FL_FS_GC			(1U << 5)
+#define META_FL_RPO_UNSUPPORTED		(1U << 6)
+#define META_FL_SYNCFS_GLOBAL		(1U << 7)
+#define META_FL_DATASYNC_CLEAN		(1U << 8)
+#define META_FL_FLAGS_MASK		0x0000FFFFU
+#define META_FL_SLOT_SHIFT		16
 
-/* Unified provisional debits across all 3 policies (apples-to-apples fairness) */
-#define META_PROV_SYNC_BARRIER  12288ULL
-#define META_PROV_DIR_OP        8192ULL
-#define META_PROV_OTHER_OP      4096ULL
+/* Packed 64-bit verdict */
+#define META_VERDICT_LOCALITY_SHIFT	32
+#define META_VERDICT_RPO_BIT		(1ULL << 40)
+
+/* Per-tenant config flags */
+#define META_CFG_F_LOCALITY		(1U << 0)
+#define META_CFG_F_RPO_OPTIN		(1U << 1)
+#define META_CFG_F_UNTRUSTED		(1U << 2) /* SyncShield untrusted tenant */
+
+/* Magic numbers */
+#define META_BTRFS_SUPER_MAGIC		0x9123683EU
+
+/* Ablation modes in meta_global_cfg.ablation_mode */
+#define META_ABL_FULL			0
+#define META_ABL_PROV_ONLY		1	/* Ignore charge_dirty & charge_commit */
+#define META_ABL_NO_COMMIT		2	/* Charge dirty only, ignore charge_commit */
+#define META_ABL_NO_HOME_WB		3	/* Ignore META_FL_HOME_WB */
 
 struct meta_tenant_cfg {
-	__u64 cgid;            /* reverse cgroup_id for JSON telemetry dump */
-	__u64 rate_bps;        /* per-tenant metadata/journal budget (bytes/sec) */
-	__u64 burst_bytes;     /* token bucket burst capacity (bytes) */
-	__u32 priority;        /* 0=critical, 1=normal, 2=bulk */
-	__u32 rpo_ms;          /* Tier B opt-in bounded-RPO window in ms (0=strict POSIX) */
-	__u32 locality_pool;   /* Tier A rotating block-group pool K (>0 enables) */
-	__u32 flags;
+	__u64 rate_bps;		/* 0 = unlimited (Prio-0 foreground) */
+	__u64 burst_bytes;
+	__u32 priority;		/* 0 = foreground DB, 1 = background */
+	__u32 flags;		/* META_CFG_F_* */
+	__u32 rpo_ms;		/* Tier B bounded RPO window (ms) */
+	__u32 locality_hint;	/* Non-zero G_coal group hint */
+	__u64 wal_ino;		/* AppAware: foreground WAL inode (0=disabled) */
 };
 
 struct meta_tenant_state {
-	__u64 cgid;                   /* bound cgroup_id (0 = unused slot) */
-	__s64 tokens;                 /* current token balance (bytes, can go negative) */
+	__u64 cgid;
+	__s64 tokens;
 	__u64 last_refill_ns;
-	__u64 last_active_ns;
 	__u64 last_rpo_flush_ns;
-	__u64 dirty_bytes_total;      /* DISJOINT: journal/log metadata dirtied */
-	__u64 kworker_bytes_total;    /* subset of dirty_bytes from kworker delalloc */
-	__u64 ckpt_home_bytes_total;  /* DISJOINT: clean-buffer checkpoint home WB */
-	__u64 committed_bytes_total;  /* causal share of committed phys_bytes */
+	__u64 prov_outstanding;		/* Unreconciled provisional debit (Bug 1 fix!) */
+	__u64 last_prov_ns;
+	__u64 total_tokens_debited;	/* Exact net tokens debited (for Gate V1 audit!) */
+	__u64 dirty_bytes;
+	__u64 kworker_bytes;
+	__u64 ckpt_home_bytes;
+	__u64 committed_bytes;
 	__u64 admit_calls;
 	__u64 delayed_calls;
 	__u64 delay_ns_total;
@@ -55,33 +80,66 @@ struct meta_tenant_state {
 };
 
 struct meta_global_cfg {
-	__u64 dev_rate_bps;       /* device-wide physical write budget (0 = unlimited) */
+	__u64 dev_cap_bps;
 	__u64 dev_burst_bytes;
-	__u64 coalesce_delay_ns;  /* Tier A pre-lock coalescing window */
-	__u32 crit_grace_ms;      /* window after critical tenant activity for TailGuard */
-	__u32 flags;
+	__u64 coalesce_ns;
+	__u64 fg_grace_ns;
+	__u64 target_slo_ns;		/* AutoTailGuard target commit SLO (ns) */
+	__u32 ablation_mode;		/* META_ABL_* */
+	__u32 _pad;
 };
 
 struct meta_global_state {
+	__u64 last_fg_ns;
 	__s64 dev_tokens;
-	__u64 last_refill_ns;
-	__u64 last_crit_ns;
+	__u64 last_dev_refill_ns;
 	__u64 total_commits;
 	__u64 total_commit_bytes;
 	__u64 total_flushes;
+	__u64 ema_commit_ns;		/* Closed-loop EWMA of hardware commit_ns */
+	__u64 aimd_rate_bps;		/* AutoTailGuard dynamic background rate */
 	__u64 ring_overwrites;
 	__u64 participant_drops;
-	__u32 next_slot;          /* monotonic bump allocator for dynamic unregistered cgroups */
-	__u32 pad;
 };
 
 struct meta_tx_slot {
+	__u32 dev_id;
+	__u32 nr_entries;
 	__u64 tx_seq;
 	__u64 total_dirty;
-	__u32 nr_entries;
-	__u32 settled;
-	__u16 slots[META_TX_MAX_PARTIC]; /* compact u16 slot_id -> lockless ARRAY lookup! */
-	__u64 dirty[META_TX_MAX_PARTIC];
+	__u16 slots[META_TX_MAX_PARTIC];
+	__u32 dirty[META_TX_MAX_PARTIC];
 };
+
+static __always_inline __u64 meta_pack_v(__u32 delay_ns, __u8 loc, __u8 rpo)
+{
+	return ((__u64)delay_ns) |
+	       (((__u64)loc) << META_VERDICT_LOCALITY_SHIFT) |
+	       (rpo ? META_VERDICT_RPO_BIT : 0ULL);
+}
+
+#ifdef __BPF__
+static __always_inline __u64 calc_provisional(const struct meta_admit_ctx *mctx)
+{
+	__u64 cost = 1024ULL;
+
+	if (mctx->op_class == META_OP_SYNC_BARRIER)
+		cost = 8192ULL;
+	else if (mctx->op_class == META_OP_RENAME_LINK)
+		cost = 2048ULL;
+	else if (mctx->op_class == META_OP_CREATE_UNLINK)
+		cost = 1024ULL;
+
+	/* Btrfs rename + dir fsync triggers full CoW transaction commit */
+	if (mctx->fs_magic == META_BTRFS_SUPER_MAGIC &&
+	    (mctx->op_class == META_OP_RENAME_LINK ||
+	     mctx->op_class == META_OP_SYNC_BARRIER))
+		cost = 32768ULL;
+
+	if (mctx->flags & META_FL_SYNCFS_GLOBAL)
+		cost = 65536ULL;
+	return cost;
+}
+#endif
 
 #endif /* _META_EXT_COMMON_H */

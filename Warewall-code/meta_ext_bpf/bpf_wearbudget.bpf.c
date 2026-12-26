@@ -1,138 +1,137 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_wearbudget.bpf.c — Physical Flash TBW WearBudget Policy (v2.1-LOCKED)
- * Uses 2-level lockless tenant_slots[4096] array + 42 KiB eager bpf_loop() settlement.
+ * bpf_wearbudget.bpf.c — v3.0 WearBudget-Adaptive (DWPD + Tier A G_coal + Safe Tier B RPO)
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
-#include "meta_ext_common.h"
 #include "meta_ext_slot_helpers.h"
 
-char _license[] SEC("license") = "GPL";
+char LICENSE[] SEC("license") = "GPL";
 
-#define META_EXT_MAX_DELAY_NS        200000000ULL
-#define META_VERDICT_LOCALITY_SHIFT  32
-#define META_VERDICT_RPO_BIT         (1ULL << 40)
-#define META_OP_SYNC_BARRIER         0
-
-SEC("struct_ops/meta_wearbudget_admit")
-__u64 BPF_PROG(meta_wearbudget_admit, const struct meta_admit_ctx *mctx)
+SEC("struct_ops/admit")
+__u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 {
-	__u64 cgid = mctx->cgroup_id;
-	__u32 zero = 0;
-	__u32 *sp = bpf_map_lookup_elem(&cgid_to_slot_map, &cgid);
-	if (!sp)
-		return 0;
-	__u32 tslot = *sp;
-	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &tslot);
-	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &tslot);
-	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &zero);
-	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &zero);
-
-	if (!cfg || !st || !(cfg->flags & META_CFG_F_ENABLED))
-		return 0;
-
+	__u32 z = 0;
+	__u16 slot = mctx->cgroup_slot;
+	struct meta_tenant_cfg *cfg = get_tenant_cfg(slot);
+	struct meta_tenant_state *st;
+	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
+	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
 	__u64 now = bpf_ktime_get_ns();
-	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : (64 * 1024);
-	if (st->cgid == 0) {
-		st->cgid = cgid;
-		st->tokens = (__s64)burst;
-		st->last_refill_ns = now;
-		st->last_rpo_flush_ns = now;
-	}
-	__sync_fetch_and_add(&st->admit_calls, 1);
-	st->last_active_ns = now;
 
-	__u32 rpo_suppress = 0;
+	if (!cfg)
+		return 0;
+	st = get_tenant_state(slot, mctx->cgroup_id);
+	if (!st)
+		return 0;
+	__sync_fetch_and_add(&st->admit_calls, 1);
+
+	if (cfg->priority == 0 || cfg->rate_bps == 0) {
+		if (gst)
+			gst->last_fg_ns = now;
+		return 0;
+	}
+
+	/* Device-wide DWPD token refill */
+	if (gcfg && gst && gcfg->dev_cap_bps > 0) {
+		__u64 dburst = gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : 524288ULL;
+		if (gst->last_dev_refill_ns == 0) {
+			gst->last_dev_refill_ns = now;
+			gst->dev_tokens = (__s64)dburst;
+		} else if (now > gst->last_dev_refill_ns) {
+			__u64 dt = now - gst->last_dev_refill_ns;
+			if (dt > META_NS_PER_SEC)
+				dt = META_NS_PER_SEC;
+			__u64 add = (gcfg->dev_cap_bps * dt) / META_NS_PER_SEC;
+			if (add > 0) {
+				__s64 nt = gst->dev_tokens + (__s64)add;
+				if (nt > (__s64)dburst)
+					nt = (__s64)dburst;
+				gst->dev_tokens = nt;
+				gst->last_dev_refill_ns = now;
+			}
+		}
+	}
+
+	__u8 loc = (cfg->flags & META_CFG_F_LOCALITY) ? (__u8)cfg->locality_hint : 0;
+
+	/*
+	 * Tier B opt-in bounded-RPO osync suppression:
+	 * Bug 7 fix: NEVER suppress when META_FL_RPO_UNSUPPORTED is set (non-ext4/unsafe mount)!
+	 */
 	if (mctx->op_class == META_OP_SYNC_BARRIER &&
+	    !(mctx->flags & META_FL_RPO_UNSUPPORTED) &&
 	    (cfg->flags & META_CFG_F_RPO_OPTIN) && cfg->rpo_ms > 0) {
 		__u64 rpo_ns = (__u64)cfg->rpo_ms * 1000000ULL;
-		if (st->last_rpo_flush_ns && (now - st->last_rpo_flush_ns) < rpo_ns) {
-			rpo_suppress = 1;
+		if (st->last_rpo_flush_ns > 0 && now < st->last_rpo_flush_ns + rpo_ns) {
 			__sync_fetch_and_add(&st->rpo_suppressed, 1);
-		} else {
-			st->last_rpo_flush_ns = now;
+			return meta_pack_v(0, loc, 1);
 		}
+		st->last_rpo_flush_ns = now;
 	}
 
-	if (cfg->priority == META_PRIO_CRITICAL) {
-		if (gst)
-			gst->last_crit_ns = now;
-		return rpo_suppress ? META_VERDICT_RPO_BIT : 0ULL;
-	}
+	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : 131072ULL;
+	refill_tokens(st, cfg->rate_bps, burst, now);
 
-	__u64 rate = cfg->rate_bps ? cfg->rate_bps : (350 * 1024);
-	if (now > st->last_refill_ns) {
-		__u64 dt = now - st->last_refill_ns;
-		if (dt > 1000000000ULL) dt = 1000000000ULL;
-		st->tokens += (__s64)((dt * rate) / 1000000000ULL);
-		if (st->tokens > (__s64)burst) st->tokens = (__s64)burst;
-		st->last_refill_ns = now;
-	}
-
-	__u64 dev_delay_ns = 0;
-	if (gcfg && gst && gcfg->dev_rate_bps > 0) {
-		__u64 dburst = gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : (256 * 1024);
-		if (now > gst->last_refill_ns) {
-			__u64 dt = now - gst->last_refill_ns;
-			if (dt > 1000000000ULL) dt = 1000000000ULL;
-			gst->dev_tokens += (__s64)((dt * gcfg->dev_rate_bps) / 1000000000ULL);
-			if (gst->dev_tokens > (__s64)dburst) gst->dev_tokens = (__s64)dburst;
-			gst->last_refill_ns = now;
-		}
-		if (gst->dev_tokens < 0)
-			dev_delay_ns = ((__u64)(-gst->dev_tokens) * 1000000000ULL) / gcfg->dev_rate_bps;
-	}
+	__u64 prov = calc_provisional(mctx);
+	debit_provisional(st, prov, burst, now);
 
 	__u64 delay_ns = 0;
-	if (!rpo_suppress) {
-		st->tokens -= (__s64)calc_provisional(mctx);
-		if (st->tokens < 0)
-			delay_ns = ((__u64)(-st->tokens) * 1000000000ULL) / rate;
-		if (dev_delay_ns > delay_ns) delay_ns = dev_delay_ns;
-		if (gcfg && gcfg->coalesce_delay_ns > delay_ns &&
-		    mctx->op_class == META_OP_SYNC_BARRIER)
-			delay_ns = gcfg->coalesce_delay_ns;
-		if (delay_ns > META_EXT_MAX_DELAY_NS) delay_ns = META_EXT_MAX_DELAY_NS;
+	if (st->tokens < 0) {
+		__u64 deficit = (__u64)(-st->tokens);
+		delay_ns = (deficit * META_NS_PER_SEC) / cfg->rate_bps;
+	}
+	if (gcfg && gst && gcfg->dev_cap_bps > 0 && gst->dev_tokens < 0) {
+		__u64 ddef = (__u64)(-gst->dev_tokens);
+		__u64 ddel = (ddef * META_NS_PER_SEC) / gcfg->dev_cap_bps;
+		if (ddel > delay_ns)
+			delay_ns = ddel;
+	}
+	if (delay_ns > META_MAX_DELAY_NS)
+		delay_ns = META_MAX_DELAY_NS;
+
+	if (gcfg && gcfg->coalesce_ns > 0 && mctx->op_class == META_OP_SYNC_BARRIER) {
+		__u64 fg_grace = gcfg->fg_grace_ns ? gcfg->fg_grace_ns : 250000000ULL;
+		if (gst && gst->last_fg_ns > 0 && now < gst->last_fg_ns + fg_grace) {
+			if (delay_ns < gcfg->coalesce_ns)
+				delay_ns = gcfg->coalesce_ns;
+		}
 	}
 
 	if (delay_ns > 0) {
 		__sync_fetch_and_add(&st->delayed_calls, 1);
 		__sync_fetch_and_add(&st->delay_ns_total, delay_ns);
 	}
-
-	__u8 loc = (cfg->flags & META_CFG_F_LOCALITY) ? (__u8)(cfg->locality_pool & 0xFF) : 0;
-	return ((__u64)(__u32)delay_ns) | (((__u64)loc) << META_VERDICT_LOCALITY_SHIFT) |
-	       (rpo_suppress ? META_VERDICT_RPO_BIT : 0ULL);
+	return meta_pack_v((__u32)delay_ns, loc, 0);
 }
 
-SEC("struct_ops/meta_wearbudget_charge_dirty")
-void BPF_PROG(meta_wearbudget_charge_dirty, __u64 cgid, __u32 dev_id,
-	      __u64 tx_seq, __u64 bytes, __u32 flags)
+SEC("struct_ops/charge_dirty")
+void BPF_PROG(wearbudget_charge_dirty, __u64 cgid, __u32 dev_id,
+	      __u64 tx_seq, __u64 bytes, __u32 slot_flags)
 {
-	common_charge_dirty(cgid, tx_seq, bytes, flags, 0);
+	common_charge_dirty(cgid, dev_id, tx_seq, bytes, slot_flags);
 }
 
-SEC("struct_ops/meta_wearbudget_charge_commit")
-void BPF_PROG(meta_wearbudget_charge_commit, __u32 dev_id, __u64 tx_seq,
-	      __u64 phys_bytes, __u32 flushes, __u32 kind)
+SEC("struct_ops/charge_commit")
+void BPF_PROG(wearbudget_charge_commit, __u32 dev_id, __u64 tx_seq,
+	      __u64 phys_bytes, __u32 flushes_kind, __u64 commit_ns)
 {
-	common_charge_commit(tx_seq, phys_bytes, flushes, 1, 0);
+	common_charge_commit(dev_id, tx_seq, phys_bytes, flushes_kind, commit_ns);
 }
 
-SEC("struct_ops/meta_wearbudget_init")
-int BPF_PROG(meta_wearbudget_init) { return 0; }
+SEC("struct_ops/init")
+int BPF_PROG(wearbudget_init) { return 0; }
 
-SEC("struct_ops/meta_wearbudget_exit")
-void BPF_PROG(meta_wearbudget_exit) {}
+SEC("struct_ops/exit")
+void BPF_PROG(wearbudget_exit) {}
 
 SEC(".struct_ops.link")
 struct meta_qos_ops wearbudget_ops = {
-	.admit         = (void *)meta_wearbudget_admit,
-	.charge_dirty  = (void *)meta_wearbudget_charge_dirty,
-	.charge_commit = (void *)meta_wearbudget_charge_commit,
-	.init          = (void *)meta_wearbudget_init,
-	.exit          = (void *)meta_wearbudget_exit,
+	.admit         = (void *)wearbudget_admit,
+	.charge_dirty  = (void *)wearbudget_charge_dirty,
+	.charge_commit = (void *)wearbudget_charge_commit,
+	.init          = (void *)wearbudget_init,
+	.exit          = (void *)wearbudget_exit,
 	.name          = "wearbudget",
 };

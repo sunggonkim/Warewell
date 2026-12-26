@@ -1,116 +1,100 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_tailguard.bpf.c — Latency-Critical TailGuard Policy (v2.1-LOCKED)
- * Uses 2-level lockless tenant_slots[4096] array + 42 KiB eager bpf_loop() settlement.
+ * bpf_tailguard.bpf.c — v3.0 TailGuard Policy (Provisional Reconciliation + Btrfs CoW aware)
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
-#include "meta_ext_common.h"
 #include "meta_ext_slot_helpers.h"
 
-char _license[] SEC("license") = "GPL";
+char LICENSE[] SEC("license") = "GPL";
 
-#define META_EXT_MAX_DELAY_NS        200000000ULL
-#define META_VERDICT_LOCALITY_SHIFT  32
-#define META_OP_SYNC_BARRIER         0
-
-SEC("struct_ops/meta_tailguard_admit")
-__u64 BPF_PROG(meta_tailguard_admit, const struct meta_admit_ctx *mctx)
+SEC("struct_ops/admit")
+__u64 BPF_PROG(tailguard_admit, const struct meta_admit_ctx *mctx)
 {
-	__u64 cgid = mctx->cgroup_id;
-	__u32 zero = 0;
-	__u32 *sp = bpf_map_lookup_elem(&cgid_to_slot_map, &cgid);
-	if (!sp)
-		return 0;
-	__u32 tslot = *sp;
-	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &tslot);
-	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &tslot);
-	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &zero);
-	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &zero);
-
-	if (!cfg || !st || !(cfg->flags & META_CFG_F_ENABLED))
-		return 0;
-
+	__u32 z = 0;
+	__u16 slot = mctx->cgroup_slot;
+	struct meta_tenant_cfg *cfg = get_tenant_cfg(slot);
+	struct meta_tenant_state *st;
+	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
+	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
 	__u64 now = bpf_ktime_get_ns();
-	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : (64 * 1024);
-	if (st->cgid == 0) {
-		st->cgid = cgid;
-		st->tokens = (__s64)burst;
-		st->last_refill_ns = now;
-		st->last_rpo_flush_ns = now;
-	}
-	__sync_fetch_and_add(&st->admit_calls, 1);
-	st->last_active_ns = now;
 
-	if (cfg->priority == META_PRIO_CRITICAL) {
+	if (!cfg)
+		return 0;
+	st = get_tenant_state(slot, mctx->cgroup_id);
+	if (!st)
+		return 0;
+	__sync_fetch_and_add(&st->admit_calls, 1);
+
+	/* Priority-0 foreground DB: 0 delay, mark active */
+	if (cfg->priority == 0 || cfg->rate_bps == 0) {
 		if (gst)
-			gst->last_crit_ns = now;
+			gst->last_fg_ns = now;
 		return 0;
 	}
 
-	__u64 rate = cfg->rate_bps ? cfg->rate_bps : (350 * 1024);
-	__u64 grace_ns = (gcfg && gcfg->crit_grace_ms) ?
-			 ((__u64)gcfg->crit_grace_ms * 1000000ULL) : 250000000ULL;
-	bool crit_active = (gst && gst->last_crit_ns && (now - gst->last_crit_ns) < grace_ns);
-	if (!crit_active)
-		rate = rate * 2;
+	__u64 eff_rate = cfg->rate_bps;
+	__u64 fg_grace = (gcfg && gcfg->fg_grace_ns) ? gcfg->fg_grace_ns : 250000000ULL;
+	int fg_active = (gst && gst->last_fg_ns > 0 && now < gst->last_fg_ns + fg_grace);
+	if (!fg_active)
+		eff_rate = cfg->rate_bps * 2;
 
-	if (now > st->last_refill_ns) {
-		__u64 dt = now - st->last_refill_ns;
-		if (dt > 1000000000ULL) dt = 1000000000ULL;
-		st->tokens += (__s64)((dt * rate) / 1000000000ULL);
-		if (st->tokens > (__s64)burst) st->tokens = (__s64)burst;
-		st->last_refill_ns = now;
-	}
+	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : 131072ULL;
+	refill_tokens(st, eff_rate, burst, now);
 
-	st->tokens -= (__s64)calc_provisional(mctx);
+	__u64 prov = calc_provisional(mctx);
+	debit_provisional(st, prov, burst, now);
 
 	__u64 delay_ns = 0;
 	if (st->tokens < 0) {
-		delay_ns = ((__u64)(-st->tokens) * 1000000000ULL) / rate;
-		if (delay_ns > META_EXT_MAX_DELAY_NS) delay_ns = META_EXT_MAX_DELAY_NS;
-	} else if (crit_active && mctx->op_class == META_OP_SYNC_BARRIER &&
-		   gcfg && gcfg->coalesce_delay_ns > 0) {
-		delay_ns = gcfg->coalesce_delay_ns;
-		if (delay_ns > META_EXT_MAX_DELAY_NS) delay_ns = META_EXT_MAX_DELAY_NS;
+		__u64 deficit = (__u64)(-st->tokens);
+		delay_ns = (deficit * META_NS_PER_SEC) / eff_rate;
+		if (delay_ns > META_MAX_DELAY_NS)
+			delay_ns = META_MAX_DELAY_NS;
+	}
+
+	if (fg_active && gcfg && gcfg->coalesce_ns > 0 &&
+	    (mctx->op_class == META_OP_SYNC_BARRIER ||
+	     (mctx->fs_magic == META_BTRFS_SUPER_MAGIC && mctx->op_class == META_OP_RENAME_LINK))) {
+		if (delay_ns < gcfg->coalesce_ns)
+			delay_ns = gcfg->coalesce_ns;
 	}
 
 	if (delay_ns > 0) {
 		__sync_fetch_and_add(&st->delayed_calls, 1);
 		__sync_fetch_and_add(&st->delay_ns_total, delay_ns);
 	}
-
-	__u8 loc = (cfg->flags & META_CFG_F_LOCALITY) ? (__u8)(cfg->locality_pool & 0xFF) : 0;
-	return ((__u64)(__u32)delay_ns) | (((__u64)loc) << META_VERDICT_LOCALITY_SHIFT);
+	__u8 loc = (cfg->flags & META_CFG_F_LOCALITY) ? (__u8)cfg->locality_hint : 0;
+	return meta_pack_v((__u32)delay_ns, loc, 0);
 }
 
-SEC("struct_ops/meta_tailguard_charge_dirty")
-void BPF_PROG(meta_tailguard_charge_dirty, __u64 cgid, __u32 dev_id,
-	      __u64 tx_seq, __u64 bytes, __u32 flags)
+SEC("struct_ops/charge_dirty")
+void BPF_PROG(tailguard_charge_dirty, __u64 cgid, __u32 dev_id,
+	      __u64 tx_seq, __u64 bytes, __u32 slot_flags)
 {
-	common_charge_dirty(cgid, tx_seq, bytes, flags, 0);
+	common_charge_dirty(cgid, dev_id, tx_seq, bytes, slot_flags);
 }
 
-SEC("struct_ops/meta_tailguard_charge_commit")
-void BPF_PROG(meta_tailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
-	      __u64 phys_bytes, __u32 flushes, __u32 kind)
+SEC("struct_ops/charge_commit")
+void BPF_PROG(tailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
+	      __u64 phys_bytes, __u32 flushes_kind, __u64 commit_ns)
 {
-	common_charge_commit(tx_seq, phys_bytes, flushes, 0, 0);
+	common_charge_commit(dev_id, tx_seq, phys_bytes, flushes_kind, commit_ns);
 }
 
-SEC("struct_ops/meta_tailguard_init")
-int BPF_PROG(meta_tailguard_init) { return 0; }
+SEC("struct_ops/init")
+int BPF_PROG(tailguard_init) { return 0; }
 
-SEC("struct_ops/meta_tailguard_exit")
-void BPF_PROG(meta_tailguard_exit) {}
+SEC("struct_ops/exit")
+void BPF_PROG(tailguard_exit) {}
 
 SEC(".struct_ops.link")
 struct meta_qos_ops tailguard_ops = {
-	.admit         = (void *)meta_tailguard_admit,
-	.charge_dirty  = (void *)meta_tailguard_charge_dirty,
-	.charge_commit = (void *)meta_tailguard_charge_commit,
-	.init          = (void *)meta_tailguard_init,
-	.exit          = (void *)meta_tailguard_exit,
+	.admit         = (void *)tailguard_admit,
+	.charge_dirty  = (void *)tailguard_charge_dirty,
+	.charge_commit = (void *)tailguard_charge_commit,
+	.init          = (void *)tailguard_init,
+	.exit          = (void *)tailguard_exit,
 	.name          = "tailguard",
 };

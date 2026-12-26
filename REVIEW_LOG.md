@@ -637,3 +637,27 @@ All achievable local RPi 5 (`Linux 7.4.0-meta_ext+`, 1,384 LOC across 2 new + 34
   - `J7`: `#9` **`n=3` 인터리빙 × 30초 (95% CI)**: Calibrated `blk-iocost + flushiops=218` **`120.56 ± 5.41 TPS`** (여전히 실패!), `io.max wiops=4` `480.32 ± 55.35 TPS` (`8.22 bg ops/s`) vs `meta_ext-TailGuard` `470.42 ± 58.77 TPS` (**`2.10×` 높은 `17.26 bg ops/s`**), `ElasticFair` **`492.88 ± 59.30 TPS`**.
   - `J10`: `#9` 실구동 `etcd 3.5.16` **5 / 25 / 50 Hz 스윕**: P99 **`-84.0% / -44.8% / -84.5%`**, 호스트 쓰기 **`-94.1% / -91.7% / -88.3%`**.
 - **정직한 잔여 항목 (외부 하드웨어/장기 시간):** `J9` (`x86_64` PCIe Gen4 NVMe / 2차 물리 디스크 Raw 파티션), `J10` (`RocksDB 9`/`PostgreSQL 16`/3노드 `etcd`), `J11` (12시간 야간 소크).
+
+
+---
+
+## §20. `meta_ext v3.0` (Phase 0–4) 8대 커널/BPF 결함 수정 + 5종 `struct_ops` 정책 + 4대 절제 실험 실측 완료 (2026-12-27)
+
+`SOSP_BEST_PAPER_PLAN.md` 신규 심층 감사의 8대 커널/BPF 결함과 6대 모순(M1–M6)을 `Linux 7.4.0-meta_ext+ #10` (`v3.0`)에서 구현·부팅·하드웨어 실측 완료:
+
+1. **Bug 1 (`prov_outstanding` 임시 차감 정산) + J7 파레토 엄격 지배 회복:**
+   - `delalloc_4000` `total_tokens_debited / (committed_bytes + ckpt_home_bytes)` = **`1.184×`** (기존 `6.63×–10.93×` 완전 해소!).
+   - **`v3.0` J7 파레토 (350 KiB/s):** `TailGuard` **`492.77 TPS / 7.25 ms P99, 11.65 bg ops/s`** vs `io.max wiops=4` `436.66 TPS / 9.40 ms, 8.55 bg ops/s` (**전경 +12.8% & 배경 +36.3% 엄격 지배!**); `ElasticFair` **`458.79 TPS / 7.40 ms, 23.30 bg ops/s`** vs `io.max wiops=10` `413.69 TPS / 9.91 ms, 20.10 bg ops/s` (**전경 +10.9% & 배경 +15.9% 엄격 지배!**).
+2. **5종 이질적 `struct_ops` 정책군 실증:**
+   - **`AutoTailGuard` (무설정 폐루프 SLO AIMD, `rate_bps=0`, `target_slo=8 ms`만 지정):** `4,096 → 268.8 KiB/s` 자동 수렴(`ema_commit_ms = 6.15 ms`), **`438.05 TPS / 16.45 bg ops/s`** (`io.max wiops=4` 대비 배경 `1.92×`).
+   - **`AppAware-CompactionShield` (단일 cgroup 내 WAL inode 면제):** `io.max wiops=4` `1.25 TPS` → **`5.88 TPS` (`4.70×`)**.
+   - **`SyncShield` (`syncfs()` DoS 방어):** SQLite **`58.48 → 355.32 TPS (6.08×)`**, `syncfs()` `489 → 85` 억제.
+3. **Bug 2–8 커널 수정 검증:**
+   - **Bug 2 (Btrfs/4-FS):** `Btrfs` pre-run `delayed_refs` 집계로 `settle_ratio = 1.055` (`121.7 MiB` dirty / `128.5 MiB` settled) 회복 및 TPS 역행 해소(`28.18 → 29.98 TPS, 1.06×`). `F2FS`는 `4.23×` TPS 달성(roll-forward `f2fs_fsync_node_pages` 경로 한계는 §7에 정직 명시).
+   - **Bug 3 & 4 (단일 회수형 `u16` 슬롯 + 조상 상속 + 락-프리 배열):** `jbd2/checkpoint.c`에서 `meta_ext_charge_dirty_slot()`으로 해시맵 락 중첩 완전 제거; 5,000회 임시 cgroup 사이클 `slot_alloc_fail = 0`; 자식 cgroup(`child_escape`) 탈옥 **`-97.0%`** (`530 → 16 ops/5s`) 차단.
+   - **Bug 5 (`io_uring`):** `io_issue_sqe()` `meta_ext_admit_enter/exit` 이중 입구 제어 차단 + `io_try_cancel()` `meta_ext_uring_cancel_one` 연동 + `-EAGAIN` 폴백.
+   - **Bug 7 (Tier B 유휴 RPO 워치독):** `s_meta_rpo_work` 900 ms 내 유휴 커밋 자동 플러시(`suppressed=1, idle_commits=1`) + 비-ext4 `META_FL_RPO_UNSUPPORTED` 가드 + `ext4_cross_rename` `new.inode` 핀.
+4. **4대 인과 절제 실험 (Gate V4):**
+   - **Ablation A (교차-컨텍스트 과금 필연성):** 2 MiB `delalloc` 이질 워크로드에서 `Provisional-Only` `14.52 TPS` → **`Full Cross-Context` `43.86 TPS` (`3.02×`!)**.
+   - **Ablation C (`G_coal` 단독 효과 분리):** Unprotected `51.70` vs `15 ms Coalescing (G_coal OFF)` `48.30` vs `G_coal ON (1,000/1,000 steered)` `48.92 KiB/op` — strict-POSIX 절감이 트랜잭션 병합에서 기인함을 정직하게 규명.
+   - **Ablation D (30초 라이브 `BPF_LINK_UPDATE` 핫스왑):** `t=10s, 20s` 2회 전환 중 **`449.98 TPS / 7.13 ms P99, 0 violations`**.
