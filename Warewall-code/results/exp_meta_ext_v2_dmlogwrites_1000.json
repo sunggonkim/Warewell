@@ -1,0 +1,14 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "rpo_ms": 500,
+  "dm_log_writes_entries": 338,
+  "flush_epochs": 35,
+  "fifo_replays": 35,
+  "adversarial_volatile_cache_replays": 965,
+  "total_replays": 1000,
+  "fsck_errors": 0,
+  "zero_byte_files": 0,
+  "corrupt_files": 0,
+  "max_committed_seq": 120,
+  "pass": true
+}

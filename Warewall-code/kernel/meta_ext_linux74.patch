@@ -23,6 +23,70 @@ index 8bc192923..4802160ea 100644
  	return add_delayed_ref(trans, generic_ref, extent_op, 0);
  }
  
+diff --git a/fs/btrfs/inode.c b/fs/btrfs/inode.c
+index 7ff440115..1bf5dc4e6 100644
+--- a/fs/btrfs/inode.c
++++ b/fs/btrfs/inode.c
+@@ -9,6 +9,7 @@
+ #include <linux/file.h>
+ #include <linux/filelock.h>
+ #include <linux/fs.h>
++#include <linux/meta_ext.h>
+ #include <linux/fs_struct.h>
+ #include <linux/pagemap.h>
+ #include <linux/highmem.h>
+@@ -3414,11 +3415,18 @@ int btrfs_finish_one_ordered(struct btrfs_ordered_extent *ordered_extent)
+ 
+ int btrfs_finish_ordered_io(struct btrfs_ordered_extent *ordered)
+ {
++	u64 saved_cgid = current->meta_ext_wbc_cgid;
++	int ret;
++
++	if (meta_ext_enabled() && ordered->meta_cgid)
++		current->meta_ext_wbc_cgid = ordered->meta_cgid;
+ 	if (btrfs_is_zoned(ordered->inode->root->fs_info) &&
+ 	    !test_bit(BTRFS_ORDERED_IOERR, &ordered->flags) &&
+ 	    list_empty(&ordered->bioc_list))
+ 		btrfs_finish_ordered_zoned(ordered);
+-	return btrfs_finish_one_ordered(ordered);
++	ret = btrfs_finish_one_ordered(ordered);
++	current->meta_ext_wbc_cgid = saved_cgid;
++	return ret;
+ }
+ 
+ /* Generate data checksum for a single fs block, pointed to by @orig_iter. */
+diff --git a/fs/btrfs/ordered-data.c b/fs/btrfs/ordered-data.c
+index df74c75d6..bc99a1007 100644
+--- a/fs/btrfs/ordered-data.c
++++ b/fs/btrfs/ordered-data.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/slab.h>
++#include <linux/meta_ext.h>
+ #include <linux/blkdev.h>
+ #include <linux/writeback.h>
+ #include <linux/sched/mm.h>
+@@ -208,6 +209,7 @@ static struct btrfs_ordered_extent *alloc_ordered_extent(
+ 	entry->compress_type = compress_type;
+ 	entry->truncated_len = (u64)-1;
+ 	entry->qgroup_rsv = qgroup_rsv;
++	entry->meta_cgid = meta_ext_enabled() ? meta_ext_current_cgid() : 0;
+ 	entry->flags = flags;
+ 	refcount_set(&entry->refs, 1);
+ 	init_waitqueue_head(&entry->wait);
+diff --git a/fs/btrfs/ordered-data.h b/fs/btrfs/ordered-data.h
+index 8d5d5ba1e..484345bb5 100644
+--- a/fs/btrfs/ordered-data.h
++++ b/fs/btrfs/ordered-data.h
+@@ -115,6 +115,7 @@ struct btrfs_ordered_extent {
+ 	u64 disk_bytenr;
+ 	u64 disk_num_bytes;
+ 	u64 offset;
++	u64 meta_cgid; /* meta_ext (T4) ordered_io cgroup propagation */
+ 
+ 	/* number of bytes that still need writing */
+ 	u64 bytes_left;
 diff --git a/fs/btrfs/transaction.c b/fs/btrfs/transaction.c
 index 232f56304..a52feea49 100644
 --- a/fs/btrfs/transaction.c
@@ -51,7 +115,7 @@ index 232f56304..a52feea49 100644
  	spin_lock(&fs_info->trans_lock);
  	list_del_init(&cur_trans->list);
 diff --git a/fs/btrfs/tree-log.c b/fs/btrfs/tree-log.c
-index a209d5e15..324a86e92 100644
+index a209d5e15..84472e91f 100644
 --- a/fs/btrfs/tree-log.c
 +++ b/fs/btrfs/tree-log.c
 @@ -4,6 +4,7 @@
@@ -69,7 +133,7 @@ index a209d5e15..324a86e92 100644
 +	if (!ret && meta_ext_enabled() && fs_info->fs_devices &&
 +	    fs_info->fs_devices->latest_dev) {
 +		u64 tseq = (u64)trans->transid * 1024ULL + (u64)(log_transid & 1023);
-+		u64 lbytes = (u64)fs_info->nodesize * 2ULL;
++		u64 lbytes = (u64)fs_info->nodesize * 16ULL;
 +
 +		meta_ext_charge_dirty(meta_ext_current_cgid(),
 +				      fs_info->fs_devices->latest_dev->bdev,
@@ -133,7 +197,7 @@ index 2999c2cc8..35ab25e61 100644
  		ret = ext4_fsync_nojournal(file, start, end, datasync,
  					   &needs_barrier);
 diff --git a/fs/ext4/ialloc.c b/fs/ext4/ialloc.c
-index 3f24063d5..d5262475c 100644
+index 3f24063d5..f9086ddf8 100644
 --- a/fs/ext4/ialloc.c
 +++ b/fs/ext4/ialloc.c
 @@ -21,6 +21,7 @@
@@ -144,7 +208,7 @@ index 3f24063d5..d5262475c 100644
  #include <linux/blkdev.h>
  #include <linux/cred.h>
  #include <kunit/static_stub.h>
-@@ -1096,6 +1097,28 @@ struct inode *__ext4_new_inode(const struct mnt_idmap *idmap,
+@@ -1096,6 +1097,33 @@ struct inode *__ext4_new_inode(const struct mnt_idmap *idmap,
  		goto got_group;
  	}
  
@@ -153,19 +217,24 @@ index 3f24063d5..d5262475c 100644
 +
 +		current->meta_ext_locality_hint = 0;
 +		if (!S_ISDIR(mode) && ngroups > 1) {
-+			ext4_group_t coal_grp = (loc_hint - 1) % ngroups;
-+			struct ext4_group_desc *cgdp;
++			ext4_group_t base_grp = ((loc_hint - 1) * 17U) % ngroups;
++			u32 probe;
 +
-+			cgdp = ext4_get_group_desc(sb, coal_grp, NULL);
-+			if (cgdp &&
-+			    ext4_free_inodes_count(sb, cgdp) >
-+			    EXT4_INODES_PER_GROUP(sb) / 7 &&
-+			    ext4_free_group_clusters(sb, cgdp) >
-+			    EXT4_CLUSTERS_PER_GROUP(sb) / 7) {
-+				group = coal_grp;
-+				ret2 = 0;
-+				__meta_ext_count_locality();
-+				goto got_group;
++			for (probe = 0; probe < min_t(u32, ngroups, 64U); probe++) {
++				ext4_group_t coal_grp = (base_grp + probe) % ngroups;
++				struct ext4_group_desc *cgdp;
++
++				cgdp = ext4_get_group_desc(sb, coal_grp, NULL);
++				if (cgdp &&
++				    ext4_free_inodes_count(sb, cgdp) >
++				    EXT4_INODES_PER_GROUP(sb) / 7 &&
++				    ext4_free_group_clusters(sb, cgdp) >
++				    EXT4_CLUSTERS_PER_GROUP(sb) / 7) {
++					group = coal_grp;
++					ret2 = 0;
++					__meta_ext_count_locality();
++					goto got_group;
++				}
 +			}
 +		}
 +	}
@@ -224,6 +293,34 @@ index 07a62d856..0164e91d3 100644
  	trace_ext4_writepages_result(inode, wbc, ret, nr - wbc->nr_to_write);
  	ext4_writepages_up_read(sb, alloc_ctx);
  
+diff --git a/fs/ext4/mballoc.c b/fs/ext4/mballoc.c
+index 81a4f4590..33ee0d3d1 100644
+--- a/fs/ext4/mballoc.c
++++ b/fs/ext4/mballoc.c
+@@ -14,6 +14,7 @@
+ #include <linux/log2.h>
+ #include <linux/module.h>
+ #include <linux/slab.h>
++#include <linux/meta_ext.h>
+ #include <linux/nospec.h>
+ #include <linux/backing-dev.h>
+ #include <linux/freezer.h>
+@@ -3007,6 +3008,15 @@ ext4_mb_regular_allocator(struct ext4_allocation_context *ac)
+ 
+ 	BUG_ON(ac->ac_status == AC_STATUS_FOUND);
+ 
++	/*
++	 * meta_ext Tier A (G_coal): keep small-file data extents aligned to the
++	 * coalesce block group chosen for the inode in __ext4_new_inode().
++	 */
++	if (meta_ext_enabled() && ac->ac_inode && ac->ac_g_ex.fe_len <= 16 &&
++	    unlikely(current->meta_ext_locality_hint > 0)) {
++		ac->ac_g_ex.fe_group = EXT4_I(ac->ac_inode)->i_block_group;
++	}
++
+ 	/* first, try the goal */
+ 	err = ext4_mb_find_by_goal(ac, &e4b);
+ 	if (err || ac->ac_status == AC_STATUS_FOUND)
 diff --git a/fs/ext4/namei.c b/fs/ext4/namei.c
 index b2753daad..332b30fea 100644
 --- a/fs/ext4/namei.c
@@ -338,6 +435,34 @@ index 5c5b45d3c..ca31327e3 100644
  	}
  
  	f2fs_restore_inmem_curseg(sbi);
+diff --git a/fs/f2fs/gc.c b/fs/f2fs/gc.c
+index 5b948c92f..1c15de79a 100644
+--- a/fs/f2fs/gc.c
++++ b/fs/f2fs/gc.c
+@@ -6,6 +6,7 @@
+  *             http://www.samsung.com/
+  */
+ #include <linux/fs.h>
++#include <linux/meta_ext.h>
+ #include <linux/module.h>
+ #include <linux/init.h>
+ #include <linux/f2fs_fs.h>
+@@ -1961,8 +1962,14 @@ static int do_garbage_collect(struct f2fs_sb_info *sbi,
+ 
+ 	blk_finish_plug(&plug);
+ 
+-	if (migrated)
++	if (migrated) {
+ 		stat_inc_gc_sec_count(sbi, data_type, gc_type);
++		if (meta_ext_enabled() && sbi->sb && sbi->sb->s_bdev)
++			meta_ext_charge_dirty(1, sbi->sb->s_bdev,
++					      cur_cp_version(F2FS_CKPT(sbi)),
++					      (u64)migrated * sbi->blocksize,
++					      META_FL_FS_GC);
++	}
+ 
+ 	return seg_freed;
+ }
 diff --git a/fs/f2fs/node.c b/fs/f2fs/node.c
 index 44f94000d..4e43f2bce 100644
 --- a/fs/f2fs/node.c
@@ -689,7 +814,7 @@ index 4b13999c1..fa35c8993 100644
  
  #define OVL_WORKDIR_NAME "work"
 diff --git a/fs/read_write.c b/fs/read_write.c
-index 473401fb6..5ed56630c 100644
+index 473401fb6..18251446f 100644
 --- a/fs/read_write.c
 +++ b/fs/read_write.c
 @@ -20,6 +20,7 @@
@@ -700,24 +825,39 @@ index 473401fb6..5ed56630c 100644
  #include <linux/filelock.h>
  #include "internal.h"
  
-@@ -660,6 +661,13 @@ ssize_t vfs_write(struct file *file, const char __user *buf, size_t count, loff_
+@@ -660,6 +661,17 @@ ssize_t vfs_write(struct file *file, const char __user *buf, size_t count, loff_
  		return ret;
  	if (count > MAX_RW_COUNT)
  		count =  MAX_RW_COUNT;
++	bool meta_guarded = false;
++
 +	if (meta_ext_enabled() &&
 +	    unlikely(file->f_flags & (O_SYNC | O_DSYNC | O_DIRECT))) {
 +		struct inode *inode = file_inode(file);
 +
 +		meta_ext_pre_admit_sb(inode->i_sb, META_OP_DIRECT_SYNC_IO, 0,
 +				      inode->i_ino, count, NULL);
++		current->meta_ext_admitted_depth++;
++		meta_guarded = true;
 +	}
  	file_start_write(file);
  	if (file->f_op->write)
  		ret = file->f_op->write(file, buf, count, pos);
-@@ -1033,6 +1041,15 @@ static ssize_t vfs_writev(struct file *file, const struct iovec __user *vec,
+@@ -673,6 +685,8 @@ ssize_t vfs_write(struct file *file, const char __user *buf, size_t count, loff_
+ 	}
+ 	inc_syscw(current);
+ 	file_end_write(file);
++	if (meta_guarded)
++		current->meta_ext_admitted_depth--;
+ 	return ret;
+ }
+ 
+@@ -1033,6 +1047,19 @@ static ssize_t vfs_writev(struct file *file, const struct iovec __user *vec,
  	if (ret < 0)
  		goto out;
  
++	bool meta_guarded = false;
++
 +	if (meta_ext_enabled() &&
 +	    unlikely((file->f_flags & (O_SYNC | O_DSYNC | O_DIRECT)) ||
 +		     (flags & (RWF_SYNC | RWF_DSYNC)))) {
@@ -725,11 +865,22 @@ index 473401fb6..5ed56630c 100644
 +
 +		meta_ext_pre_admit_sb(inode->i_sb, META_OP_DIRECT_SYNC_IO, 0,
 +				      inode->i_ino, tot_len, NULL);
++		current->meta_ext_admitted_depth++;
++		meta_guarded = true;
 +	}
 +
  	file_start_write(file);
  	if (file->f_op->write_iter)
  		ret = do_iter_readv_writev(file, &iter, pos, WRITE, flags);
+@@ -1041,6 +1068,8 @@ static ssize_t vfs_writev(struct file *file, const struct iovec __user *vec,
+ 	if (ret > 0)
+ 		fsnotify_modify(file);
+ 	file_end_write(file);
++	if (meta_guarded)
++		current->meta_ext_admitted_depth--;
+ out:
+ 	kfree(iov);
+ 	return ret;
 diff --git a/fs/sync.c b/fs/sync.c
 index 4a84dd837..34661c949 100644
 --- a/fs/sync.c

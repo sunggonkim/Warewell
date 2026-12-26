@@ -1,0 +1,28 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "j7_zeroxattr_vs_wiops4": {
+    "unprotected": {
+      "mode": "unprotected",
+      "sqlite_tps": 158.33,
+      "sqlite_p99_ms": 13.27,
+      "zx_ops_s": 195.4,
+      "host_mibs": 5.396
+    },
+    "iomax_wiops4": {
+      "mode": "iomax_wiops4",
+      "sqlite_tps": 156.87,
+      "sqlite_p99_ms": 12.91,
+      "zx_ops_s": 195.1,
+      "host_mibs": 5.371
+    },
+    "meta_ext_tailguard": {
+      "mode": "meta_ext_tailguard",
+      "sqlite_tps": 475.53,
+      "sqlite_p99_ms": 7.28,
+      "zx_ops_s": 20.5,
+      "host_mibs": 5.549
+    },
+    "tps_gain_vs_wiops4": 3.03,
+    "pass": true
+  }
+}

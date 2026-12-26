@@ -1,0 +1,107 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "duration_s": 20,
+  "calib_model": "179:0 model=linear ctrl=user rbps=83352883 rseqiops=635 rrandiops=4309 wbps=17644307 wseqiops=134 wrandiops=735 flushiops=218",
+  "j7_pareto_baselines": [
+    {
+      "label": "unprotected",
+      "tps": 111.11,
+      "p50_ms": 7.91,
+      "p99_ms": 45.74,
+      "host_mibs": 7.51,
+      "atom_ops_s": 41.25,
+      "mqtt_ops_s": 65.4,
+      "total_bg_ops_s": 106.65
+    },
+    {
+      "label": "iocost_flushiops_218",
+      "tps": 135.79,
+      "p50_ms": 5.87,
+      "p99_ms": 22.28,
+      "host_mibs": 7.667,
+      "atom_ops_s": 36.25,
+      "mqtt_ops_s": 59.9,
+      "total_bg_ops_s": 96.15
+    },
+    {
+      "label": "bfq_iomax_350K",
+      "tps": 289.25,
+      "p50_ms": 1.45,
+      "p99_ms": 18.35,
+      "host_mibs": 6.725,
+      "atom_ops_s": 22.1,
+      "mqtt_ops_s": 39.0,
+      "total_bg_ops_s": 61.1
+    },
+    {
+      "label": "iomax_350K_wiops4",
+      "tps": 518.42,
+      "p50_ms": 1.31,
+      "p99_ms": 6.97,
+      "host_mibs": 5.809,
+      "atom_ops_s": 4.1,
+      "mqtt_ops_s": 4.0,
+      "total_bg_ops_s": 8.1
+    },
+    {
+      "label": "iomax_350K_wiops10",
+      "tps": 446.36,
+      "p50_ms": 1.4,
+      "p99_ms": 8.82,
+      "host_mibs": 6.051,
+      "atom_ops_s": 10.05,
+      "mqtt_ops_s": 10.1,
+      "total_bg_ops_s": 20.15
+    },
+    {
+      "label": "iomax_350K_wiops20",
+      "tps": 302.86,
+      "p50_ms": 1.6,
+      "p99_ms": 16.92,
+      "host_mibs": 6.123,
+      "atom_ops_s": 19.75,
+      "mqtt_ops_s": 19.9,
+      "total_bg_ops_s": 39.65
+    },
+    {
+      "label": "meta_ext_tailguard_350K",
+      "tps": 519.55,
+      "p50_ms": 1.28,
+      "p99_ms": 6.89,
+      "host_mibs": 5.596,
+      "atom_ops_s": 2.85,
+      "mqtt_ops_s": 2.9,
+      "total_bg_ops_s": 5.75
+    },
+    {
+      "label": "meta_ext_wearbudget_A_350K",
+      "tps": 528.55,
+      "p50_ms": 1.29,
+      "p99_ms": 6.95,
+      "host_mibs": 5.648,
+      "atom_ops_s": 2.25,
+      "mqtt_ops_s": 3.0,
+      "total_bg_ops_s": 5.25
+    },
+    {
+      "label": "meta_ext_wearbudget_B_350K",
+      "tps": 493.34,
+      "p50_ms": 1.31,
+      "p99_ms": 7.04,
+      "host_mibs": 5.332,
+      "atom_ops_s": 7.4,
+      "mqtt_ops_s": 6.95,
+      "total_bg_ops_s": 14.35
+    },
+    {
+      "label": "meta_ext_elasticfair_350K",
+      "tps": 424.42,
+      "p50_ms": 1.51,
+      "p99_ms": 7.16,
+      "host_mibs": 5.509,
+      "atom_ops_s": 7.95,
+      "mqtt_ops_s": 10.1,
+      "total_bg_ops_s": 18.05
+    }
+  ]
+}

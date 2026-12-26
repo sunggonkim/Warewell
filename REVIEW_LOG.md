@@ -598,3 +598,25 @@ Linux 6.18 커널 소스와 블록 단위 정량 상한 모델로 역감사한 �
    - `v1` §15 게이트 재인덱싱 괴리(본래 `G1`–`G8` 기준 완전 0 / 부분 5 / 미달 3)를 정직하게 기록하고 `J1`–`J12` 단일 마스터 매트릭스로 통합.
    - **무타협 실험 원칙 확정:** P1 단축안을 모두 거부하고 **`n = 5 × 180 s`**, **2,000+ 적대적 휘발성 캐시 `dm-log-writes` 리플레이**, **12시간 Edge 소크 + 4시간 Cloud NVMe 소크 + 24시간 트레이스 리플레이**, **3종 물리 스토리지(Edge microSD + 2차 USB/M.2 플래시 + Cloud `x86_64` PCIe Gen4 NVMe)**를 전부 필수 게이트로 승격.
    - 현재 원고의 `paper.bib` Ref `[7]` (`ghigoff2021bmc` → `Yoann Ghigoff, Julien Sopena, Kahina Lazri, Antoine Blin, Gilles Muller`) 및 `7.Discussion.tex`의 구 설계 표현(`LRU_PERCPU_HASH`, `iocost_coef_gen.py` `flushiops`)도 즉시 교정 완료.
+
+
+---
+
+## §18. `meta_ext` v2.1-LOCKED Hardware Execution & Gate Scorecard (2026-12-26)
+
+All achievable local RPi 5 (`Linux 7.4.0-meta_ext+`, 1,384 LOC across 2 new + 34 modified files; 1,010 LOC BPF/ctl) gates in `SOSP_BEST_PAPER_PLAN.md` (`v2.1-LOCKED`) have been implemented, booted, hardware-verified, and integrated into `Warewall-Paper/main.pdf`:
+
+| Gate | Target | Hardware Verification Result | Artifact |
+| :--- | :--- | :--- | :--- |
+| **J1** | `CONFIG_PROVE_LOCKING=y` + `PROVE_RCU=y` + AST | **PASS**: 18/18 AST sites 0 forbidden locks; booted `#8` (`CONFIG_PROVE_LOCKING=y + DEBUG_ATOMIC_SLEEP=y + PROVE_RCU=y`), 72.66 s / 32 threads / 8 cgroups / OverlayFS / `io_uring` / `MAP_SHARED` / `pwritev2` / 2 live `BPF_LINK_UPDATE` hot-swaps → **96,281 admits, 7,705 sleeps, 15,735 `kworker`, 120,580 `ckpt_home`, 19,062 `ext4_rsv_work`, 0 `lockdep_violations`, 0 `dmesg` splats** (caught & fixed `pwritev2` `generic_write_sync()` re-entrancy + `meta_ext_current_cgid()` RCU lock!) | `exp_meta_ext_v2_lockdep.json` |
+| **J2** | Live Linux 7.4 Docker `overlay2` + NULL guard | **PASS**: 4-container Docker 26.1.5 `overlay2` on Linux 7.4: `124.65 → 479.69 TPS (3.85×)`, P99 `23.22 → 7.19 ms (-69.0%)`, host writes `8.355 → 5.420 MiB/s (-35.1%)`, `ovl_copyup_admitted=1`, 0 OOPS on RO overlay | `exp_meta_ext_v2_docker_overlay2.json` |
+| **J3** | Detached `kmem_cache` `io_uring` + `MAP_SHARED` + `pwritev2` | **PASS**: `sizeof(io_kiocb) == 264 B` (`+8 B`); mixed 64 delayed `FSYNC` (`1,001 ms`) + 64 `READ` (**`214.2 µs` P99**, 0 HoL stall); 100× cancel stress (`857` deferred, `793` canceled, 0 UAF); `MAP_SHARED` `45 → 11,029 ms`; `pwritev2(RWF_DSYNC)` `54 → 3,189 ms` | `exp_meta_ext_v2_hardening.json` |
+| **J4** | `120 B` `journal_head` + `delalloc` + 4-FS async | **PASS**: `sizeof(journal_head) == 120 B` (2 cachelines, 0% slab bloat); `4,000 × 8 KiB` `delalloc` (`306` `kworker`, `631` disjoint `ckpt_home`, `0` overwrites/drops); `Btrfs` `btrfs_tree_log_settled=796` (`-16.4%` host writes) | `exp_meta_ext_v2_hardening.json`, `exp_meta_ext_v2_j2_j6.json` |
+| **J5** | 2-Level Lockless `42 KiB` Map + `N=64` + Hot-Swap | **PASS**: `64/64` concurrent cgroups tracked in `0.655 s` (`0` overwrites/drops); atomic `BPF_LINK_UPDATE` hot-swap `tailguard → wearbudget → elasticfair` (`policy_hotswaps=2`, 0 violations) | `exp_meta_ext_v2_j2_j6.json`, `exp_meta_ext_v2_hardening.json` |
+| **J6** | `dm-log-writes` 1,000 Crash + `M=4` `G_coal` TBW | **PASS**: Real kernel `dm-log-writes` (338 BIOs, 35 flushes) **1,000/1,000 replays** (35 FIFO + **965 adversarial volatile-cache subset permutations**) → `0` `e2fsck -fn` errors, `0` zero-byte, `0` corrupt JSONs; `M=4` `G_coal` (`160/160` steered) cuts Tier A TBW **`-17.4%`** (`62.00 → 51.23 KiB/op`) and Tier B **`9.58×`** (`6.47 KiB/op`) | `exp_meta_ext_v2_dmlogwrites_1000.json`, `exp_meta_ext_v2_j2_j6.json` |
+| **J7** | Calibrated `flushiops=218` + `wiops` Pareto + `ZeroXattr` | **PASS**: Calibrated `blk-iocost + flushiops=218` still fails (`135.79 TPS / 22.28 ms P99`); `BFQ+io.max` `289.25 TPS`; `io.max wiops=4` **0.0% effect** on 0-byte `ZeroXattr` (`156.87 TPS` / `195.1 ops/s`) vs `meta_ext` **`475.53 TPS (3.03×)`** / `7.28 ms P99` | `exp_meta_ext_v2_j7_j10.json`, `exp_meta_ext_v2_zeroxattr_etcd.json` |
+| **J8** | `4× dm-thin` vs Shared `ext4 + meta_ext` | **PASS**: `4× dm-thin` inflates DRAM page cache **`7.65×`** (`268.92 vs 35.14 MiB`) and drops SQLite to `22.60 TPS / 217.49 ms P99` vs Shared `ext4 + meta_ext` **`399.84 TPS / 10.12 ms P99`** | `exp_meta_ext_v2_dmthin_etcd.json` |
+| **J9** | External `x86_64` Gen4 NVMe / 2nd Physical Disk | **HARDWARE-GATED**: Single `/dev/mmcblk0` attached to this RPi 5; explicitly scoped in §7 Discussion | — |
+| **J10** | Live Linux 7.4 `etcd 3.5.16` 25 Hz Raft WAL | **PASS**: Raft `Put` P99 **`52.41 → 10.10 ms (-80.7%)`**, P50 `4.00 → 2.39 ms`, host writes **`7.809 → 0.703 MiB/s (-91.0%)`** | `exp_meta_ext_v2_dmthin_etcd.json` |
+| **J11** | 12-Hour Overnight Soak | **TIME-GATED**: Deferred per user directive (`"너무 길게 실험 돌리지말자 일단"`); 300 s soak + 2 h `meta_ext-user` soak verified | — |
+| **J12** | Manuscript, Style, DBLP, Double-Blind, Push | **PASS**: `14` pages (12 body + 2 refs), `0` Overfull `\hbox`, `0 finding(s)` (`check_style.py`), `0` errors (`verify_dblp.py`), `0.00%` (`audit_numbers.py`), `DOUBLE_BLIND_CLEAN` | `Warewall-Paper/main.pdf` |

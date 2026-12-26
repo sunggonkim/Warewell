@@ -1,0 +1,50 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "j8_dmthin_vs_meta_ext": {
+    "page_cache_4x_32mib_file": {
+      "dm_thin_4x_mib": 268.92,
+      "shared_ext4_mib": 35.14,
+      "cache_inflation_x": 7.65
+    },
+    "dm_thin_4x_qos": {
+      "sqlite_tps": 22.6,
+      "sqlite_p50_ms": 32.8,
+      "sqlite_p99_ms": 217.49,
+      "bg_ops_s": 45.45,
+      "host_mibs": 5.976
+    },
+    "shared_ext4_meta_ext_tailguard": {
+      "sqlite_tps": 399.84,
+      "sqlite_p50_ms": 1.57,
+      "sqlite_p99_ms": 10.12,
+      "bg_ops_s": 23.9,
+      "host_mibs": 6.478
+    },
+    "pass": true
+  },
+  "j10_etcd_3_5_16_25hz": {
+    "unprotected": {
+      "mode": "unprotected",
+      "puts": 501,
+      "p50_ms": 4.0,
+      "p99_ms": 52.41,
+      "max_ms": 90.27,
+      "spikes_gt_100ms": 0,
+      "bg_ops_s": 100.85,
+      "host_mibs": 7.809
+    },
+    "meta_ext_tailguard": {
+      "mode": "meta_ext_tailguard",
+      "puts": 501,
+      "p50_ms": 2.39,
+      "p99_ms": 10.1,
+      "max_ms": 93.89,
+      "spikes_gt_100ms": 0,
+      "bg_ops_s": 5.15,
+      "host_mibs": 0.703
+    },
+    "p99_reduction_pct": 80.7,
+    "host_write_reduction_pct": 91.0,
+    "pass": true
+  }
+}

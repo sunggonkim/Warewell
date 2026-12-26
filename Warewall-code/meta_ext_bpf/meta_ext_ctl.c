@@ -137,12 +137,24 @@ int main(int argc, char **argv)
 		bpf_map_update_elem(bpf_map__fd(gcfg_map), &zero, &gcfg, BPF_ANY);
 	}
 
-	/* Populate tenant_cfg_map */
-	struct bpf_map *tcfg_map = bpf_object__find_map_by_name(obj, "tenant_cfg_map");
-	if (tcfg_map) {
-		int fd = bpf_map__fd(tcfg_map);
-		for (int i = 0; i < nr_tenants; i++)
-			bpf_map_update_elem(fd, &tenants[i].cgid, &tenants[i].cfg, BPF_ANY);
+	/* Populate 2-level slot maps: cgid_to_slot_map -> tenant_cfg_slots[1..N] */
+	struct bpf_map *c2s_map = bpf_object__find_map_by_name(obj, "cgid_to_slot_map");
+	struct bpf_map *tcfg_map = bpf_object__find_map_by_name(obj, "tenant_cfg_slots");
+	struct bpf_map *gst_init_map = bpf_object__find_map_by_name(obj, "global_state_map");
+	if (c2s_map && tcfg_map) {
+		int c2s_fd = bpf_map__fd(c2s_map);
+		int cfg_fd = bpf_map__fd(tcfg_map);
+		for (int i = 0; i < nr_tenants; i++) {
+			uint32_t slot = (uint32_t)(i + 1);
+			tenants[i].cfg.cgid = tenants[i].cgid;
+			bpf_map_update_elem(c2s_fd, &tenants[i].cgid, &slot, BPF_ANY);
+			bpf_map_update_elem(cfg_fd, &slot, &tenants[i].cfg, BPF_ANY);
+		}
+		if (gst_init_map) {
+			uint32_t zero = 0;
+			struct meta_global_state gst_init = { .next_slot = (uint32_t)nr_tenants };
+			bpf_map_update_elem(bpf_map__fd(gst_init_map), &zero, &gst_init, BPF_ANY);
+		}
 	}
 
 	/* Attach struct_ops map */
@@ -215,7 +227,7 @@ int main(int argc, char **argv)
 	FILE *fp = dump_json ? fopen(dump_json, "w") : stdout;
 	if (fp) {
 		struct bpf_map *gst_map = bpf_object__find_map_by_name(obj, "global_state_map");
-		struct bpf_map *tst_map = bpf_object__find_map_by_name(obj, "tenant_state_map");
+		struct bpf_map *tst_map = bpf_object__find_map_by_name(obj, "tenant_state_slots");
 		struct meta_global_state gst = {};
 		uint32_t zero = 0;
 		if (gst_map)
@@ -232,15 +244,14 @@ int main(int argc, char **argv)
 		fprintf(fp, "  \"tenants\": {\n");
 		if (tst_map) {
 			int fd = bpf_map__fd(tst_map);
-			uint64_t key = 0, next_key = 0;
 			int first = 1;
-			while (bpf_map_get_next_key(fd, first ? NULL : &key, &next_key) == 0) {
+			for (uint32_t slot = 1; slot < META_MAX_SLOTS; slot++) {
 				struct meta_tenant_state st = {};
-				if (bpf_map_lookup_elem(fd, &next_key, &st) == 0) {
+				if (bpf_map_lookup_elem(fd, &slot, &st) == 0 && st.cgid != 0) {
 					if (!first)
 						fprintf(fp, ",\n");
-					fprintf(fp, "    \"%llu\": {\"dirty_bytes\": %llu, \"kworker_bytes\": %llu, \"ckpt_home_bytes\": %llu, \"committed_bytes\": %llu, \"admit_calls\": %llu, \"delayed_calls\": %llu, \"delay_ns_total\": %llu, \"rpo_suppressed\": %llu}",
-						(unsigned long long)next_key,
+					fprintf(fp, "    \"%llu\": {\"slot\": %u, \"dirty_bytes\": %llu, \"kworker_bytes\": %llu, \"ckpt_home_bytes\": %llu, \"committed_bytes\": %llu, \"admit_calls\": %llu, \"delayed_calls\": %llu, \"delay_ns_total\": %llu, \"rpo_suppressed\": %llu}",
+						(unsigned long long)st.cgid, slot,
 						(unsigned long long)st.dirty_bytes_total,
 						(unsigned long long)st.kworker_bytes_total,
 						(unsigned long long)st.ckpt_home_bytes_total,
@@ -251,7 +262,6 @@ int main(int argc, char **argv)
 						(unsigned long long)st.rpo_suppressed);
 					first = 0;
 				}
-				key = next_key;
 			}
 		}
 		fprintf(fp, "\n  }\n}\n");

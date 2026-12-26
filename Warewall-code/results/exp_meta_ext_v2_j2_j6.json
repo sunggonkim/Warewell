@@ -1,0 +1,58 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "j5_n64": {
+    "n_cgroups": 64,
+    "active_tracked_cgroups": 64,
+    "elapsed_s": 0.655,
+    "total_commits": 7,
+    "ring_overwrites": 0,
+    "participant_drops": 0,
+    "pass": true
+  },
+  "j4_btrfs": {
+    "unprotected": {
+      "tps": 28.11,
+      "p99_ms": 85.12,
+      "bg_ops": 222,
+      "host_mib": 110.61,
+      "btrfs_tree_log_settled": 0
+    },
+    "tailguard": {
+      "tps": 26.84,
+      "p99_ms": 88.94,
+      "bg_ops": 212,
+      "host_mib": 92.49,
+      "btrfs_tree_log_settled": 796
+    },
+    "tps_gain": 0.95,
+    "pass": true
+  },
+  "j6_openloop_m4": {
+    "unprotected": {
+      "completed_ops": 160,
+      "elapsed_s": 1.24,
+      "phys_mib": 9.688,
+      "kib_per_op": 62.0,
+      "locality_steered": 0,
+      "rpo_suppressed": 0
+    },
+    "tierA_m4_gcoal": {
+      "completed_ops": 160,
+      "elapsed_s": 14.96,
+      "phys_mib": 8.004,
+      "kib_per_op": 51.23,
+      "locality_steered": 160,
+      "rpo_suppressed": 0
+    },
+    "tierB_m4_rpo500": {
+      "completed_ops": 160,
+      "elapsed_s": 2.14,
+      "phys_mib": 1.012,
+      "kib_per_op": 6.47,
+      "locality_steered": 160,
+      "rpo_suppressed": 306
+    },
+    "tierA_cut_pct": 17.4,
+    "tierB_reduction_x": 9.58
+  }
+}

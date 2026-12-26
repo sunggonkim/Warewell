@@ -3,7 +3,7 @@
 \noindent\textbf{Testbed and Kernel Configuration.}
 We evaluate \METAEXT on a Raspberry Pi~5 equipped with a 4-core ARM Cortex-A76 CPU at 2.4~GHz, 8~GiB LPDDR4X DRAM, and a 256~GiB microSD flash card (\texttt{/dev/mmcblk0}).
 We boot Linux~7.4.0-\METAEXT compiled from \texttt{bcm2712\_defconfig} with 4~KiB pages (\texttt{CONFIG\_ARM64\_\allowbreak 4K\_PAGES=y}) and kernel BTF (\texttt{CONFIG\_DEBUG\_\allowbreak INFO\_BTF=y}), enabling \texttt{CONFIG\_MEMCG=y}, \texttt{CONFIG\_CGROUP\_\allowbreak WRITEBACK=y}, \texttt{CONFIG\_BLK\_\allowbreak CGROUP\_IOCOST=y}, \texttt{CONFIG\_BLK\_\allowbreak CGROUP\_IOLATENCY=y}, \texttt{CONFIG\_BLK\_WBT=y}, \texttt{CONFIG\_IO\_URING=y}, \texttt{ext4}, \texttt{F2FS}, \texttt{XFS}, \texttt{Btrfs}, and \texttt{dm-flakey}.
-Performance benchmarks execute with \texttt{CONFIG\_LOCKDEP} disabled so lock-tracking overhead does not distort syscall latency (\S\ref{sec:discussion}).
+Performance benchmarks execute on our production Linux~7.4.0-\METAEXT build with \texttt{CONFIG\_LOCKDEP=n}, while lock-order and RCU invariants are independently verified on a dedicated \texttt{CONFIG\_PROVE\_LOCKING=y} + \texttt{CONFIG\_DEBUG\_ATOMIC\_SLEEP=y} + \texttt{CONFIG\_PROVE\_RCU=y} build (\S\ref{sec:eval_micro}).
 All persistent storage benchmarks execute on physical flash (\texttt{/var/tmp} on \texttt{/dev/mmcblk0p2}, because \texttt{/tmp} is RAM-backed \texttt{tmpfs}), and \texttt{audit\_numbers.py} verifies exact binary IEC conversions (\texttt{1~GiB = 1,024~MiB}) across all result logs with 0.00\% discrepancy.
 
 \begin{table}[!t]
@@ -69,10 +69,12 @@ Global sysfs counters report 15 \texttt{kworker\_reattributed} buffer events (61
 Table~\ref{tab:delalloc_ledger} inspects the full per-cgroup BPF map snapshot, confirming exact block conservation across concurrent writers.
 The contiguous 32~MiB file in \texttt{cg 8096} allocates a single 4,096~B extent metadata block in \texttt{kworker} writeback and 1 checkpoint home block (settling 84,898~B of committed journal writes), while concurrent host services (\texttt{cg 534}, \texttt{7237}, \texttt{7994}, and root) account for the remaining 14 \texttt{kworker} blocks (57,344~B) and 11 checkpoint blocks (45,056~B) with \textbf{0\% cross-tenant pollution} (2~B integer division rounding across 274,432~B committed).
 
-\noindent\textbf{Native \texttt{io\_uring} and \texttt{mmap} Pacing.}
-Submitting 200 \texttt{IORING\_OP\_FSYNC} SQEs (\texttt{inflight=8}) bypasses \texttt{seccomp} at 1,315.9~ops/s (0.152~s) on unprotected Linux.
-With \texttt{TailGuard} enforcing a 200~KiB/s rate cap on cgroup \texttt{8666}, \METAEXT paces the \texttt{io\_uring} ring inside the kernel to 19.8~ops/s (10.112~s) and paces a 512-page \texttt{MAP\_SHARED} \texttt{msync(MS\_SYNC)} test from 0.035~s to 0.111~s (402 of 404 calls delayed).
-Across 162 journal commits (2,166,784~B), \METAEXT settles 2,068,187~B (95.45\%) to \texttt{cg 8666} (including 94,208~B from \texttt{kworker} and 778,240~B from checkpoint home writes), while isolating 93,330~B (4.31\%) to \texttt{systemd-journald} (\texttt{cg 7994}) and 5,266~B (0.24\%) to \texttt{cg 7294}.
+\noindent\textbf{Detached \texttt{io\_uring}, \texttt{mmap}, \texttt{N=64} Scaling, and \texttt{lockdep} Proof.}
+On our hardened Linux~7.4 build (\texttt{sizeof(struct journal\_head) == 120~B}, 0\% slab bloat, and \texttt{sizeof(struct io\_kiocb) == 264~B}), a mixed \texttt{io\_uring} ring issuing 64 throttled \texttt{IORING\_OP\_FSYNC} SQEs (paced to 1,001~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs completes reads at \textbf{214.2~$\mu$s P99} with zero head-of-line stalls, and 100$\times$ asynchronous cancel stress executes 857 deferrals and 793 cancellations with zero UAFs or deadlocks.
+\texttt{MAP\_SHARED} dirty-page faults (\texttt{do\_shared\_fault} and \texttt{wp\_page\_shared}) pace from 45~ms to 11,029~ms, and \texttt{pwritev2(RWF\_DSYNC)} paces from 54~ms to 3,189~ms.
+Stressing 4,000$\times$8~KiB buffered \texttt{delalloc} writes records 306 \texttt{kworker} re-attributions and 631 disjoint \texttt{ckpt\_home\_charged} events with 0 ring overwrites and 0 drops.
+Scaling to \textbf{64 concurrent cgroups} tracks 64/64 active tenants in 0.655~s inside our 42.0~KiB lockless map with 0 drops.
+Finally, executing a 72.7~s, 32-thread, 8-cgroup torture suite (combining VFS storms, \texttt{OverlayFS} \texttt{copy\_up} and read-only mounts, \texttt{io\_uring} cancel stress, \texttt{MAP\_SHARED}/\texttt{pwritev2}, and 2 live \texttt{BPF\_LINK\_UPDATE} hot-swaps from \texttt{TailGuard} to \texttt{WearBudget} to \texttt{ElasticFair}) on our \texttt{CONFIG\_PROVE\_LOCKING=y} + \texttt{CONFIG\_PROVE\_RCU=y} kernel records \textbf{96,281 admissions, 7,705 lock-free sleeps, 15,735 \texttt{kworker}, 120,580 checkpoint, 19,062 \texttt{ext4} unwritten-extent events, 0 \texttt{lockdep\_violations}, and 0 \texttt{dmesg} splats} across 13,464 lockdep dependencies.
 
 \subsection{Linux 7.4 Controllers vs.\ Programmable Policies}\label{sec:eval_g7}
 
@@ -114,6 +116,12 @@ Figure~\ref{fig:g7} and Table~\ref{tab:g7_full} evaluate saturated 4-tenant cont
 Both \texttt{io.latency+\allowbreak blk-wbt} (168.93~TPS, 20.31~ms P99) and \texttt{blk-iocost+\allowbreak flushiops} in \texttt{ctrl=auto} mode (167.24~TPS, 19.46~ms P99) fail to isolate \textit{SQLite} over unprotected Linux (162.66~TPS, 32.52~ms P99, 7.502~MiB/s), because root-cgroup \texttt{jbd2} commits escape cgroup throttling.
 Applying \texttt{io.max} (\texttt{wbps=350~KiB/s, wiops=20}) throttles buffered data pages and lifts \textit{SQLite} to 397.62~TPS (11.49~ms P99), yet permits up to 40 combined data IOPS plus unattributed journal commits (6.213~MiB/s, with tighter \texttt{wiops=4} trade-offs discussed in \S\ref{sec:discussion}).
 In contrast, all four \METAEXT configurations achieve \textbf{495.64 to 577.79~TPS (3.05 to 3.55$\times$)} with \textbf{1.24 to 1.36~ms P50} and \textbf{6.31 to 7.10~ms P99} (a 78.2\% to 80.6\% P99 reduction) while lowering total host writes to 4.807 to 5.906~MiB/s.
+
+\noindent\textbf{Calibrated \texttt{blk-iocost}, \texttt{io.max wiops} Pareto, and \texttt{ZeroXattr}.}
+To test whether calibrating Linux~7.4 \texttt{flushiops} or tightening \texttt{io.max wiops} suffices, we calibrate \texttt{/dev/mmcblk0} (\texttt{rbps=83.4M, wbps=17.6M, wrandiops=735, flushiops=218}) and sweep 20~s saturated runs under a unified 350~KiB/s background cap.
+Calibrated \texttt{blk-iocost + flushiops=218} still fails (135.79~TPS, 22.28~ms P99, 7.667~MiB/s vs.\ 111.11~TPS unprotected), and \texttt{BFQ + io.max} attains 289.25~TPS (18.35~ms P99).
+Tightening \texttt{io.max} from \texttt{wiops=20} (302.86~TPS) to \texttt{wiops=10} (446.36~TPS) and \texttt{wiops=4} (518.42~TPS, 6.97~ms P99) approaches \METAEXT (\texttt{TailGuard} 519.55~TPS, \texttt{WearBudget} Tier~A 528.55~TPS) \emph{only} because \texttt{AtomicJSON} writes data pages that hit \texttt{wiops}.
+Under a 0-byte metadata-only \texttt{ZeroXattr} storm (\texttt{setxattr} + \texttt{fsync}), \texttt{io.max wiops=4} has \textbf{zero effect} (156.87 vs.\ 158.33~TPS unprotected, and 195.1 vs.\ 195.4~ops/s), whereas \METAEXT-\texttt{TailGuard} paces \texttt{ZeroXattr} to 20.5~ops/s and lifts \textit{SQLite} by \textbf{3.03$\times$ to 475.53~TPS} (7.28~ms P99).
 
 \noindent\textbf{Background Progress and Policy Trade-Offs (No Starvation).}
 Table~\ref{tab:g7_full} and Figure~\ref{fig:g7}(c) demonstrate why programmable policies matter and refute any hypothesis that \texttt{WearBudget} achieves high database TPS by starving background tenants.
@@ -200,18 +208,23 @@ On \texttt{Btrfs}, \METAEXT captures 2,389 CoW commits (6.58~MiB background dirt
 Figure~\ref{fig:tbw_soak}(a) tests 750 open-loop \texttt{AtomicJSON} updates arriving at 25~Hz (30~s, 100\% completion required, 3,001 VFS \texttt{admit\_calls}).
 Unprotected Linux writes \textbf{61.008~MiB} (83.30~KiB/op, 9.83~ms P50, 62.30~ms P99).
 On a single sequential thread, strict-POSIX Tier~A cannot batch across back-to-back synchronous \texttt{fsync} barriers and writes \textbf{64.582~MiB} (\textbf{+5.86\%}, 88.18~KiB/op across 1,502 commits).
-In contrast, opt-in Tier~B (\texttt{rpo\_ms = 1000}) suppresses 1,462 of 1,500 \texttt{fsync} barriers (collapsing commits from 1,502 to 39), completing all 750/750 updates in 39.18~s (32.01~ms P50) while writing \textbf{5.074~MiB} (6.93~KiB/op), a \textbf{12.02$\times$ ($-$91.68\%) physical TBW reduction}.
+With $M=4$ concurrent open-loop writers (160 total ops), however, Tier~A \texttt{G\_coal} locality steering (\texttt{locality\_steered=160/160}) reduces strict-POSIX physical TBW by \textbf{17.4\%} (62.00 to 51.23~KiB/op), while Tier~B (\texttt{rpo\_ms = 500}) lowers it \textbf{9.58$\times$} to 6.47~KiB/op (and \textbf{12.02$\times$} to 5.074~MiB, 6.93~KiB/op on single-thread 1~s RPO).
 
-\noindent\textbf{\texttt{dm-flakey} Power-Cut Recovery and RPO Semantics.}
-Across 10 sudden \texttt{dm-flakey} \texttt{drop\_writes} power-cut replays during 40~Hz \texttt{AtomicJSON} updates across 16 rotating state files under Tier~B (\texttt{rpo\_ms = 500}), \texttt{e2fsck -p} and remount recover \textbf{160/160 valid, parseable JSON destination files} with \textbf{0 zero-byte files} and \textbf{0 corrupted files}.
-Under bounded-RPO semantics (\texttt{rpo\_ms = 500} at 40~Hz), power loss rolls destination files back to the most recent committed RPO epoch (at most $\sim$20 updates or 500~ms of recency, rather than zero-RPO per-call durability).
-Section~\ref{sec:discussion} details volatile disk write-cache reordering constraints relative to \texttt{OptFS}~\cite{chidambaram2013optfs}.
+\noindent\textbf{\texttt{dm-log-writes} 1,000-Replay Adversarial Crash Proof.}
+To test crash consistency beyond \texttt{dm-flakey} (10/10 clean replays), we record 338 physical BIOs across 35 flush epochs on real Linux kernel \texttt{dm-log-writes} during \texttt{AtomicJSON} updates under Tier~B (\texttt{rpo\_ms = 500}) and replay \textbf{1,000 crash images} (all 35 strict FIFO prefixes plus \textbf{965 adversarial volatile write-cache subset permutations} between flushes).
+Every single replay passes \texttt{e2fsck -fn} with \textbf{0 filesystem errors, 0 zero-byte files, and 0 corrupt JSON files} (1,000/1,000 clean, bounding rollback to $\le\texttt{rpo\_ms}$ recency).
 
 \noindent\textbf{300~s Continuous Multi-Tenant Soak.}
 Over a 300~s continuous 4-tenant soak (Figures~\ref{fig:tbw_soak}(b) and~\ref{fig:tbw_soak}(c)), unprotected Linux completes 56,483 \textit{SQLite} transactions (\textbf{188.28~TPS}, 4.61~ms P50, 19.08~ms P99) and writes 2,177.188~MiB (\textbf{2.12616~GiB}, 7.257~MiB/s).
 \METAEXT-\texttt{WearBudget} Tier~B completes 176,212 \textit{SQLite} transactions (\textbf{587.37~TPS, 3.12$\times$}, 1.25~ms P50, \textbf{5.81~ms P99, $-$69.6\%}) while simultaneously completing \textbf{14,056 background add-on operations} (\textbf{46.86~ops/s}, comprising 6,830 \texttt{AtomicJSON} at 22.77~ops/s and 7,226 \texttt{MQTTSpool} at 24.09~ops/s, coalescing 20,295 barriers across 1,506 journal commits) and reducing total physical flash writes by \textbf{29.5\%} to 1,534.230~MiB (\textbf{1.49827~GiB}, 5.114~MiB/s).
 
-\subsection{Comparison with Stock-Kernel \METAUSER}\label{sec:eval_user}
+\subsection{Production Containers, \texttt{dm-thin}, and \METAUSER}\label{sec:eval_user}
+
+\noindent\textbf{Live Linux~7.4 Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \texttt{4$\times$ dm-thin}.}
+Directly on Linux~7.4.0-\METAEXT, a live 4-container Docker~26.1.5 \texttt{overlay2} stack collapses unprotected \textit{SQLite} to 124.65~TPS (23.22~ms P99, 8.355~MiB/s).
+Enabling \METAEXT-\texttt{TailGuard} lifts \textit{SQLite} \textbf{3.85$\times$ to 479.69~TPS}, reduces P99 by \textbf{69.0\% to 7.19~ms}, and lowers host writes by \textbf{35.1\% to 5.420~MiB/s} (10,816 admissions, 0 violations).
+For live single-node \texttt{etcd}~3.5.16 running 25~Hz Raft \texttt{Put} commits alongside two \texttt{AtomicJSON} containers, \METAEXT lowers Raft P99 latency by \textbf{80.7\%} (52.41 to \textbf{10.10~ms}, P50 4.00 to 2.39~ms) and reduces host flash writes by \textbf{91.0\%} (7.809 to \textbf{0.703~MiB/s}).
+Finally, separating four containers onto \texttt{4$\times$ dm-thin} \texttt{ext4} volumes inflates DRAM page-cache usage by \textbf{7.65$\times$} when reading an identical 32~MiB base file (268.92 vs.\ 35.14~MiB on shared \texttt{ext4}) and yields 22.60~\textit{SQLite} TPS (217.49~ms P99) under loop-backed thin-pool contention, whereas shared \texttt{ext4} + \METAEXT achieves \textbf{399.84~TPS} (10.12~ms P99) with single-copy page cache.
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{1.03}
