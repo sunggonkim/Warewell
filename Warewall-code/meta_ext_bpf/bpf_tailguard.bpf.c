@@ -184,17 +184,20 @@ static long tx_add_cb(__u32 i, void *data)
 
 	if (i >= META_TX_MAX_PARTIC)
 		return 1;
-	if (i < slot->nr_entries) {
-		if (slot->cgids[i] == c->cgid) {
-			__sync_fetch_and_add(&slot->dirty[i], c->bytes);
+	__u32 idx = i;
+	asm volatile("" : "+r"(idx));
+	idx &= (META_TX_MAX_PARTIC - 1);
+	if (idx < slot->nr_entries) {
+		if (slot->cgids[idx] == c->cgid) {
+			__sync_fetch_and_add(&slot->dirty[idx], c->bytes);
 			c->inserted = 1;
 			return 1;
 		}
 		return 0;
 	}
-	slot->cgids[i] = c->cgid;
-	slot->dirty[i] = c->bytes;
-	slot->nr_entries = i + 1;
+	slot->cgids[idx] = c->cgid;
+	slot->dirty[idx] = c->bytes;
+	slot->nr_entries = idx + 1;
 	c->inserted = 1;
 	return 1;
 }
@@ -268,8 +271,11 @@ static long tx_settle_cb(__u32 i, void *data)
 
 	if (i >= c->n || i >= META_TX_MAX_PARTIC)
 		return 1;
-	__u64 cgid = c->slot->cgids[i];
-	__u64 d = c->slot->dirty[i];
+	__u32 idx = i;
+	asm volatile("" : "+r"(idx));
+	idx &= (META_TX_MAX_PARTIC - 1);
+	__u64 cgid = c->slot->cgids[idx];
+	__u64 d = c->slot->dirty[idx];
 	__u64 share = (c->phys_bytes * d) / c->total_d;
 	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_map, &cgid);
 	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_map, &cgid);

@@ -958,7 +958,7 @@ index adde12445..68b7accf9 100644
  	struct thread_struct		thread;
  
 diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
-index e04c86901..d79b3459d 100644
+index e04c86901..23f66779b 100644
 --- a/io_uring/io_uring.c
 +++ b/io_uring/io_uring.c
 @@ -47,6 +47,8 @@
@@ -970,7 +970,7 @@ index e04c86901..d79b3459d 100644
  #include <linux/mm.h>
  #include <linux/percpu.h>
  #include <linux/slab.h>
-@@ -1526,6 +1528,186 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
+@@ -1526,6 +1528,206 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
  	return ret;
  }
  
@@ -988,24 +988,43 @@ index e04c86901..d79b3459d 100644
 +
 +static struct kmem_cache *meta_uring_timer_cache;
 +
++static void meta_ext_uring_resume_tw(struct io_tw_req tw_req, io_tw_token_t tw)
++{
++	struct io_kiocb *req = tw_req.req;
++	struct io_ring_ctx *ctx = req->ctx;
++	struct meta_uring_timer *mt;
++	unsigned long flags;
++
++	io_tw_lock(ctx, tw);
++	spin_lock_irqsave(&ctx->meta_timer_lock, flags);
++	mt = req->meta_timer;
++	if (mt) {
++		list_del_init(&mt->list);
++		req->meta_timer = NULL;
++	}
++	spin_unlock_irqrestore(&ctx->meta_timer_lock, flags);
++	if (mt)
++		kmem_cache_free(meta_uring_timer_cache, mt);
++
++	req->flags |= REQ_F_META_ADMITTED;
++	if (unlikely(tw.cancel))
++		io_req_defer_failed(req, -ECANCELED);
++	else if (req->flags & REQ_F_FORCE_ASYNC)
++		io_queue_iowq(req);
++	else
++		io_queue_sqe(req, 0);
++}
++
 +static enum hrtimer_restart meta_ext_uring_timer_cb(struct hrtimer *t)
 +{
 +	struct meta_uring_timer *mt = container_of(t, struct meta_uring_timer, timer);
 +	struct io_kiocb *req = mt->req;
-+	struct io_ring_ctx *ctx = req->ctx;
-+	unsigned long flags;
 +
 +	if (atomic_cmpxchg(&mt->state, META_TMR_ARMED, META_TMR_FIRED) != META_TMR_ARMED)
 +		return HRTIMER_NORESTART;
 +
-+	spin_lock_irqsave(&ctx->meta_timer_lock, flags);
-+	list_del_init(&mt->list);
-+	req->meta_timer = NULL;
-+	spin_unlock_irqrestore(&ctx->meta_timer_lock, flags);
-+
-+	kmem_cache_free(meta_uring_timer_cache, mt);
-+	req->flags |= REQ_F_META_ADMITTED;
-+	req->io_task_work.func = io_req_task_submit;
++	/* Free mt and mutate req->flags ONLY in task_work context under io_tw_lock! */
++	req->io_task_work.func = meta_ext_uring_resume_tw;
 +	io_req_task_work_add(req);
 +	return HRTIMER_NORESTART;
 +}
@@ -1028,6 +1047,8 @@ index e04c86901..d79b3459d 100644
 +				req = mt->req;
 +				req->meta_timer = NULL;
 +			} else {
++				/* Timer already fired & queued resume_tw; unlink so loop terminates */
++				list_del_init(&mt->list);
 +				mt = NULL;
 +			}
 +		}
@@ -1036,7 +1057,6 @@ index e04c86901..d79b3459d 100644
 +		if (!mt)
 +			break;
 +
-+		/* Lock released before hrtimer_cancel() -> zero -1 spinlock deadlock! */
 +		hrtimer_cancel(&mt->timer);
 +		kmem_cache_free(meta_uring_timer_cache, mt);
 +		__meta_ext_count_io_uring_cancel();
@@ -1137,9 +1157,9 @@ index e04c86901..d79b3459d 100644
 +				spin_unlock_irqrestore(&req->ctx->meta_timer_lock, flags);
 +
 +				hrtimer_setup(&mt->timer, meta_ext_uring_timer_cb,
-+					      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
++					      CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
 +				hrtimer_start(&mt->timer, ns_to_ktime(mv.delay_ns),
-+					      HRTIMER_MODE_REL);
++					      HRTIMER_MODE_REL_SOFT);
 +				__meta_ext_count_io_uring_defer();
 +				return IOU_ISSUE_SKIP_COMPLETE;
 +			}
@@ -1157,7 +1177,7 @@ index e04c86901..d79b3459d 100644
  static int io_issue_sqe(struct io_kiocb *req, unsigned int issue_flags)
  {
  	const struct io_issue_def *def = &io_issue_defs[req->opcode];
-@@ -1534,6 +1716,15 @@ static int io_issue_sqe(struct io_kiocb *req, unsigned int issue_flags)
+@@ -1534,6 +1736,15 @@ static int io_issue_sqe(struct io_kiocb *req, unsigned int issue_flags)
  	if (unlikely(!io_assign_file(req, def, issue_flags)))
  		return -EBADF;
  
@@ -1173,7 +1193,7 @@ index e04c86901..d79b3459d 100644
  	ret = __io_issue_sqe(req, issue_flags, def);
  
  	if (ret == IOU_COMPLETE) {
-@@ -2467,6 +2658,8 @@ static __cold void io_ring_ctx_cancel(struct io_ring_ctx *ctx)
+@@ -2467,6 +2678,8 @@ static __cold void io_ring_ctx_cancel(struct io_ring_ctx *ctx)
  {
  	struct io_sq_data *sqd = ctx->sq_data;
  
@@ -1182,7 +1202,7 @@ index e04c86901..d79b3459d 100644
  	if (test_bit(IO_CHECK_CQ_OVERFLOW_BIT, &ctx->check_cq)) {
  		scoped_guard(mutex, &ctx->uring_lock)
  			io_cqring_overflow_kill(ctx);
-@@ -3244,6 +3437,9 @@ static __cold int io_uring_create(struct io_ctx_config *config)
+@@ -3244,6 +3457,9 @@ static __cold int io_uring_create(struct io_ctx_config *config)
  
  	ctx->clockid = CLOCK_MONOTONIC;
  	ctx->clock_offset = 0;
@@ -1192,7 +1212,7 @@ index e04c86901..d79b3459d 100644
  
  	if (!(ctx->flags & IORING_SETUP_NO_SQARRAY))
  		static_branch_deferred_inc(&io_key_has_sqarray);
-@@ -3513,6 +3709,8 @@ static int __init io_uring_init(void)
+@@ -3513,6 +3729,8 @@ static int __init io_uring_init(void)
  	req_cachep = kmem_cache_create("io_kiocb", sizeof(struct io_kiocb), &kmem_args,
  				SLAB_HWCACHE_ALIGN | SLAB_PANIC | SLAB_ACCOUNT |
  				SLAB_TYPESAFE_BY_RCU);

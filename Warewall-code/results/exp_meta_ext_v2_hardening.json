@@ -1,0 +1,46 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "pahole": {
+    "journal_head": "/* size: 120, cachelines: 2, members: 17 */",
+    "io_kiocb": "/* size: 264, cachelines: 5, members: 24 */"
+  },
+  "hotswap": {
+    "sequence": [
+      "tailguard",
+      "wearbudget",
+      "elasticfair"
+    ],
+    "policy_hotswaps_delta": 2,
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "overlayfs": {
+    "ovl_copyup_admitted_delta": 1,
+    "admit_calls_delta": 3,
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "delalloc_4000": {
+    "cgid": 8193,
+    "kworker_reattributed_delta": 264,
+    "ckpt_home_charged_delta": 526,
+    "tenant_ledger": {
+      "dirty_bytes": 3080192,
+      "kworker_bytes": 1007616,
+      "ckpt_home_bytes": 1873920,
+      "committed_bytes": 3245146,
+      "admit_calls": 4000,
+      "delayed_calls": 3991,
+      "delay_ns_total": 49497737886,
+      "rpo_suppressed": 0
+    },
+    "global": {
+      "total_commits": 11,
+      "total_commit_bytes": 3612672,
+      "total_flushes": 11,
+      "ring_overwrites": 0,
+      "participant_drops": 0
+    },
+    "pass": true
+  }
+}

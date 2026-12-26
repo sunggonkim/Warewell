@@ -1,0 +1,11 @@
+{
+  "device": "179:0",
+  "rbps": 83352883,
+  "rseqiops": 635,
+  "rrandiops": 4309,
+  "wbps": 17644307,
+  "wseqiops": 134,
+  "wrandiops": 735,
+  "flushiops": 218,
+  "io_cost_model": "179:0 model=linear ctrl=user rbps=83352883 rseqiops=635 rrandiops=4309 wbps=17644307 wseqiops=134 wrandiops=735 flushiops=218"
+}

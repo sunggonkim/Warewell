@@ -162,20 +162,23 @@ int main(int argc, char **argv)
 
 	struct bpf_link *link = NULL;
 	if (hotswap_link) {
-		int link_fd = bpf_obj_get(hotswap_link);
-		if (link_fd < 0) {
-			fprintf(stderr, "meta_ext_ctl: bpf_obj_get(%s) failed: %s\n",
-				hotswap_link, strerror(errno));
+		struct bpf_link *existing = bpf_link__open(hotswap_link);
+		if (libbpf_get_error(existing)) {
+			fprintf(stderr, "meta_ext_ctl: bpf_link__open(%s) failed: %s\n",
+				hotswap_link, strerror((int)-libbpf_get_error(existing)));
 			bpf_object__close(obj);
 			return 1;
 		}
-		if (bpf_link_update(link_fd, bpf_map__fd(ops_map), NULL)) {
-			fprintf(stderr, "meta_ext_ctl: BPF_LINK_UPDATE failed: %s\n", strerror(errno));
-			close(link_fd);
+		int err = bpf_link__update_map(existing, ops_map);
+		if (err) {
+			fprintf(stderr, "meta_ext_ctl: bpf_link__update_map failed: %s\n", strerror(-err));
+			bpf_link__disconnect(existing);
+			bpf_link__destroy(existing);
 			bpf_object__close(obj);
 			return 1;
 		}
-		close(link_fd);
+		bpf_link__disconnect(existing);
+		bpf_link__destroy(existing);
 		fprintf(stderr, "meta_ext_ctl: atomically hot-swapped %s onto %s\n",
 			obj_path, hotswap_link);
 		bpf_object__close(obj);
