@@ -65,6 +65,7 @@ static void dump_json(struct bpf_object *obj, const char *path)
 	struct meta_global_state gst = { 0 };
 	struct meta_global_state devs[META_MAX_DEVS];
 	int n_devs = 0;
+	uint64_t best_commits = 0;
 	if (m_gs) {
 		for (uint32_t d = 0; d < META_MAX_DEVS; d++) {
 			struct meta_global_state ds = { 0 };
@@ -78,10 +79,15 @@ static void dump_json(struct bpf_object *obj, const char *path)
 			gst.total_flushes += ds.total_flushes;
 			gst.ring_overwrites += ds.ring_overwrites;
 			gst.participant_drops += ds.participant_drops;
-			if (ds.ema_commit_ns > gst.ema_commit_ns)
+			if (ds.total_commits > best_commits ||
+			    (best_commits == 0 && ds.ema_commit_ns > gst.ema_commit_ns)) {
+				best_commits = ds.total_commits;
 				gst.ema_commit_ns = ds.ema_commit_ns;
-			if (ds.aimd_rate_bps > 0)
+				if (ds.aimd_rate_bps > 0)
+					gst.aimd_rate_bps = ds.aimd_rate_bps;
+			} else if (gst.aimd_rate_bps == 0 && ds.aimd_rate_bps > 0) {
 				gst.aimd_rate_bps = ds.aimd_rate_bps;
+			}
 		}
 	}
 

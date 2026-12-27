@@ -44,11 +44,31 @@ struct {
 static __always_inline struct meta_global_state *
 get_dev_state(__u32 dev_id)
 {
-	__u32 dslot = ((dev_id * 2654435761U) >> 26) & (META_MAX_DEVS - 1);
+#ifdef META_UNSHARDED_TEST
+	__u32 dslot = 0;
 	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &dslot);
 	if (gst && gst->dev_id == 0 && dev_id != 0)
-		gst->dev_id = dev_id;
+		__sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id);
 	return gst;
+#else
+	__u32 base = ((dev_id * 2654435761U) >> 24) & (META_MAX_DEVS - 1);
+	struct meta_global_state *gst;
+	if (dev_id == 0)
+		return bpf_map_lookup_elem(&global_state_map, &base);
+#pragma unroll
+	for (int i = 0; i < 8; i++) {
+		__u32 dslot = (base + (__u32)i) & (META_MAX_DEVS - 1);
+		gst = bpf_map_lookup_elem(&global_state_map, &dslot);
+		if (!gst)
+			continue;
+		if (gst->dev_id == dev_id)
+			return gst;
+		if (gst->dev_id == 0 &&
+		    __sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id))
+			return gst;
+	}
+	return bpf_map_lookup_elem(&global_state_map, &base);
+#endif
 }
 
 struct {

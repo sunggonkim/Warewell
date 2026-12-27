@@ -1,0 +1,195 @@
+{
+  "meta": {
+    "kernel": "7.4.0-meta_ext",
+    "device_a": "PM9A1 Gen4 NVMe (--direct-io=on ext4 via /dev/loop20)",
+    "device_b": "Samsung 870 EVO SATA SSD (native ext4 /dev/sda)",
+    "timestamp": "2026-12-27 20:06:10 KST"
+  },
+  "p0_1_dmthin_fair_4way": {
+    "dmthin_4x_cache_mib": 256.0,
+    "shared_ext4_cache_mib": 64.0,
+    "cache_inflation_x": 4.0,
+    "dmthin_4x_uncapped": {
+      "tx": 4267,
+      "tps": 213.33,
+      "p50_ms": 3.889,
+      "p99_ms": 16.598,
+      "bg_ops_s": 270.1,
+      "nvme_mibs": 23.29
+    },
+    "dmthin_4x_iomax_iso_bg": {
+      "tx": 8242,
+      "tps": 412.07,
+      "p50_ms": 2.091,
+      "p99_ms": 6.635,
+      "bg_ops_s": 30.1,
+      "nvme_mibs": 8.97
+    },
+    "shared_ext4_tailguard": {
+      "tx": 8662,
+      "tps": 433.09,
+      "p50_ms": 1.99,
+      "p99_ms": 4.483,
+      "bg_ops_s": 48.3,
+      "nvme_mibs": 9.39
+    },
+    "shared_ext4_wearbudget_B": {
+      "tx": 9105,
+      "tps": 455.23,
+      "p50_ms": 1.995,
+      "p99_ms": 4.361,
+      "bg_ops_s": 263.6,
+      "nvme_mibs": 10.35
+    }
+  },
+  "p0_2_sharded_vs_unsharded_2ssd": {
+    "unsharded_1slot": {
+      "dev_b_idle": {
+        "fg": {
+          "tx": 17089,
+          "tps": 1139.21,
+          "p50_ms": 0.79,
+          "p99_ms": 1.825
+        },
+        "bg_ops_s": 145.33
+      },
+      "dev_b_when_dev_a_saturated": {
+        "fg": {
+          "tx": 16891,
+          "tps": 1125.83,
+          "p50_ms": 0.788,
+          "p99_ms": 2.051
+        },
+        "bg_ops_s": 67.93,
+        "dev_a_bg_ops_s": 257.13
+      },
+      "dev_b_bg_drift_pct": -53.26,
+      "dev_b_fg_tps_drift_pct": -1.17,
+      "active_devices": 1,
+      "devices": [
+        {
+          "dev_id": 7340052,
+          "total_commits": 1466,
+          "total_commit_bytes": 57950208,
+          "ema_commit_ns": 3881940,
+          "aimd_rate_bps": 0,
+          "dev_tokens": -56588
+        }
+      ]
+    },
+    "sharded_256slot": {
+      "dev_b_idle": {
+        "fg": {
+          "tx": 9774,
+          "tps": 651.53,
+          "p50_ms": 1.282,
+          "p99_ms": 5.257
+        },
+        "bg_ops_s": 138.0
+      },
+      "dev_b_when_dev_a_saturated": {
+        "fg": {
+          "tx": 9517,
+          "tps": 634.42,
+          "p50_ms": 1.28,
+          "p99_ms": 5.844
+        },
+        "bg_ops_s": 142.8,
+        "dev_a_bg_ops_s": 312.67
+      },
+      "dev_b_bg_drift_pct": 3.48,
+      "dev_b_fg_tps_drift_pct": -2.63,
+      "active_devices": 4,
+      "devices": [
+        {
+          "dev_id": 7340052,
+          "total_commits": 1173,
+          "total_commit_bytes": 39731200,
+          "ema_commit_ns": 4271370,
+          "aimd_rate_bps": 0,
+          "dev_tokens": -21570
+        },
+        {
+          "dev_id": 8388608,
+          "total_commits": 1505,
+          "total_commit_bytes": 60178432,
+          "ema_commit_ns": 3396994,
+          "aimd_rate_bps": 0,
+          "dev_tokens": -22268
+        },
+        {
+          "dev_id": 271581184,
+          "total_commits": 0,
+          "total_commit_bytes": 0,
+          "ema_commit_ns": 0,
+          "aimd_rate_bps": 0,
+          "dev_tokens": 0
+        },
+        {
+          "dev_id": 8388626,
+          "total_commits": 2,
+          "total_commit_bytes": 86016,
+          "ema_commit_ns": 8863708,
+          "aimd_rate_bps": 0,
+          "dev_tokens": 0
+        }
+      ]
+    }
+  },
+  "p1_4_unprotected_soak_300s": {
+    "duration_s": 300,
+    "total_tx": 53518,
+    "avg_tps": 178.39,
+    "avg_p99_ms": 13.201,
+    "avg_bg_ops_s": 316.8,
+    "avg_nvme_mibs": 11.14,
+    "total_nvme_gib": 3.2632,
+    "windows": [
+      {
+        "window": 1,
+        "tx": 15159,
+        "tps": 252.64,
+        "p50_ms": 3.968,
+        "p99_ms": 8.331,
+        "bg_ops_s": 463.5,
+        "nvme_mibs": 16.7
+      },
+      {
+        "window": 2,
+        "tx": 13578,
+        "tps": 226.3,
+        "p50_ms": 3.988,
+        "p99_ms": 8.762,
+        "bg_ops_s": 413.5,
+        "nvme_mibs": 14.37
+      },
+      {
+        "window": 3,
+        "tx": 8280,
+        "tps": 137.98,
+        "p50_ms": 7.411,
+        "p99_ms": 16.373,
+        "bg_ops_s": 235.7,
+        "nvme_mibs": 8.35
+      },
+      {
+        "window": 4,
+        "tx": 8300,
+        "tps": 138.33,
+        "p50_ms": 7.463,
+        "p99_ms": 16.281,
+        "bg_ops_s": 236.0,
+        "nvme_mibs": 8.14
+      },
+      {
+        "window": 5,
+        "tx": 8201,
+        "tps": 136.67,
+        "p50_ms": 7.544,
+        "p99_ms": 16.258,
+        "bg_ops_s": 235.1,
+        "nvme_mibs": 8.13
+      }
+    ]
+  }
+}

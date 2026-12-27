@@ -4,7 +4,7 @@ BPFTOOL ?= bpftool
 ARCH  := arm64
 VMLINUX ?= /sys/kernel/btf/vmlinux
 
-BPF_CFLAGS := -O2 -g -Wall -Wextra -Wno-missing-declarations -Wno-unused-parameter -target bpf -D__TARGET_ARCH_$(ARCH) -I.
+BPF_CFLAGS := -O2 -g -mcpu=v3 -Wall -Wextra -Wno-missing-declarations -Wno-unused-parameter -target bpf -D__TARGET_ARCH_$(ARCH) -I.
 POLICIES := bpf_tailguard.bpf.o bpf_autotailguard.bpf.o bpf_wearbudget.bpf.o \
             bpf_elasticfair.bpf.o bpf_appaware.bpf.o bpf_syncshield.bpf.o
 

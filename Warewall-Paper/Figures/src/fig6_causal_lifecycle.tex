@@ -28,9 +28,9 @@
 \node[nd, fill=privblue, minimum width=4.05cm] (d1) at (2.22, 3.52) {\ding{182} Sync Handle: \texttt{cgid = 8780}\\(\texttt{dirty = 12 KiB} $\to$ \texttt{jh->b\_meta\_slots[4]})};
 \node[nd, fill=privblue, minimum width=4.05cm] (d2) at (6.58, 3.52) {\ding{183} \texttt{kworker}: \texttt{wbc->wb->blkcg}\\(\texttt{meta\_ext\_wbc\_cgid} $\to$ \texttt{4 KiB})};
 
-% Lane 2: BPF tx_ring_map [tx_seq & 63]
+% Lane 2: BPF tx_ring_map [tx_seq & 255]
 \draw[band, fill=metapeach!45] (0, 1.52) rectangle (8.8, 2.82);
-\node[anchor=north west, font=\scriptsize\bfseries, text=metaorange!85!black] at (0.14, 2.75) {BPF \texttt{tx\_ring\_map[hash(dev,tx) \& 63]} \& Token Settlement};
+\node[anchor=north west, font=\scriptsize\bfseries, text=metaorange!85!black] at (0.14, 2.75) {BPF \texttt{tx\_ring\_map[hash(dev,tx) \& 255]} \& Token Settlement};
 
 \node[nd, fill=metapeach, draw=metaorange, minimum width=4.05cm] (r1) at (2.22, 1.98) {\texttt{tx \#1042}: \texttt{D\_tx = 32 KiB}\\\texttt{cg 8780: 16K} $|$ \texttt{cg 8723: 16K}};
 \node[nd, fill=white, draw=metaorange, minimum width=4.05cm] (r2) at (6.58, 1.98) {Share $= \texttt{phys} \times \frac{16\text{K}}{32\text{K}} = \texttt{20 KiB}$\\Deduct residual \texttt{4 KiB} from tokens};
