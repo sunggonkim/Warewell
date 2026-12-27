@@ -1,0 +1,23 @@
+{
+  "kernel": "Linux bigdatalab 7.4.0-meta_ext+ #31 SMP PREEMPT_DYNAMIC Mon Dec 28 02:54:31 KST 2026 aarch64 GNU/Linux",
+  "microbenchmarks": {
+    "mmap_map_shared": {
+      "unprotected_ms": 46.02,
+      "meta_ext_ms": 1417.87,
+      "slowdown_x": 30.81,
+      "pipe_kernel_fault_ok": true
+    },
+    "pwritev2_rwf_dsync": {
+      "unprotected_ms": 249.66,
+      "meta_ext_ms": 6551.6,
+      "slowdown_x": 26.24
+    },
+    "io_uring_mixed_read_fsync_cancel_all": {
+      "read_p99_us": 15.2,
+      "fsync_batch_ms": 200.1,
+      "cancel_all_res": 0,
+      "ecanceled": 3
+    }
+  },
+  "dmesg_warnings": 0
+}

@@ -81,10 +81,10 @@ def audit_v45_manuscript():
 
     # 1. Table 4 LOC sum verification
     dtex = (paper / "3.Design.tex").read_text()
-    for token in ["1,200", "674", "249", "186", "2,309", "1,698"]:
+    for token in ["1,226", "666", "263", "186", "2,341", "1,698"]:
         if token not in dtex:
             errors.append(f"Table 4 missing exact v4.5 LOC token: {token}")
-    assert 1200 + 674 + 249 + 186 == 2309
+    assert 1226 + 666 + 263 + 186 == 2341
 
     # 2. Table 9 ext4 TPS/P99 column order vs exp_meta_ext_v3_3_unified.json
     etex = (paper / "4.Evaluation.tex").read_text()

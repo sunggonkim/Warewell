@@ -236,6 +236,27 @@ static inline void meta_ext_charge_commit(struct block_device *bdev, u64 tx_seq,
 				 flushes, kind, commit_ns);
 }
 
+static inline void meta_ext_charge_dirty_devid(u64 cgid, dev_t devid, u64 tx_seq,
+					       u64 bytes, u32 flags)
+{
+	u16 slot;
+
+	if (!meta_ext_enabled() || unlikely(!devid || !bytes))
+		return;
+	slot = meta_ext_slot_for_cgid(cgid);
+	__meta_ext_charge_dirty(cgid, slot, (u32)devid, tx_seq, bytes, flags);
+}
+
+static inline void meta_ext_charge_commit_devid(dev_t devid, u64 tx_seq,
+						u64 phys_bytes, u32 flushes, u32 kind,
+						u64 commit_ns)
+{
+	if (!meta_ext_enabled() || unlikely(!devid))
+		return;
+	__meta_ext_charge_commit((u32)devid, tx_seq, phys_bytes,
+				 flushes, kind, commit_ns);
+}
+
 #else /* !CONFIG_BPF_SYSCALL */
 
 static inline int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class,
@@ -292,6 +313,11 @@ static inline void meta_ext_charge_dirty_slot(u16 slot, struct block_device *bde
 static inline void meta_ext_charge_commit(struct block_device *bdev, u64 tx_seq,
 					  u64 phys_bytes, u32 flushes, u32 kind,
 					  u64 commit_ns) {}
+static inline void meta_ext_charge_dirty_devid(u64 cgid, dev_t devid, u64 tx_seq,
+					       u64 bytes, u32 flags) {}
+static inline void meta_ext_charge_commit_devid(dev_t devid, u64 tx_seq,
+						u64 phys_bytes, u32 flushes, u32 kind,
+						u64 commit_ns) {}
 #endif /* CONFIG_BPF_SYSCALL */
 
 #endif /* _LINUX_META_EXT_H */
