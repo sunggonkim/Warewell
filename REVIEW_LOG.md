@@ -661,3 +661,27 @@ All achievable local RPi 5 (`Linux 7.4.0-meta_ext+`, 1,384 LOC across 2 new + 34
    - **Ablation A (교차-컨텍스트 과금 필연성):** 2 MiB `delalloc` 이질 워크로드에서 `Provisional-Only` `14.52 TPS` → **`Full Cross-Context` `43.86 TPS` (`3.02×`!)**.
    - **Ablation C (`G_coal` 단독 효과 분리):** Unprotected `51.70` vs `15 ms Coalescing (G_coal OFF)` `48.30` vs `G_coal ON (1,000/1,000 steered)` `48.92 KiB/op` — strict-POSIX 절감이 트랜잭션 병합에서 기인함을 정직하게 규명.
    - **Ablation D (30초 라이브 `BPF_LINK_UPDATE` 핫스왑):** `t=10s, 20s` 2회 전환 중 **`449.98 TPS / 7.13 ms P99, 0 violations`**.
+
+
+---
+
+## §21. `meta_ext v3.1` Final Single-Source Verification & External-Hardware Status (2026-12-27)
+
+All 9 remaining local-hardware implementation & verification gates (Task 1/3 5/5 + Task 2/3 4/4) passed on `Linux 7.4.0-meta_ext+` (`#11/#12` production + `#15` lockdep debug) and are synchronized into `Warewall-code/kernel/{meta_ext.c,meta_ext.h,meta_ext_linux74.patch}` (1,772 LOC kernel, 1,410 LOC 6 atomic BPF policies + `libbpf` ctl) and `Warewall-Paper/main.pdf`:
+
+| Item | Result JSON | Verified Hardware Metric | Status |
+| :--- | :--- | :--- | :---: |
+| **F2FS Roll-Forward Settlement** | `exp_meta_ext_v3_1_task1.json` | `bg_committed_bytes = 5,488,635` (`5.49 MB`, `settle_ratio = 1.74`), SQLite `4.34×` (`32.53 → 141.04 TPS`) | **PASS** |
+| **AppAware-CompactionShield** | `exp_meta_ext_v3_1_task1.json` | **`531.55 TPS / 5.35 ms P99`** (`2.83×` vs. unprotected `187.99 TPS`, **`272.59×`** vs. `io.max wiops=4` `1.95 TPS`) | **PASS** |
+| **BPF Multicore Atomic CAS/XADD** | `exp_meta_ext_v3_1_task1.json` | All 6/6 policies (`tailguard`, `autotailguard`, `wearbudget`, `elasticfair`, `appaware`, `syncshield`) verified & loaded | **PASS** |
+| **`ovl_setattr` 0-Lock `copy_up`** | `exp_meta_ext_v3_1_task1.json` | 120-file `chmod`+`utime`: `165.27 → 5.02 ops/s (-97.0%)`, `ovl_copyup_admitted = 240` | **PASS** |
+| **10,000 Ephemeral `cgroup` Reclamation** | `exp_meta_ext_v3_1_task1.json` | `10,009` admits → `10,001` reclaimed in `5.09 s`, `slot_alloc_fail = 0`, `active_slots: 8 → 7` (0 leak) | **PASS** |
+| **`io_uring` `ASYNC_CANCEL` + 0 Double-Admit** | `exp_meta_ext_v3_1_task2.json` | 50 `FSYNC` → 53 admits (0 double-admit); **`100/100` `-ECANCELED`**, `io_uring_canceled_delta = 100`, 100 ring-exit races, 0 UAF | **PASS** |
+| **Tier B Idle 600ms RPO `dm-log-writes`** | `exp_meta_ext_v3_1_task2.json` | `rpo_ms = 500`, `idle_wait_ms = 650`: `rpo_suppressed = 3`, `idle_commits = 3`, 36 entries replayed, **`e2fsck -fn = 0`**, JSON `seq = 42` 100% recovered | **PASS** |
+| **Ablation B: 0-Lock vs. Post-Entry `jbd2`** | `exp_meta_ext_v3_1_task2.json` | Post-Entry `20.11 TPS / 105.06 ms P99` → 0-Lock **`462.99 TPS (23.02×) / 7.76 ms P99 (-92.6%)`** at matched bg rate (`3.13` vs. `3.33 ops/s`) | **PASS** |
+| **`v3.1` Lockdep `#15` Full-Path Proof** | `exp_meta_ext_v3_1_task2.json` | `CONFIG_PROVE_LOCKING=y + DEBUG_ATOMIC_SLEEP=y + PROVE_RCU=y`: 7/7 paths, **`dmesg_splat_count = 0`**, **`meta_ext_lockdep_violations = 0`** (caught & fixed 2 real bugs: `meta_ext_reg_lock` mutex + `fs/overlayfs/copy_up.c` internal `vfs_fsync` guard) | **PASS** |
+
+### External Hardware / Long-Duration Items (`BLOCKED_EXT_HW`)
+No fabricated or substitute values are included in the manuscript for the following two items, which remain explicitly gated on external server provisioning:
+- **Gate J9 (`BLOCKED_EXT_HW`):** CloudLab `x86_64` multi-core PCIe Gen4 NVMe + 2nd physical disk raw-partition `dm-thin` QoS evaluation (this local Raspberry Pi 5 host has only a single `/dev/mmcblk0` microSD device).
+- **Gate J11 (`BLOCKED_EXT_HW`):** 12-hour+ overnight endurance soak on NVMe/edge flash (local verification covers 300 s continuous `meta_ext` soak and 2-hour `meta_ext-user` soak).
