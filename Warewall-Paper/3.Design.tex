@@ -9,7 +9,7 @@ Downstream, lightweight hooks across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.90\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,158~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
+\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,167~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -18,7 +18,7 @@ Figure~\ref{fig:arch} presents the three planes of \METAEXT.
 \noindent\textbf{Pre-Lock Admission Plane.}
 At the top of Figure~\ref{fig:arch}, containerized processes issue metadata-generating requests through standard POSIX syscalls, asynchronous \texttt{io\_uring} submission queues, or \texttt{MAP\_SHARED} memory-mapped files.
 Before acquiring VFS superblock write counters or inode locks, \METAEXT checks whether a policy is active via a hardware jump label (\texttt{static\_branch\_unlikely}) and inspects \texttt{sb->s\_bdev}.
-Mounts without a backing block device (\texttt{tmpfs}, \texttt{procfs}, \texttt{sysfs}, sockets, and pipes) take the In-Register Fast Bypass in $<$10~ns (noise floor at 452k~ops/s).
+Mounts without a backing block device (\texttt{tmpfs}, \texttt{procfs}, \texttt{sysfs}, sockets, and pipes) take the In-Register Fast Bypass in $<$10~ns (noise floor at 451k~ops/s).
 Block-backed requests query the active BPF policy (\ding{182}) and, when throttled, sleep in \texttt{TASK\_KILLABLE} state or defer via detached soft-\texttt{hrtimer} + \texttt{io\_tw} (\ding{183}) with zero filesystem locks acquired.
 
 \noindent\textbf{Cross-Context Causal Charging Plane.}
@@ -78,7 +78,7 @@ When \texttt{FAULT\_FLAG\_ALLOW\_RETRY} is set (including under per-VMA locks, \
 Figure~\ref{fig:lifecycle} traces how \METAEXT attributes metadata costs across asynchronous kernel threads and four filesystems.
 
 \noindent\textbf{\texttt{ext4} and \texttt{jbd2} Cross-Context Propagation.}
-\METAEXT adds \texttt{u64 meta\_ext\_\allowbreak wbc\_cgid}, \texttt{u32 meta\_ext\_\allowbreak locality\_hint}, \texttt{u8 meta\_ext\_\allowbreak rpo\_suppress}, \texttt{u8 meta\_ext\_\allowbreak admitted\_depth}, and \texttt{u8 meta\_ext\_\allowbreak fault\_retried} to \texttt{struct task\_struct}, along with a compact 4-slot tag \texttt{u16 b\_meta\_slots[4]} in \texttt{struct journal\_head} (fitting inside the existing 128~B SLUB cacheline slab, 0\% slab bloat).
+\METAEXT adds \texttt{u64 meta\_ext\_\allowbreak wbc\_cgid}, \texttt{u32 meta\_ext\_\allowbreak locality\_hint}, \texttt{u8 meta\_ext\_\allowbreak rpo\_suppress}, \texttt{u16 meta\_ext\_\allowbreak rpo\_ms}, \texttt{u8 meta\_ext\_\allowbreak admitted\_depth}, and \texttt{u8 meta\_ext\_\allowbreak fault\_retried} to \texttt{struct task\_struct}, along with a compact 4-slot tag \texttt{u16 b\_meta\_slots[4]} in \texttt{struct journal\_head} (fitting inside the existing 128~B SLUB cacheline slab, 0\% slab bloat).
 First, during synchronous syscalls (\ding{182}), \texttt{meta\_ext\_current\_cgid()} reads \texttt{cgroup\_id(task\_dfl\_cgroup(current))} under \texttt{rcu\_read\_lock()}.
 Second, during background \texttt{kworker} writeback (\ding{183}), \texttt{ext4\_do\_writepages()}, \texttt{ext4\_iomap\_writepages()}, and \EXTENDIO propagate \texttt{blkcg\_css->cgroup} into \texttt{current->meta\_ext\_wbc\_cgid}, attributing extent, bitmap, and unwritten-extent conversion metadata back to the originating container.
 Third, in \texttt{jbd2\_journal\_\allowbreak dirty\_metadata()}, \METAEXT records up to four distinct participating slot IDs in \texttt{jh->b\_meta\_slots[4]} via lockless \texttt{meta\_ext\_slot\_for\_cgid()} and invokes \texttt{charge\_dirty()} after releasing \texttt{b\_state\_lock}.
@@ -174,16 +174,16 @@ Decoupling kernel safety enforcement from policy logic allows operators to tune 
 \hline
 Core \texttt{struct\_ops} & \texttt{meta\_ext.h}, \texttt{meta\_ext.c}, \texttt{cgroup.c}, \texttt{sched.h}, \texttt{super\_types.h}, \texttt{Kconfig}/\texttt{Makefile} & 1,143 \\
 VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayfs/*} (3), \texttt{memory.c}, \texttt{io\_uring/*} (3) & 607 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4/*} (8 files), \texttt{jbd2/*} (3 files), \texttt{journal-head.h} & 245 \\
-\texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 163 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4/*} (8 files), \texttt{jbd2/*} (3 files), \texttt{journal-head.h} & 252 \\
+\texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 165 \\
 \hline
-\textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,158} \\
+\textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,167} \\
 BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (581), 6 atomic policies (679), \texttt{ctl.c} (276) & 1,536 \\
 \hline
 \end{tabularx}
 \end{table}
 
 Table~\ref{tab:loc} breaks down our implementation on Linux~7.4.0 (\texttt{rpi-7.4.y}).
-The kernel patch totals 2,158 added LOC (26 deleted across 2 new + 42 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
+The kernel patch totals 2,167 added LOC (26 deleted across 2 new + 42 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
 We generate \texttt{vmlinux.h} directly from the booted kernel's \texttt{/sys/kernel/\allowbreak btf/vmlinux} using \texttt{bpftool}~7.7, compile all six atomic-CAS BPF policies with \texttt{clang}~19 (\texttt{-target bpf}), and manage attachment and JSON map telemetry dumping through \texttt{meta\_ext\_ctl} linked against \texttt{libbpf}.
 For locked-down appliances unable to boot custom kernels, we also maintain \METAUSER (3,420~LOC of C), which pairs an asynchronous \texttt{epoll}+\texttt{timerfd} \texttt{SECCOMP\_\allowbreak RET\_USER\_NOTIF} supervisor with raw-bytecode \texttt{jbd2} tracepoint eBPF.
