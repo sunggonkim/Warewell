@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_syncshield.bpf.c — v3.0 SyncShield Security Policy
+ * bpf_syncshield.bpf.c — v3.3 SyncShield Global-Flush DoS & Epoch-Pacing Policy
  *
- * Mitigates USENIX Security '24 Sync+Sync shared-journal timing side-channels
- * and syncfs() global-flush DoS by quantizing untrusted container fsync/syncfs
- * admissions to fixed 20 ms epoch boundaries + pseudo-random jitter (0..10 ms),
- * decorrelating observer fsync latency from victim journal commits.
+ * Defends shared-journal storage against sync(2)/syncfs(2) global-flush DoS
+ * storms from untrusted or unconfigured containers by pacing their sync/barrier
+ * admissions onto quantized 20 ms epoch boundaries + bounded jitter (0..8.3 ms)
+ * with an extra 80 ms penalty on global syncfs()/sync() calls.
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
@@ -32,7 +32,8 @@ __u64 BPF_PROG(syncshield_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	if (cfg->priority == 0)
+	/* Only explicitly configured Priority-0 tenants bypass SyncShield */
+	if ((cfg->flags & META_CFG_F_CONFIGURED) && cfg->priority == 0)
 		return 0;
 
 	__u64 delay_ns = 0;

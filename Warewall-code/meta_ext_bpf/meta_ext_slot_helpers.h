@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * meta_ext_slot_helpers.h — v3.0 Lock-Free BPF_MAP_TYPE_ARRAY Settlement,
- *                           Provisional Reconciliation (Bug 1 Fix),
+ * meta_ext_slot_helpers.h — v3.3 Lock-Free BPF_MAP_TYPE_ARRAY Settlement,
+ *                           Bounded-Floor Atomic Token Buckets (P0-BPF1/BPF2),
  *                           and Multi-Device (dev_id, tx_seq) Ring.
  *
  * ZERO BPF_MAP_TYPE_HASH lookups in admit(), charge_dirty(), or charge_commit()!
@@ -79,48 +79,95 @@ get_tenant_cfg(__u16 slot)
 }
 
 static __always_inline void
+debit_tokens_bounded(__s64 *tok, __u64 bytes, __u64 burst)
+{
+	__s64 floor = -(__s64)(burst ? burst : 131072ULL);
+	__s64 prev = __sync_fetch_and_add(tok, -(__s64)bytes);
+	__s64 after = prev - (__s64)bytes;
+
+	if (after < floor)
+		__sync_val_compare_and_swap(tok, after, floor);
+}
+
+static __always_inline void
+credit_tokens_bounded(__s64 *tok, __u64 bytes, __u64 burst)
+{
+	__s64 ceil = (__s64)(burst ? burst : 131072ULL);
+	__s64 prev = __sync_fetch_and_add(tok, (__s64)bytes);
+	__s64 after = prev + (__s64)bytes;
+
+	if (after > ceil)
+		__sync_val_compare_and_swap(tok, after, ceil);
+}
+
+static __always_inline void
 refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 now)
 {
-	if (st->last_refill_ns == 0) {
-		st->last_refill_ns = now;
-		st->tokens = (__s64)burst;
+	__u64 prev = st->last_refill_ns;
+
+	if (prev == 0) {
+		if (__sync_val_compare_and_swap(&st->last_refill_ns, 0, now) == 0)
+			st->tokens = (__s64)burst;
 		return;
 	}
-	if (now > st->last_refill_ns) {
-		__u64 dt = now - st->last_refill_ns;
+	if (now > prev) {
+		__u64 dt = now - prev;
 		if (dt > META_NS_PER_SEC)
 			dt = META_NS_PER_SEC;
 		__u64 add = (rate_bps * dt) / META_NS_PER_SEC;
-		if (add > 0) {
-			__s64 nt = st->tokens + (__s64)add;
-			if (nt > (__s64)burst)
-				nt = (__s64)burst;
-			st->tokens = nt;
-			st->last_refill_ns = now;
+		if (add > 0 &&
+		    __sync_val_compare_and_swap(&st->last_refill_ns, prev, now) == prev) {
+			credit_tokens_bounded(&st->tokens, add, burst);
 		}
 	}
 	/* Decay/refund stale unreconciled provisional debits after 100 ms */
-	if (st->prov_outstanding > 0 && st->last_prov_ns > 0 &&
-	    now > st->last_prov_ns + 100000000ULL) {
-		__u64 refund = st->prov_outstanding;
-		st->prov_outstanding = 0;
-		st->tokens += (__s64)refund;
-		if (st->tokens > (__s64)burst)
-			st->tokens = (__s64)burst;
-		if (st->total_tokens_debited >= refund)
-			st->total_tokens_debited -= refund;
+	__u64 rem = st->prov_outstanding;
+	__u64 lp = st->last_prov_ns;
+	if (rem > 0 && lp > 0 && now > lp + 100000000ULL) {
+		if (__sync_val_compare_and_swap(&st->prov_outstanding, rem, 0) == rem) {
+			credit_tokens_bounded(&st->tokens, rem, burst);
+			__u64 deb = st->total_tokens_debited;
+			if (deb >= rem)
+				__sync_val_compare_and_swap(&st->total_tokens_debited,
+							    deb, deb - rem);
+		}
+	}
+}
+
+static __always_inline void
+refill_dev_tokens(const struct meta_global_cfg *gcfg,
+		  struct meta_global_state *gst, __u64 now)
+{
+	if (!gcfg || !gst || gcfg->dev_cap_bps == 0)
+		return;
+	__u64 dburst = gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : 524288ULL;
+	__u64 prev = gst->last_dev_refill_ns;
+
+	if (prev == 0) {
+		if (__sync_val_compare_and_swap(&gst->last_dev_refill_ns, 0, now) == 0)
+			gst->dev_tokens = (__s64)dburst;
+		return;
+	}
+	if (now > prev) {
+		__u64 dt = now - prev;
+		if (dt > META_NS_PER_SEC)
+			dt = META_NS_PER_SEC;
+		__u64 add = (gcfg->dev_cap_bps * dt) / META_NS_PER_SEC;
+		if (add > 0 &&
+		    __sync_val_compare_and_swap(&gst->last_dev_refill_ns, prev, now) == prev) {
+			credit_tokens_bounded(&gst->dev_tokens, add, dburst);
+		}
 	}
 }
 
 /*
- * Charge provisional debit atomically at admit() and track in prov_outstanding
- * so charge_dirty() reconciles against it without multicore data races!
+ * Charge provisional debit atomically at admit() with bounded negative floor
+ * and track in prov_outstanding so charge_dirty() reconciles without races.
  */
 static __always_inline void
 debit_provisional(struct meta_tenant_state *st, __u64 prov, __u64 burst, __u64 now)
 {
-	(void)burst;
-	__sync_fetch_and_add(&st->tokens, -(__s64)prov);
+	debit_tokens_bounded(&st->tokens, prov, burst);
 	__sync_fetch_and_add(&st->total_tokens_debited, prov);
 	__u64 prev = __sync_fetch_and_add(&st->prov_outstanding, prov);
 	if (prev + prov > 4194304ULL)
@@ -130,10 +177,10 @@ debit_provisional(struct meta_tenant_state *st, __u64 prov, __u64 burst, __u64 n
 
 /*
  * Lock-free atomic CAS reconciliation of actual dirty/home_wb bytes against
- * prov_outstanding: zero multicore data races across CPUs!
+ * prov_outstanding with bounded negative token floor.
  */
 static __always_inline void
-reconcile_and_debit(struct meta_tenant_state *st, __u64 bytes)
+reconcile_and_debit(struct meta_tenant_state *st, __u64 bytes, __u64 burst)
 {
 	__u64 net = bytes;
 	__u64 rec = st->prov_outstanding;
@@ -143,7 +190,6 @@ reconcile_and_debit(struct meta_tenant_state *st, __u64 bytes)
 		if (__sync_val_compare_and_swap(&st->prov_outstanding, rec, rec - take) == rec) {
 			net = bytes - take;
 		} else {
-			/* Single retry on concurrent CPU contention */
 			rec = st->prov_outstanding;
 			if (rec > 0) {
 				take = (rec >= bytes) ? bytes : rec;
@@ -153,7 +199,7 @@ reconcile_and_debit(struct meta_tenant_state *st, __u64 bytes)
 		}
 	}
 	if (net > 0) {
-		__sync_fetch_and_add(&st->tokens, -(__s64)net);
+		debit_tokens_bounded(&st->tokens, net, burst);
 		__sync_fetch_and_add(&st->total_tokens_debited, net);
 	}
 }
@@ -171,15 +217,25 @@ static long tx_add_cb(__u32 idx, void *data)
 
 	asm volatile("" : "+r"(idx));
 	idx &= (META_TX_MAX_PARTIC - 1);
-	if (idx >= c->ts->nr_entries) {
-		c->ts->slots[idx] = c->slot;
-		c->ts->dirty[idx] = c->bytes;
-		c->ts->nr_entries = idx + 1;
-		c->done = 1;
-		return 1;
+	__u64 nr = c->ts->nr_entries;
+	__u64 idx64 = (__u64)idx;
+	if (idx64 >= nr) {
+		if (__sync_val_compare_and_swap(&c->ts->nr_entries, idx64, idx64 + 1) == idx64) {
+			c->ts->slots[idx] = c->slot;
+			c->ts->dirty[idx] = c->bytes;
+			c->done = 1;
+			return 1;
+		}
+		/* Another CPU claimed idx; check if it was the same slot */
+		if (c->ts->slots[idx] == c->slot) {
+			__sync_fetch_and_add(&c->ts->dirty[idx], c->bytes);
+			c->done = 1;
+			return 1;
+		}
+		return 0;
 	}
 	if (c->ts->slots[idx] == c->slot) {
-		c->ts->dirty[idx] += c->bytes;
+		__sync_fetch_and_add(&c->ts->dirty[idx], c->bytes);
 		c->done = 1;
 		return 1;
 	}
@@ -195,6 +251,8 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 	__u16 slot = (__u16)(slot_flags >> META_FL_SLOT_SHIFT);
 	__u32 flags = slot_flags & META_FL_FLAGS_MASK;
 	struct meta_tenant_state *st;
+	struct meta_tenant_cfg *cfg;
+	__u64 burst = 131072ULL;
 
 	if (gcfg && gcfg->ablation_mode == META_ABL_PROV_ONLY)
 		return;
@@ -203,19 +261,22 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 	st = get_tenant_state(slot, cgid);
 	if (!st)
 		return;
+	cfg = get_tenant_cfg(slot);
+	if (cfg && cfg->burst_bytes)
+		burst = cfg->burst_bytes;
 
 	if (flags & META_FL_HOME_WB) {
 		if (gcfg && gcfg->ablation_mode == META_ABL_NO_HOME_WB)
 			return;
 		__sync_fetch_and_add(&st->ckpt_home_bytes, bytes);
-		reconcile_and_debit(st, bytes);
+		reconcile_and_debit(st, bytes, burst);
 		return;
 	}
 
 	__sync_fetch_and_add(&st->dirty_bytes, bytes);
 	if (flags & META_FL_KWORKER_WBC)
 		__sync_fetch_and_add(&st->kworker_bytes, bytes);
-	reconcile_and_debit(st, bytes);
+	reconcile_and_debit(st, bytes, burst);
 
 	if (tx_seq == 0)
 		return;
@@ -225,15 +286,17 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 	if (!ts)
 		return;
 
-	if (ts->tx_seq != tx_seq || ts->dev_id != dev_id) {
-		if (ts->tx_seq != 0 && ts->total_dirty > 0 && gst)
-			__sync_fetch_and_add(&gst->ring_overwrites, 1);
-		ts->dev_id = dev_id;
-		ts->tx_seq = tx_seq;
-		ts->total_dirty = 0;
-		ts->nr_entries = 0;
+	__u64 cur_seq = ts->tx_seq;
+	if (cur_seq != tx_seq || ts->dev_id != dev_id) {
+		if (__sync_val_compare_and_swap(&ts->tx_seq, cur_seq, tx_seq) == cur_seq) {
+			if (cur_seq != 0 && ts->total_dirty > 0 && gst)
+				__sync_fetch_and_add(&gst->ring_overwrites, 1);
+			ts->dev_id = dev_id;
+			ts->total_dirty = 0;
+			ts->nr_entries = 0;
+		}
 	}
-	ts->total_dirty += bytes;
+	__sync_fetch_and_add(&ts->total_dirty, bytes);
 
 	struct tx_add_ctx actx = {
 		.ts = ts,
@@ -250,6 +313,7 @@ struct tx_settle_ctx {
 	struct meta_tx_slot *ts;
 	__u64 phys_bytes;
 	__u64 total_dirty;
+	__u64 bg_phys_bytes;
 };
 
 static long tx_settle_cb(__u32 idx, void *data)
@@ -269,21 +333,19 @@ static long tx_settle_cb(__u32 idx, void *data)
 	struct meta_tenant_state *st = bpf_map_lookup_elem(&tenant_state_slots, &slot);
 	if (!st)
 		return 0;
+	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &slot);
+	__u64 burst = (cfg && cfg->burst_bytes) ? cfg->burst_bytes : 131072ULL;
 
 	__u64 share = (c->phys_bytes * d) / c->total_dirty;
 	__sync_fetch_and_add(&st->committed_bytes, share);
-	if (share > d) {
-		reconcile_and_debit(st, share - d);
-	}
-	/* Refund any excess unreconciled provisional debit once commit settles */
-	__u64 rem = st->prov_outstanding;
-	if (rem > 0) {
-		if (__sync_val_compare_and_swap(&st->prov_outstanding, rem, 0) == rem) {
-			__sync_fetch_and_add(&st->tokens, (__s64)rem);
-			if (st->total_tokens_debited >= rem)
-				__sync_fetch_and_add(&st->total_tokens_debited, -(__s64)rem);
-		}
-	}
+	if (cfg && (cfg->flags & META_CFG_F_CONFIGURED) && cfg->priority > 0)
+		c->bg_phys_bytes += share;
+
+	/* Reconcile only the extra commit overhead (share - d) without wiping
+	 * prov_outstanding belonging to other concurrent in-flight transactions.
+	 */
+	if (share > d)
+		reconcile_and_debit(st, share - d, burst);
 	return 0;
 }
 
@@ -317,7 +379,6 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 		__sync_fetch_and_add(&gst->total_commits, 1);
 		__sync_fetch_and_add(&gst->total_commit_bytes, phys_bytes);
 		__sync_fetch_and_add(&gst->total_flushes, flushes);
-		__sync_fetch_and_add(&gst->dev_tokens, -(__s64)phys_bytes);
 		if (commit_ns > 0) {
 			if (gst->ema_commit_ns == 0)
 				gst->ema_commit_ns = commit_ns;
@@ -339,8 +400,18 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 		.ts = ts,
 		.phys_bytes = phys_bytes,
 		.total_dirty = ts->total_dirty,
+		.bg_phys_bytes = 0,
 	};
 	bpf_loop(META_TX_MAX_PARTIC, tx_settle_cb, &sctx, 0);
+
+	/* P0-BPF1: Deduct ONLY background tenant committed bytes from dev_tokens
+	 * with bounded negative floor (-dev_burst), so Prio-0 DB commits never
+	 * starve background policies into a 200 ms clamp!
+	 */
+	if (gcfg && gst && gcfg->dev_cap_bps > 0 && sctx.bg_phys_bytes > 0) {
+		__u64 dburst = gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : 524288ULL;
+		debit_tokens_bounded(&gst->dev_tokens, sctx.bg_phys_bytes, dburst);
+	}
 
 	ts->tx_seq = 0;
 	ts->dev_id = 0;

@@ -20,7 +20,7 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
 	__u64 now = bpf_ktime_get_ns();
 
-	if (!cfg)
+	if (!cfg || !(cfg->flags & META_CFG_F_CONFIGURED))
 		return 0;
 	st = get_tenant_state(slot, mctx->cgroup_id);
 	if (!st)
@@ -33,26 +33,8 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	}
 
-	/* Device-wide DWPD token refill */
-	if (gcfg && gst && gcfg->dev_cap_bps > 0) {
-		__u64 dburst = gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : 524288ULL;
-		if (gst->last_dev_refill_ns == 0) {
-			gst->last_dev_refill_ns = now;
-			gst->dev_tokens = (__s64)dburst;
-		} else if (now > gst->last_dev_refill_ns) {
-			__u64 dt = now - gst->last_dev_refill_ns;
-			if (dt > META_NS_PER_SEC)
-				dt = META_NS_PER_SEC;
-			__u64 add = (gcfg->dev_cap_bps * dt) / META_NS_PER_SEC;
-			if (add > 0) {
-				__s64 nt = gst->dev_tokens + (__s64)add;
-				if (nt > (__s64)dburst)
-					nt = (__s64)dburst;
-				gst->dev_tokens = nt;
-				gst->last_dev_refill_ns = now;
-			}
-		}
-	}
+	/* Device-wide DWPD atomic token refill */
+	refill_dev_tokens(gcfg, gst, now);
 
 	__u8 loc = (cfg->flags & META_CFG_F_LOCALITY) ? (__u8)cfg->locality_hint : 0;
 	__u8 rpo_sup = 0;

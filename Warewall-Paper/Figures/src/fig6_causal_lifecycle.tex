@@ -25,12 +25,12 @@
 \draw[band] (0, 3.05) rectangle (8.8, 4.35);
 \node[anchor=north west, font=\scriptsize\bfseries] at (0.14, 4.28) {Dirty Contexts (Tenant Syscall \& \texttt{kworker} Writeback)};
 
-\node[nd, fill=privblue, minimum width=4.05cm] (d1) at (2.22, 3.52) {\ding{182} Sync Handle: \texttt{cgid = 8780}\\(\texttt{dirty = 12 KiB} $\to$ \texttt{jh->b\_meta\_cgid})};
+\node[nd, fill=privblue, minimum width=4.05cm] (d1) at (2.22, 3.52) {\ding{182} Sync Handle: \texttt{cgid = 8780}\\(\texttt{dirty = 12 KiB} $\to$ \texttt{jh->b\_meta\_slots[4]})};
 \node[nd, fill=privblue, minimum width=4.05cm] (d2) at (6.58, 3.52) {\ding{183} \texttt{kworker}: \texttt{wbc->wb->blkcg}\\(\texttt{meta\_ext\_wbc\_cgid} $\to$ \texttt{4 KiB})};
 
 % Lane 2: BPF tx_ring_map [tx_seq & 63]
 \draw[band, fill=metapeach!45] (0, 1.52) rectangle (8.8, 2.82);
-\node[anchor=north west, font=\scriptsize\bfseries, text=metaorange!85!black] at (0.14, 2.75) {BPF \texttt{tx\_ring\_map[tx\_seq \& 63]} \& Token Settlement};
+\node[anchor=north west, font=\scriptsize\bfseries, text=metaorange!85!black] at (0.14, 2.75) {BPF \texttt{tx\_ring\_map[hash(dev,tx) \& 63]} \& Token Settlement};
 
 \node[nd, fill=metapeach, draw=metaorange, minimum width=4.05cm] (r1) at (2.22, 1.98) {\texttt{tx \#1042}: \texttt{D\_tx = 32 KiB}\\\texttt{cg 8780: 16K} $|$ \texttt{cg 8723: 16K}};
 \node[nd, fill=white, draw=metaorange, minimum width=4.05cm] (r2) at (6.58, 1.98) {Share $= \texttt{phys} \times \frac{16\text{K}}{32\text{K}} = \texttt{20 KiB}$\\Deduct residual \texttt{4 KiB} from tokens};
@@ -40,7 +40,7 @@
 \node[anchor=north west, font=\scriptsize\bfseries] at (0.14, 1.21) {Shared Commit \& Clean-Buffer Checkpoint Workers (Root Context)};
 
 \node[nd, fill=fsbg, minimum width=4.05cm] (c1) at (2.22, 0.46) {\ding{184} \texttt{jbd2} Commit (\texttt{phys = 40 KiB})\\(+8 KiB descriptor/commit hdr)};
-\node[nd, fill=fsbg, minimum width=4.05cm] (c2) at (6.58, 0.46) {\ding{185} \texttt{remove\_checkpoint(jh)}\\Charges \texttt{jh->b\_meta\_cgid} (\texttt{HOME\_WB})};
+\node[nd, fill=fsbg, minimum width=4.05cm] (c2) at (6.58, 0.46) {\ding{185} \texttt{remove\_checkpoint(jh)}\\Charges \texttt{jh->b\_meta\_slots[4]} (\texttt{HOME\_WB})};
 
 \draw[oarr] (d1.south) -- (d1.south |- r1.north);
 \draw[oarr] (d2.south) -- (r1.north east);

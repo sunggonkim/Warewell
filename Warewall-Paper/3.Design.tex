@@ -9,7 +9,7 @@ Downstream, lightweight hooks across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.90\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,115~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
+\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,158~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -19,7 +19,7 @@ Figure~\ref{fig:arch} presents the three planes of \METAEXT.
 At the top of Figure~\ref{fig:arch}, containerized processes issue metadata-generating requests through standard POSIX syscalls, asynchronous \texttt{io\_uring} submission queues, or \texttt{MAP\_SHARED} memory-mapped files.
 Before acquiring VFS superblock write counters or inode locks, \METAEXT checks whether a policy is active via a hardware jump label (\texttt{static\_branch\_unlikely}) and inspects \texttt{sb->s\_bdev}.
 Mounts without a backing block device (\texttt{tmpfs}, \texttt{procfs}, \texttt{sysfs}, sockets, and pipes) take the In-Register Fast Bypass in $<$10~ns (noise floor at 452k~ops/s).
-Block-backed requests query the active BPF policy (\ding{182}) and, when throttled, sleep in \texttt{TASK\_KILLABLE} state or punt asynchronously to \texttt{io-wq} (\ding{183}) with zero filesystem locks acquired.
+Block-backed requests query the active BPF policy (\ding{182}) and, when throttled, sleep in \texttt{TASK\_KILLABLE} state or defer via detached soft-\texttt{hrtimer} + \texttt{io\_tw} (\ding{183}) with zero filesystem locks acquired.
 
 \noindent\textbf{Cross-Context Causal Charging Plane.}
 At the bottom of Figure~\ref{fig:arch}, four filesystem adapters instrument metadata dirtying (\ding{184}) and transaction or checkpoint commits (\ding{185}).
@@ -49,7 +49,7 @@ To guarantee kernel liveness regardless of BPF policy logic, the Linux BPF verif
 Figure~\ref{fig:preadmit} details how \METAEXT preserves the Zero-Lock Sleep Invariant across three distinct kernel entry contexts.
 
 \noindent\textbf{VFS, \texttt{OverlayFS}, and Sync Entry Points.}
-\METAEXT instruments 18 zero-lock pre-admission sites across VFS, \texttt{OverlayFS}, \texttt{mm}, and \texttt{io\_uring} (verified statically by AST lock-scope checking and dynamically under \texttt{CONFIG\_PROVE\_LOCKING=y}).
+\METAEXT instruments 26 zero-lock pre-admission sites across VFS, \texttt{OverlayFS}, \texttt{mm}, and \texttt{io\_uring} (verified statically by AST lock-scope checking and dynamically under \texttt{CONFIG\_PROVE\_LOCKING=y}).
 In \texttt{fs/sync.c}, \texttt{vfs\_fsync\_range()} and \texttt{sync\_file\_range()} pre-admit at entry and trigger non-blocking \texttt{filemap\_fdatawrite\_range()} (\bding{182}) before sleeping.
 In \texttt{fs/namei.c}, \texttt{filename\_unlinkat()}, \texttt{filename\_renameat2()}, and \texttt{filename\_create()} pre-admit strictly before \texttt{mnt\_want\_write()} and \texttt{inode\_lock()}.
 Inside \texttt{lookup\_open()}, \METAEXT evaluates \texttt{ops->admit()} non-blockingly under \texttt{LOOKUP\_RCU} and invokes lazy \texttt{try\_to\_unlazy()} only when \texttt{delay\_ns > 0}.
@@ -108,16 +108,20 @@ Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPD
 \hline
 \texttt{ops->admit(mctx)} & Hook & Read-only \texttt{(cgid, dev, fs\_magic, op, flags, ino)} returning \texttt{delay\_ns | (loc<<32) | rpo}. \\
 \texttt{ops->charge\_dirty} & Hook & Credits sync, \texttt{KWORKER\_WBC}, or \texttt{HOME\_WB} dirty bytes to \texttt{(cgid, tx\_seq)}. \\
-\texttt{ops->charge\_commit} & Hook & Settles committed \texttt{phys\_bytes} and flushes across \texttt{tx\_seq} participants. \\
+\texttt{ops->charge\_commit} & Hook & Settles \texttt{phys\_bytes}, flushes, and \texttt{commit\_ns} across \texttt{tx\_seq}. \\
+\texttt{ops->slot\_release} & Hook & Reclaims BPF slot state on cgroup teardown (0 ABA leaks). \\
 \hline
-\textbf{\texttt{TailGuard}} & 218 & Zero delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts (250~ms grace), and 2$\times$ background rate when DB idle. \\
-\textbf{\texttt{WearBudget}} & 241 & Per-tenant and device-wide TBW token buckets with Tier~A locality hints and Tier~B opt-in bounded-RPO \texttt{osync} suppression. \\
-\textbf{\texttt{ElasticFair}} & 204 & Fair sharing that expands active tenant rates to the device cap when global token slack exceeds 50\%. \\
+\textbf{\texttt{TailGuard}} & 107 & Zero delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts (250~ms grace), and 2$\times$ rate when DB idle. \\
+\textbf{\texttt{AutoTailGuard}} & 139 & Zero-tuning closed-loop AIMD controller driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
+\textbf{\texttt{WearBudget}} & 131 & Per-tenant and background-isolated device TBW buckets with Tier~A \texttt{G\_coal} and Tier~B bounded-RPO \texttt{osync}. \\
+\textbf{\texttt{ElasticFair}} & 100 & Work-conserving fair share expanding active tenant rate to device cap when background token slack exceeds 50\%. \\
+\textbf{\texttt{AppAware}} & 107 & Intra-container WAL/DB inode bypass isolating foreground commits from same-cgroup compaction/SST writes. \\
+\textbf{\texttt{SyncShield}} & 95 & Global-flush DoS defense pacing untrusted/unconfigured \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs + jitter. \\
 \hline
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our three verifier-checked eBPF policies.
+Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 581~LOC of lock-free slot/ring helpers).
 Passing a read-only \texttt{const struct meta\_admit\_ctx *} and returning a packed 64-bit integer eliminates writable pointer validation complexity in the Linux BPF verifier.
 
 \noindent\textbf{Tier A Strict-POSIX Coalescing and Block-Group Locality.}
@@ -168,18 +172,18 @@ Decoupling kernel safety enforcement from policy logic allows operators to tune 
 \hline
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \hline
-Core \texttt{struct\_ops} & \texttt{meta\_ext.h}, \texttt{kernel/bpf/meta\_ext.c}, \texttt{Makefile} & 943 \\
-VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & \texttt{sync.c}, \texttt{namei.c}, \texttt{open.c}, \texttt{utimes.c}, \texttt{xattr.c}, \texttt{read\_write.c}, \texttt{overlayfs/*}, \texttt{memory.c}, \texttt{io\_uring/*} & 529 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{fsync.c}, \texttt{inode.c}, \texttt{ialloc.c}, \texttt{mballoc.c}, \texttt{namei.c}, \texttt{page-io.c}, \texttt{super.c}, \texttt{jbd2/*}, \texttt{journal-head.h} & 192 \\
-\texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/\{file,node,\allowbreak checkpoint,gc\}.c}, \texttt{btrfs/\{delayed-ref,\allowbreak inode,\allowbreak ordered-data,\allowbreak transaction,\allowbreak tree-log\}.c} & 108 \\
+Core \texttt{struct\_ops} & \texttt{meta\_ext.h}, \texttt{meta\_ext.c}, \texttt{cgroup.c}, \texttt{sched.h}, \texttt{super\_types.h}, \texttt{Kconfig}/\texttt{Makefile} & 1,143 \\
+VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayfs/*} (3), \texttt{memory.c}, \texttt{io\_uring/*} (3) & 607 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4/*} (8 files), \texttt{jbd2/*} (3 files), \texttt{journal-head.h} & 245 \\
+\texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 163 \\
 \hline
-\textbf{Kernel Total} & \textbf{2 new + 40 modified files (Linux~7.4.0)} & \textbf{1,772} \\
-BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h}, 6 atomic policies, \texttt{ctl.c} & 1,410 \\
+\textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,158} \\
+BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (581), 6 atomic policies (679), \texttt{ctl.c} (276) & 1,536 \\
 \hline
 \end{tabularx}
 \end{table}
 
 Table~\ref{tab:loc} breaks down our implementation on Linux~7.4.0 (\texttt{rpi-7.4.y}).
-The kernel patch totals 1,772~LOC (2 new + 40 modified files) and exports 16 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
+The kernel patch totals 2,158 added LOC (26 deleted across 2 new + 42 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
 We generate \texttt{vmlinux.h} directly from the booted kernel's \texttt{/sys/kernel/\allowbreak btf/vmlinux} using \texttt{bpftool}~7.7, compile all six atomic-CAS BPF policies with \texttt{clang}~19 (\texttt{-target bpf}), and manage attachment and JSON map telemetry dumping through \texttt{meta\_ext\_ctl} linked against \texttt{libbpf}.
 For locked-down appliances unable to boot custom kernels, we also maintain \METAUSER (3,420~LOC of C), which pairs an asynchronous \texttt{epoll}+\texttt{timerfd} \texttt{SECCOMP\_\allowbreak RET\_USER\_NOTIF} supervisor with raw-bytecode \texttt{jbd2} tracepoint eBPF.

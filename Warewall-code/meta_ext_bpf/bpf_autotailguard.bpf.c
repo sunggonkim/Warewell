@@ -30,7 +30,7 @@ __u64 BPF_PROG(autotailguard_admit, const struct meta_admit_ctx *mctx)
 	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
 	__u64 now = bpf_ktime_get_ns();
 
-	if (!cfg)
+	if (!cfg || !(cfg->flags & META_CFG_F_CONFIGURED))
 		return 0;
 	st = get_tenant_state(slot, mctx->cgroup_id);
 	if (!st)

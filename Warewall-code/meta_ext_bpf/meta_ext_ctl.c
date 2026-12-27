@@ -204,7 +204,7 @@ int main(int argc, char **argv)
 				.burst_bytes = (tenants[i].rate_kibs > 0) ?
 					       (tenants[i].rate_kibs * 1024ULL / 2) : 131072ULL,
 				.priority = tenants[i].priority,
-				.flags = tenants[i].flags,
+				.flags = tenants[i].flags | META_CFG_F_CONFIGURED,
 				.rpo_ms = tenants[i].rpo_ms,
 				.locality_hint = tenants[i].loc ? tenants[i].loc : 1,
 				.wal_ino = tenants[i].wal_ino,

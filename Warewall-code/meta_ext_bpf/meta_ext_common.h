@@ -43,6 +43,7 @@
 #define META_CFG_F_LOCALITY		(1U << 0)
 #define META_CFG_F_RPO_OPTIN		(1U << 1)
 #define META_CFG_F_UNTRUSTED		(1U << 2) /* SyncShield untrusted tenant */
+#define META_CFG_F_CONFIGURED		(1U << 3) /* Explicitly registered tenant */
 
 /* Magic numbers */
 #define META_BTRFS_SUPER_MAGIC		0x9123683EU
@@ -107,7 +108,8 @@ struct meta_global_state {
 
 struct meta_tx_slot {
 	__u32 dev_id;
-	__u32 nr_entries;
+	__u32 _pad;
+	__u64 nr_entries;
 	__u64 tx_seq;
 	__u64 total_dirty;
 	__u16 slots[META_TX_MAX_PARTIC];
