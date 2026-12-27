@@ -133,7 +133,7 @@ In Table~\ref{tab:g7_full}, \texttt{WearBudget} Tier~B (\texttt{rpo\_ms=1000}) a
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.79\textwidth]{fig8_intermittent_4fs.pdf}
-\caption{Intermittent 20~Hz \textit{SQLite} duty cycle (30~s) and 4-filesystem generalization (\DIRECTIO, $n=3\times 15$~s). In (a) and (b), \METAEXT reduces 20~Hz host flash writes by 87.6\% and P99 latency by 87.1\%. In (c), a single \texttt{TailGuard} BPF binary lifts \textit{SQLite} TPS by 2.45$\times$ on \texttt{ext4}, 1.55$\times$ on \texttt{XFS}, and 4.86$\times$ on \texttt{F2FS} while maintaining 1.00$\times$ parity on \texttt{Btrfs}.}
+\caption{Intermittent 20~Hz \textit{SQLite} duty cycle (30~s) and 4-filesystem generalization (\DIRECTIO, $n=3\times 15$~s). In (a) and (b), \METAEXT reduces 20~Hz host flash writes by 87.6\% and P99 latency by 87.1\%. In (c), a single \texttt{TailGuard} BPF binary lifts \textit{SQLite} TPS by 2.45$\times$ on \texttt{ext4}, 1.55$\times$ on \texttt{XFS}, and 4.86$\times$ on \texttt{F2FS} and 1.52$\times$ on \texttt{Btrfs} via \texttt{.meta\_backing\_bdev}.}
 \label{fig:4fs}
 \end{figure*}
 
@@ -193,7 +193,6 @@ Unprotected Linux 7.4 & 12.29 & 65.96 & 7.714 (231.4 MiB) & Unattr. & Unattr. & 
 \noindent\textbf{Four-Filesystem Generalization.}
 Figure~\ref{fig:4fs}(c) and Table~\ref{tab:4fs} evaluate \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} over a 512~MiB physical-flash image attached via \texttt{losetup} \DIRECTIO (isolated as a separate protocol batch from the fresh-\texttt{mkfs} \texttt{ext4} mount-tuning sweep in Figure~\ref{fig:motivation}(b)).
 On our unified \texttt{v3.3} production build ($n=3\times 15$~s), a single \texttt{TailGuard} BPF object accelerates \textit{SQLite} by \textbf{2.45$\times$ on \texttt{ext4}} (71.85 to 175.77~TPS, P99 42.05 to 18.88~ms, settle ratio 1.007), \textbf{1.55$\times$ on \texttt{XFS}} (111.94 to 173.10~TPS, P99 46.53 to 17.56~ms, settle 0.941), \textbf{4.86$\times$ on \texttt{F2FS}} (33.60 to 163.13~TPS, P99 110.32 to 24.94~ms), and \textbf{1.52$\times$ on \texttt{Btrfs}} (28.33 to 43.00~TPS, P99 82.31 to 75.32~ms, 492 to 525 bg calls via \texttt{.meta\_backing\_bdev}).
-On \texttt{Btrfs}, tracking flushed \texttt{btrfs\_sync\_log} bytes preserves TPS parity (30.69 to 30.72~TPS, 1.00$\times$, with P99 74.55 to 85.05~ms due to global CoW serialization on \texttt{rename} and directory \texttt{fsync}) while bounding settled bytes (19.50~MiB $\le$ 94.7~MiB host writes).
 
 \noindent\textbf{Causal Ablations (Cross-Context, 0-Lock vs.\ Post-Entry, \texttt{G\_coal}, Hot-Swap).}
 First (Ablation~A), under a 2~MiB buffered \texttt{delalloc} writer, \emph{Provisional-Only} pacing collapses \textit{SQLite} to 28.33~TPS, whereas \emph{Full Cross-Context} charging lifts \textit{SQLite} \textbf{6.88$\times$ to 194.99~TPS}.
@@ -215,7 +214,7 @@ Our reclaimable \texttt{u16} slot table handles \textbf{10,000/10,000 ephemeral 
 Figure~\ref{fig:tbw_soak}(a) tests 750 open-loop \texttt{AtomicJSON} updates arriving at 25~Hz (30~s, 100\% completion required, 3,001 VFS \texttt{admit\_calls}).
 Unprotected Linux writes \textbf{61.008~MiB} (83.30~KiB/op, 9.83~ms P50, 62.30~ms P99).
 On a single sequential thread, strict-POSIX Tier~A cannot batch across back-to-back synchronous \texttt{fsync} barriers and writes \textbf{64.582~MiB} (\textbf{+5.86\%}, 88.18~KiB/op across 1,502 commits).
-With $M=4$ concurrent open-loop writers (1,000 total ops in a shared directory), however, Tier~A strict-POSIX coalescing reduces physical TBW by \textbf{36.7\%} (52.66 to 33.33~KiB/op), while Tier~B (\texttt{rpo\_ms = 500}) lowers it \textbf{8.14$\times$} to 6.47~KiB/op (and \textbf{12.02$\times$} to 5.074~MiB, 6.93~KiB/op on single-thread 1~s RPO).
+With $M=4$ concurrent open-loop writers (600/600 ops on \texttt{v4.3}), Tier~A strict-POSIX coalescing reduces physical TBW by 2.9\% (43.30 to 42.05~KiB/op, \texttt{rpo\_suppressed}=0, vs.\ 41.5\% in Ablation~C), while Tier~B (\texttt{rpo\_ms = 500}) lowers it \textbf{3.55$\times$} to 12.21~KiB/op (524 suppressed barriers) and \textbf{12.02$\times$} to 5.074~MiB on single-thread 1~s RPO (vs.\ 500.2~s completion under 1T Tier~A).
 
 \noindent\textbf{\texttt{dm-log-writes} 1,000-Replay Adversarial Crash Proof.}
 On \texttt{v4.3} (Tier~B \texttt{rpo\_ms=500}, 55 suppressed barriers, 30 epochs on \texttt{dm-log-writes}), 1,000 FIFO + volatile-cache replays pass \texttt{e2fsck} and full ro-mount JSON checks 1,000/1,000 (\textbf{0 zero-byte/corrupt}).
@@ -257,7 +256,7 @@ Table~\ref{tab:x86_nvme} summarizes our \texttt{x86\_64} \texttt{PM9A1} (\texttt
 Over $n=5\times 15$~s, \texttt{TailGuard} attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), 50~ms epoch-damped \texttt{AutoTailGuard} lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99, 26.0~bg/s at 512~KiB/s floor), \texttt{WearBudget}~B dominates \texttt{wiops=100} on all four metrics and beats \texttt{wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} achieves 23$\times$ tighter 95\% CI / SD (539$\times$ lower variance, +5.8\% writes), and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.5$\times$}.
 In interleaved $n=3$ A/B 2-SSD testing (\texttt{WearBudget}, 2.5~MiB/s cap, fresh DB per trial), saturating \texttt{PM9A1} collapses unsharded \texttt{870~EVO} bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas 256-slot sharding isolates \texttt{870~EVO} within \textbf{$-$2.5$\pm$6.3\%}.
 Against 4$\times$ \texttt{dm-thin}, \texttt{WearBudget}~B matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM}, while \texttt{TailGuard} beats \texttt{io.max}-capped \texttt{dm-thin} (30.1~bg/s) by $-$32.4\% P99 and 1.60$\times$ bg/s.
-On 4-FS NVMe, \texttt{TailGuard} lifts \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} 1.70/1.62/2.98$\times$ (1.000 settle) with \texttt{Btrfs} 1.01$\times$ (2.103).
+On 4-FS NVMe, \texttt{TailGuard} lifts \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} 1.70/1.62/2.98$\times$ (1.000 settle) with pre-\texttt{.meta\_backing\_bdev} \texttt{Btrfs} at 1.01$\times$ (ARM64 \texttt{v4.3} with \texttt{.meta\_backing\_bdev} attains 1.52$\times$).
 A 30-min NVMe soak completes \textbf{501,686~tx} (9.7322~GiB, P99 7.6 to 10.0~ms post-SLC saturation, 36 ring overwrites), sustaining \textbf{1.95$\times$} steady-state TPS vs.\ a 300~s unprotected soak (267.9 vs.\ 137.7~TPS, 16.3~ms P99) across an RCU double-buffer rehash (1,904 $\to$ 435, 3,630 cgroups reclaimed, 0 slot fails).
 
 \noindent\textbf{Live Linux~7.4 Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \texttt{4$\times$ dm-thin}.}

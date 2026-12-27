@@ -9,7 +9,7 @@ Downstream, lightweight hooks across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.84\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,204~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
+\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,236~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -89,7 +89,7 @@ Fifth, when \texttt{\_\_jbd2\_journal\_\allowbreak remove\_checkpoint()} detache
 The same two-callback contract extends across diverse metadata engines, including \texttt{XFS} (\texttt{xlog\_cil\_\allowbreak insert\_items} and \texttt{xlog\_cil\_\allowbreak write\_chain}), \texttt{F2FS} (\texttt{set\_node\_addr}, roll-forward \texttt{f2fs\_do\_sync\_file}, \texttt{f2fs\_write\_\allowbreak checkpoint}, and \texttt{f2fs\_gc} tagged with \texttt{META\_FL\_FS\_GC}), and \texttt{Btrfs} (\texttt{btrfs\_add\_\allowbreak delayed\_tree\_ref}, \texttt{btrfs\_commit\_\allowbreak transaction}, \texttt{btrfs\_sync\_log} tree-log fast paths, and \texttt{btrfs\_finish\_\allowbreak ordered\_io}).
 
 \noindent\textbf{2-Level Lockless Settlement Scaling to 64+ Cgroups.}
-Inside BPF, policies replace hash-table contention with a 2-level lockless \texttt{BPF\_MAP\_TYPE\_ARRAY} (\texttt{tenant\_cfg\_\allowbreak slots[4096]} and \texttt{tenant\_state\_\allowbreak slots[4096]}) indexed by \texttt{u16} slot IDs, paired with a 104.0~KiB transaction ring (256 active transactions $\times$ 64 \texttt{u16} participants) and a 256-slot linear-probed per-device state array (\texttt{global\_state\_map[256]} sharded by \texttt{dev\_id} with slot-0 reservation, 8-step CAS probing, and 60~s stale-slot reclamation, plus two-phase CAS ring init) settled eagerly via verifier-bounded \texttt{bpf\_loop()}.
+Inside BPF, policies replace hash-table contention with a 2-level lockless \texttt{BPF\_MAP\_TYPE\_ARRAY} (\texttt{tenant\_cfg\_\allowbreak slots[4096]} and \texttt{tenant\_state\_\allowbreak slots[4096]}) indexed by \texttt{u16} slot IDs, paired with a 136.0~KiB transaction ring (256 active transactions $\times$ 64 \texttt{u32} atomic-CAS participants) and a 256-slot linear-probed per-device state array (\texttt{global\_state\_map[256]} sharded by \texttt{dev\_id} with slot-0 reservation, 8-step CAS probing, and 60~s stale-slot reclamation, plus two-phase CAS ring init) settled eagerly via verifier-bounded \texttt{bpf\_loop()}.
 When \texttt{charge\_commit()} reports \texttt{phys\_bytes} for \texttt{tx\_seq} with total dirtied bytes $D_{\text{tx}} = \sum_i d_i$, each participant receives causal share $s_i = \lfloor \text{phys\_bytes} \times d_i / D_{\text{tx}} \rfloor$ and its token bucket is debited by the residual $\max(0, s_i - d_i)$ beyond \texttt{charge\_dirty()}.
 Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPDATE} (\texttt{bpf\_link\_\_update\_map}) with zero dropped admissions.
 
@@ -121,7 +121,7 @@ Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPD
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 674~LOC of lock-free slot/ring helpers).
+Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 671~LOC of lock-free slot/ring helpers).
 Passing a read-only \texttt{const struct meta\_admit\_ctx *} and returning a packed 64-bit integer eliminates writable pointer validation complexity in the Linux BPF verifier.
 
 \noindent\textbf{Tier A Strict-POSIX Coalescing and Block-Group Locality.}
@@ -177,13 +177,13 @@ VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayf
 \texttt{ext4} \& \texttt{jbd2} & \texttt{ext4/*} (8 files), \texttt{jbd2/*} (3 files), \texttt{journal-head.h} & 252 \\
 \texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 165 \\
 \hline
-\textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,167} \\
-BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (674), 6 atomic policies (687), \texttt{ctl.c} (330) & 1,691 \\
+\textbf{Kernel Total} & \textbf{2 new + 43 modified files (Linux~7.4.0)} & \textbf{2,236} \\
+BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (671), 6 atomic policies (687), \texttt{ctl.c} (330) & 1,688 \\
 \hline
 \end{tabularx}
 \end{table}
 
 Table~\ref{tab:loc} breaks down our implementation on Linux~7.4.0 (\texttt{rpi-7.4.y}).
-The kernel patch totals 2,167 added LOC (26 deleted across 2 new + 42 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
+The kernel patch totals 2,236 added LOC (26 deleted across 2 new + 43 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
 We generate \texttt{vmlinux.h} directly from the booted kernel's \texttt{/sys/kernel/\allowbreak btf/vmlinux} using \texttt{bpftool}~7.7, compile all six atomic-CAS BPF policies with \texttt{clang}~19 (\texttt{-target bpf}), and manage attachment and JSON map telemetry dumping through \texttt{meta\_ext\_ctl} linked against \texttt{libbpf}.
 For locked-down appliances unable to boot custom kernels, we also maintain \METAUSER (3,420~LOC of C), which pairs an asynchronous \texttt{epoll}+\texttt{timerfd} \texttt{SECCOMP\_\allowbreak RET\_USER\_NOTIF} supervisor with raw-bytecode \texttt{jbd2} tracepoint eBPF.

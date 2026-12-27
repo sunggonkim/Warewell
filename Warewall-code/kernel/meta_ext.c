@@ -27,6 +27,8 @@
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/sysfs.h>
+#include <linux/vmalloc.h>
+#include <linux/workqueue.h>
 
 DEFINE_STATIC_KEY_FALSE(meta_ext_active_key);
 EXPORT_SYMBOL_GPL(meta_ext_active_key);
@@ -59,11 +61,13 @@ struct meta_ext_ht {
 static struct meta_ext_ht meta_ext_ht_init_buf;
 static struct meta_ext_ht __rcu *meta_ext_ht_cur = &meta_ext_ht_init_buf;
 
+static atomic_t meta_ext_rehash_pending = ATOMIC_INIT(0);
+
 static void meta_ext_ht_free_rcu(struct rcu_head *head)
 {
 	struct meta_ext_ht *ht = container_of(head, struct meta_ext_ht, rcu);
 	if (ht->dynamic)
-		kfree(ht);
+		kvfree(ht);
 }
 static u32                meta_ext_ht_tombstones;
 static u16        meta_ext_free_ring[META_EXT_MAX_SLOTS];
@@ -111,17 +115,28 @@ static u16 meta_ext_fifo_pop_locked(void)
 	return slot;
 }
 
-static void meta_ext_ht_rehash_locked(void)
+/*
+ * Sleepable workqueue-driven RCU double-buffer rehash:
+ * allocates 32 KiB via kvzalloc(GFP_KERNEL) OUTSIDE raw_spinlock_t
+ * (zero GFP_ATOMIC order-4 / CONFIG_PROVE_RAW_LOCK_NESTING violation),
+ * swaps via rcu_assign_pointer(), and frees the old table via call_rcu().
+ */
+static void meta_ext_rehash_workfn(struct work_struct *work)
 {
-	struct meta_ext_ht *old = rcu_dereference_protected(meta_ext_ht_cur, 1);
-	struct meta_ext_ht *next = kzalloc(sizeof(*next), GFP_ATOMIC);
+	struct meta_ext_ht *next, *old;
+	unsigned long flags;
 	u32 i, probe;
 
-	if (unlikely(!next))
+	next = kvzalloc(sizeof(*next), GFP_KERNEL);
+	if (unlikely(!next)) {
+		atomic_set(&meta_ext_rehash_pending, 0);
 		return;
+	}
 	next->dynamic = true;
-	meta_ext_ht_tombstones = 0;
 
+	raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
+	old = rcu_dereference_protected(meta_ext_ht_cur, 1);
+	meta_ext_ht_tombstones = 0;
 	for (i = 1; i < META_EXT_MAX_SLOTS; i++) {
 		u64 cg = (u64)atomic64_read(&meta_ext_slot_cgids[i]);
 		u32 idx;
@@ -139,8 +154,19 @@ static void meta_ext_ht_rehash_locked(void)
 		}
 	}
 	rcu_assign_pointer(meta_ext_ht_cur, next);
+	raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
+
+	atomic_set(&meta_ext_rehash_pending, 0);
 	if (old && old->dynamic)
 		call_rcu(&old->rcu, meta_ext_ht_free_rcu);
+}
+
+static DECLARE_WORK(meta_ext_rehash_work, meta_ext_rehash_workfn);
+
+static void meta_ext_ht_rehash_locked(void)
+{
+	if (atomic_cmpxchg(&meta_ext_rehash_pending, 0, 1) == 0)
+		schedule_work(&meta_ext_rehash_work);
 }
 
 static void meta_ext_slot_rcu_cb(struct rcu_head *head)

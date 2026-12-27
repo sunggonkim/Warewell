@@ -294,27 +294,21 @@ static long tx_add_cb(__u32 idx, void *data)
 
 	asm volatile("" : "+r"(idx));
 	idx &= (META_TX_MAX_PARTIC - 1);
-	__u64 nr = c->ts->nr_entries;
-	__u64 idx64 = (__u64)idx;
-	if (idx64 >= nr) {
-		if (__sync_val_compare_and_swap(&c->ts->nr_entries, idx64, idx64 + 1) == idx64) {
-			c->ts->slots[idx] = c->slot;
-			c->ts->dirty[idx] = c->bytes;
-			c->done = 1;
-			return 1;
-		}
-		/* Another CPU claimed idx; check if it was the same slot */
-		if (c->ts->slots[idx] == c->slot) {
-			__sync_fetch_and_add(&c->ts->dirty[idx], c->bytes);
-			c->done = 1;
-			return 1;
-		}
-		return 0;
-	}
-	if (c->ts->slots[idx] == c->slot) {
+	__u32 cur = c->ts->slots[idx];
+	if (cur == (__u32)c->slot) {
 		__sync_fetch_and_add(&c->ts->dirty[idx], c->bytes);
 		c->done = 1;
 		return 1;
+	}
+	if (cur == 0) {
+		__u32 prev = __sync_val_compare_and_swap(&c->ts->slots[idx], 0, (__u32)c->slot);
+		if (prev == 0 || prev == (__u32)c->slot) {
+			__sync_fetch_and_add(&c->ts->dirty[idx], c->bytes);
+			if (prev == 0)
+				__sync_fetch_and_add(&c->ts->nr_entries, 1);
+			c->done = 1;
+			return 1;
+		}
 	}
 	return 0;
 }
@@ -334,8 +328,10 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 	if (gcfg && gcfg->ablation_mode == META_ABL_PROV_ONLY)
 		return;
 	if (slot == 0 || slot >= META_MAX_SLOTS) {
-		if ((flags & META_FL_FS_GC) && gst)
-			__sync_fetch_and_sub(&gst->dev_tokens, (__s64)bytes);
+		if ((flags & META_FL_FS_GC) && gst && gcfg && gcfg->dev_cap_bps > 0) {
+			__u64 dburst = gcfg->dev_burst_bytes ? gcfg->dev_burst_bytes : 262144ULL;
+			debit_tokens_bounded(&gst->dev_tokens, bytes, dburst);
+		}
 		return;
 	}
 	st = get_tenant_state(slot, cgid);
@@ -481,6 +477,9 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 	struct meta_tx_slot *ts = bpf_map_lookup_elem(&tx_ring_map, &ridx);
 	if (!ts || ts->tx_seq != tx_seq || ts->dev_id != dev_id || ts->total_dirty == 0)
 		return;
+	/* Acquire CLEARING sentinel BEFORE tx_settle_cb so no concurrent charge_dirty races */
+	if (__sync_val_compare_and_swap(&ts->tx_seq, tx_seq, tx_seq | (1ULL << 63)) != tx_seq)
+		return;
 
 	struct tx_settle_ctx sctx = {
 		.ts = ts,
@@ -499,12 +498,10 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 		debit_tokens_bounded(&gst->dev_tokens, sctx.bg_phys_bytes, dburst);
 	}
 
-	if (__sync_val_compare_and_swap(&ts->tx_seq, tx_seq, tx_seq | (1ULL << 63)) == tx_seq) {
-		ts->dev_id = 0;
-		ts->total_dirty = 0;
-		ts->nr_entries = 0;
-		__sync_lock_test_and_set(&ts->tx_seq, 0);
-	}
+	ts->dev_id = 0;
+	ts->total_dirty = 0;
+	ts->nr_entries = 0;
+	__sync_lock_test_and_set(&ts->tx_seq, 0);
 }
 
 #endif /* _META_EXT_SLOT_HELPERS_H */

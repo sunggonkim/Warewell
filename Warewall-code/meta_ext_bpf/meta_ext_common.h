@@ -117,7 +117,7 @@ struct meta_tx_slot {
 	__u64 nr_entries;
 	__u64 tx_seq;
 	__u64 total_dirty;
-	__u16 slots[META_TX_MAX_PARTIC];
+	__u32 slots[META_TX_MAX_PARTIC];
 	__u32 dirty[META_TX_MAX_PARTIC];
 };
 

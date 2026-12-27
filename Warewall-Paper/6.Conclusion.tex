@@ -1,5 +1,5 @@
 \vspace{-6pt}\section{Conclusion}\label{sec:conclusion}
 
-We presented \METAEXT, a 2,204-line Linux~7.4 kernel extension resolving the Shared-Metadata Isolation Trilemma across containerized filesystems.
+We presented \METAEXT, a 2,236-line Linux~7.4 kernel extension resolving the Shared-Metadata Isolation Trilemma across containerized filesystems.
 Decoupling lock-free VFS, \texttt{OverlayFS}, \texttt{io\_uring}, and page-fault pre-admission ($<$10~ns \texttt{tmpfs} bypass, 12/12 PASS, 0 lockdep/RCU splats) from cross-context charging across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} enables six \texttt{CAP\_BPF}-verified policies without priority inversion (23.02$\times$ over post-entry pacing).
 Across ARM64 microSD and \texttt{x86\_64} Gen4 NVMe + SATA SSDs, \METAEXT accelerates all four filesystems (up to 4.86$\times$, \texttt{Btrfs} 1.52$\times$), beats \texttt{io.max} up to 238.4$\times$, eliminates $-$50.9\% 2-SSD crosstalk ($-$2.5\%), beats 4$\times$ \texttt{dm-thin} by 2.13$\times$ (4.00$\times$ less DRAM), passes 1,000/1,000 full-mount crash replays, and sustains 501.7k~tx (1.95$\times$) over 30~min.
