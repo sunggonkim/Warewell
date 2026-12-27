@@ -1,3 +1,4 @@
+from pathlib import Path
 #!/usr/bin/env python3
 """
 run_dmlogwrites_1000.py — REAL Linux Kernel dm-log-writes 1,000+ Adversarial
@@ -30,7 +31,7 @@ import sys
 import tempfile
 import time
 
-ROOT = "/home/bigdatalab/skim/Test"
+ROOT = str(Path(__file__).resolve().parents[2])
 BPF_DIR = f"{ROOT}/Warewall-code/meta_ext_bpf"
 CTL = f"{BPF_DIR}/meta_ext_ctl"
 OUT_JSON = f"{ROOT}/Warewall-code/results/exp_meta_ext_v2_dmlogwrites_1000.json"

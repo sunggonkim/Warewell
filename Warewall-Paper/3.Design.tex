@@ -49,7 +49,7 @@ To guarantee kernel liveness regardless of BPF policy logic, the Linux BPF verif
 Figure~\ref{fig:preadmit} details how \METAEXT preserves the Zero-Lock Sleep Invariant across three distinct kernel entry contexts.
 
 \noindent\textbf{VFS, \texttt{OverlayFS}, and Sync Entry Points.}
-\METAEXT instruments 26 zero-lock pre-admission sites across VFS, \texttt{OverlayFS}, \texttt{mm}, and \texttt{io\_uring} (verified statically by AST lock-scope checking and dynamically under \texttt{CONFIG\_PROVE\_LOCKING=y}).
+\METAEXT instruments 26 zero-lock pre-admission sites across VFS, \texttt{OverlayFS}, \texttt{mm}, and \texttt{io\_uring} (verified statically by regex pre-lock scope scanning and dynamically under \texttt{CONFIG\_PROVE\_LOCKING=y}).
 In \texttt{fs/sync.c}, \texttt{vfs\_fsync\_range()} and \texttt{sync\_file\_range()} pre-admit at entry and trigger non-blocking \texttt{filemap\_fdatawrite\_range()} (\bding{182}) before sleeping.
 In \texttt{fs/namei.c}, \texttt{filename\_unlinkat()}, \texttt{filename\_renameat2()}, and \texttt{filename\_create()} pre-admit strictly before \texttt{mnt\_want\_write()} and \texttt{inode\_lock()}.
 Inside \texttt{lookup\_open()}, \METAEXT evaluates \texttt{ops->admit()} non-blockingly under \texttt{LOOKUP\_RCU} and invokes lazy \texttt{try\_to\_unlazy()} only when \texttt{delay\_ns > 0}.
@@ -89,7 +89,7 @@ Fifth, when \texttt{\_\_jbd2\_journal\_\allowbreak remove\_checkpoint()} detache
 The same two-callback contract extends across diverse metadata engines, including \texttt{XFS} (\texttt{xlog\_cil\_\allowbreak insert\_items} and \texttt{xlog\_cil\_\allowbreak write\_chain}), \texttt{F2FS} (\texttt{set\_node\_addr}, roll-forward \texttt{f2fs\_do\_sync\_file}, \texttt{f2fs\_write\_\allowbreak checkpoint}, and \texttt{f2fs\_gc} tagged with \texttt{META\_FL\_FS\_GC}), and \texttt{Btrfs} (\texttt{btrfs\_add\_\allowbreak delayed\_tree\_ref}, \texttt{btrfs\_commit\_\allowbreak transaction}, \texttt{btrfs\_sync\_log} tree-log fast paths, and \texttt{btrfs\_finish\_\allowbreak ordered\_io}).
 
 \noindent\textbf{2-Level Lockless Settlement Scaling to 64+ Cgroups.}
-Inside BPF, policies replace hash-table contention with a 2-level lockless \texttt{BPF\_MAP\_TYPE\_ARRAY} (\texttt{tenant\_cfg\_\allowbreak slots[4096]} and \texttt{tenant\_state\_\allowbreak slots[4096]}) indexed by \texttt{u16} slot IDs, paired with a 104.0~KiB transaction ring (256 active transactions $\times$ 64 \texttt{u16} participants) and a 256-slot linear-probed per-device state array (\texttt{global\_state\_map[256]} sharded by \texttt{dev\_id} with 8-step CAS probing to isolate multi-SSD token buckets and EWMA latency) settled eagerly via verifier-bounded \texttt{bpf\_loop()}.
+Inside BPF, policies replace hash-table contention with a 2-level lockless \texttt{BPF\_MAP\_TYPE\_ARRAY} (\texttt{tenant\_cfg\_\allowbreak slots[4096]} and \texttt{tenant\_state\_\allowbreak slots[4096]}) indexed by \texttt{u16} slot IDs, paired with a 104.0~KiB transaction ring (256 active transactions $\times$ 64 \texttt{u16} participants) and a 256-slot linear-probed per-device state array (\texttt{global\_state\_map[256]} sharded by \texttt{dev\_id} with slot-0 reservation, 8-step CAS probing, and 60~s stale-slot reclamation, plus two-phase CAS ring init) settled eagerly via verifier-bounded \texttt{bpf\_loop()}.
 When \texttt{charge\_commit()} reports \texttt{phys\_bytes} for \texttt{tx\_seq} with total dirtied bytes $D_{\text{tx}} = \sum_i d_i$, each participant receives causal share $s_i = \lfloor \text{phys\_bytes} \times d_i / D_{\text{tx}} \rfloor$ and its token bucket is debited by the residual $\max(0, s_i - d_i)$ beyond \texttt{charge\_dirty()}.
 Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPDATE} (\texttt{bpf\_link\_\_update\_map}) with zero dropped admissions.
 
@@ -121,7 +121,7 @@ Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPD
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 614~LOC of lock-free slot/ring helpers).
+Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 640~LOC of lock-free slot/ring helpers).
 Passing a read-only \texttt{const struct meta\_admit\_ctx *} and returning a packed 64-bit integer eliminates writable pointer validation complexity in the Linux BPF verifier.
 
 \noindent\textbf{Tier A Strict-POSIX Coalescing and Block-Group Locality.}
@@ -178,7 +178,7 @@ VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayf
 \texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 165 \\
 \hline
 \textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,167} \\
-BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (614), 6 atomic policies (679), \texttt{ctl.c} (311) & 1,604 \\
+BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (640), 6 atomic policies (683), \texttt{ctl.c} (317) & 1,640 \\
 \hline
 \end{tabularx}
 \end{table}

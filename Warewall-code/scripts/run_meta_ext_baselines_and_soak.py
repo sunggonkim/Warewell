@@ -104,7 +104,7 @@ def run_mixed_4tenant(label: str, work_dir: Path, duration_s: int,
     if policy_obj is not None:
         ctl = subprocess.Popen([
             str(CTL), "--obj", str(policy_obj),
-            "--dev-rate-kibs", str(dev_rate_kibs),
+            "--dev-cap-kibs", str(dev_rate_kibs),
             "--coalesce-ms", str(coalesce_ms),
             "--tenant", f"{cgid_db}:0:0:0:0",
             "--tenant", f"{cgid_a1}:300:1:{rpo_ms}:{loc_pool}",

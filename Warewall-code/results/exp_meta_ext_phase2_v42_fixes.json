@@ -1,0 +1,293 @@
+{
+  "meta": {
+    "kernel": "7.4.0-meta_ext",
+    "timestamp": "2026-12-27 21:08:15 KST"
+  },
+  "p0_3_dmlogwrites_1000_v42": {
+    "rpo_suppressed_delta": 54,
+    "nr_log_entries": 195,
+    "nr_flush_epochs": 31,
+    "replays_total": 1000,
+    "e2fsck_pass": 1000,
+    "e2fsck_fail": 0,
+    "e2fsck_preen_rc_hist": {
+      "0": 110,
+      "1": 890
+    },
+    "mount_json_checked": 100,
+    "zero_byte_files": 0,
+    "corrupt_json_files": 0
+  },
+  "p0_4a_autotailguard_fixed_n5": {
+    "target_slo_ms": 5,
+    "tps": {
+      "mean": 433.05,
+      "sd": 10.0,
+      "ci95": 12.42,
+      "vals": [
+        416.29,
+        437.22,
+        433.02,
+        435.99,
+        442.71
+      ]
+    },
+    "p99_ms": {
+      "mean": 4.88,
+      "sd": 0.66,
+      "ci95": 0.82,
+      "vals": [
+        6.04,
+        4.58,
+        4.43,
+        4.63,
+        4.74
+      ]
+    },
+    "bg_ops_s": {
+      "mean": 26.0,
+      "sd": 0.8,
+      "ci95": 0.99,
+      "vals": [
+        26.33,
+        26.4,
+        26.93,
+        25.2,
+        25.13
+      ]
+    },
+    "nvme_mibs": {
+      "mean": 8.7,
+      "sd": 0.17,
+      "ci95": 0.21,
+      "vals": [
+        8.47,
+        8.89,
+        8.65,
+        8.62,
+        8.84
+      ]
+    },
+    "aimd_rate_kibs": {
+      "mean": 512.0,
+      "sd": 0.0,
+      "ci95": 0.0,
+      "vals": [
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0
+      ]
+    }
+  },
+  "p0_4b_2ssd_sharding_interleaved_n3": {
+    "unsharded_1slot": {
+      "bg_idle_ops_s": {
+        "mean": 139.07,
+        "sd": 6.96,
+        "ci95": 17.28,
+        "vals": [
+          147.1,
+          135.1,
+          135.0
+        ]
+      },
+      "bg_sat_ops_s": {
+        "mean": 68.27,
+        "sd": 3.07,
+        "ci95": 7.64,
+        "vals": [
+          71.8,
+          66.2,
+          66.8
+        ]
+      },
+      "bg_drift_pct": {
+        "mean": -50.9,
+        "sd": 0.35,
+        "ci95": 0.86,
+        "vals": [
+          -51.19,
+          -51.0,
+          -50.52
+        ]
+      },
+      "fg_idle_tps": {
+        "mean": 799.38,
+        "sd": 282.92,
+        "ci95": 702.87,
+        "vals": [
+          1126.07,
+          635.57,
+          636.5
+        ]
+      },
+      "fg_sat_tps": {
+        "mean": 816.06,
+        "sd": 280.91,
+        "ci95": 697.86,
+        "vals": [
+          1140.39,
+          649.8,
+          658.0
+        ]
+      },
+      "fg_drift_pct": {
+        "mean": 2.3,
+        "sd": 1.06,
+        "ci95": 2.62,
+        "vals": [
+          1.27,
+          2.24,
+          3.38
+        ]
+      },
+      "trials": [
+        {
+          "fg_idle_tps": 1126.07,
+          "fg_sat_tps": 1140.39,
+          "fg_drift_pct": 1.27,
+          "bg_idle_ops_s": 147.1,
+          "bg_sat_ops_s": 71.8,
+          "bg_drift_pct": -51.19,
+          "active_devices": 1
+        },
+        {
+          "fg_idle_tps": 635.57,
+          "fg_sat_tps": 649.8,
+          "fg_drift_pct": 2.24,
+          "bg_idle_ops_s": 135.1,
+          "bg_sat_ops_s": 66.2,
+          "bg_drift_pct": -51.0,
+          "active_devices": 1
+        },
+        {
+          "fg_idle_tps": 636.5,
+          "fg_sat_tps": 658.0,
+          "fg_drift_pct": 3.38,
+          "bg_idle_ops_s": 135.0,
+          "bg_sat_ops_s": 66.8,
+          "bg_drift_pct": -50.52,
+          "active_devices": 1
+        }
+      ]
+    },
+    "sharded_256slot": {
+      "bg_idle_ops_s": {
+        "mean": 139.27,
+        "sd": 2.86,
+        "ci95": 7.1,
+        "vals": [
+          141.3,
+          140.5,
+          136.0
+        ]
+      },
+      "bg_sat_ops_s": {
+        "mean": 135.77,
+        "sd": 0.8,
+        "ci95": 1.99,
+        "vals": [
+          135.7,
+          135.0,
+          136.6
+        ]
+      },
+      "bg_drift_pct": {
+        "mean": -2.48,
+        "sd": 2.53,
+        "ci95": 6.28,
+        "vals": [
+          -3.96,
+          -3.91,
+          0.44
+        ]
+      },
+      "fg_idle_tps": {
+        "mean": 787.91,
+        "sd": 243.15,
+        "ci95": 604.06,
+        "vals": [
+          1068.66,
+          649.93,
+          645.15
+        ]
+      },
+      "fg_sat_tps": {
+        "mean": 622.29,
+        "sd": 4.72,
+        "ci95": 11.74,
+        "vals": [
+          617.68,
+          622.08,
+          627.12
+        ]
+      },
+      "fg_drift_pct": {
+        "mean": -16.43,
+        "sd": 22.33,
+        "ci95": 55.48,
+        "vals": [
+          -42.2,
+          -4.29,
+          -2.79
+        ]
+      },
+      "trials": [
+        {
+          "fg_idle_tps": 1068.66,
+          "fg_sat_tps": 617.68,
+          "fg_drift_pct": -42.2,
+          "bg_idle_ops_s": 141.3,
+          "bg_sat_ops_s": 135.7,
+          "bg_drift_pct": -3.96,
+          "active_devices": 4
+        },
+        {
+          "fg_idle_tps": 649.93,
+          "fg_sat_tps": 622.08,
+          "fg_drift_pct": -4.29,
+          "bg_idle_ops_s": 140.5,
+          "bg_sat_ops_s": 135.0,
+          "bg_drift_pct": -3.91,
+          "active_devices": 4
+        },
+        {
+          "fg_idle_tps": 645.15,
+          "fg_sat_tps": 627.12,
+          "fg_drift_pct": -2.79,
+          "bg_idle_ops_s": 136.0,
+          "bg_sat_ops_s": 136.6,
+          "bg_drift_pct": 0.44,
+          "active_devices": 4
+        }
+      ]
+    }
+  },
+  "p0_1_m4_openloop_tbw_v42": {
+    "unprotected": {
+      "completed_ops": 600,
+      "total_mib": 13.29,
+      "kib_per_op": 22.68,
+      "rpo_suppressed_delta": 0,
+      "locality_steered_delta": 0
+    },
+    "tierA_gcoal": {
+      "completed_ops": 600,
+      "total_mib": 13.63,
+      "kib_per_op": 23.26,
+      "rpo_suppressed_delta": 0,
+      "locality_steered_delta": 0
+    },
+    "tierB_rpo500": {
+      "completed_ops": 600,
+      "total_mib": 4.93,
+      "kib_per_op": 8.42,
+      "rpo_suppressed_delta": 524,
+      "locality_steered_delta": 0
+    },
+    "tierA_reduction_pct": -2.56,
+    "tierB_reduction_x": 2.69
+  }
+}

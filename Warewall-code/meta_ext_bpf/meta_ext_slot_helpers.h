@@ -51,13 +51,16 @@ get_dev_state(__u32 dev_id)
 		__sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id);
 	return gst;
 #else
-	__u32 base = ((dev_id * 2654435761U) >> 24) & (META_MAX_DEVS - 1);
 	struct meta_global_state *gst;
-	if (dev_id == 0)
-		return bpf_map_lookup_elem(&global_state_map, &base);
+	if (dev_id == 0) {
+		__u32 z = 0;
+		return bpf_map_lookup_elem(&global_state_map, &z);
+	}
+	/* Slot 0 reserved for dev_id==0 (ksys_sync); probe slots 1..255 */
+	__u32 base = 1U + ((((dev_id * 2654435761U) >> 24) & 0xFFU) % (META_MAX_DEVS - 1));
 #pragma unroll
 	for (int i = 0; i < 8; i++) {
-		__u32 dslot = (base + (__u32)i) & (META_MAX_DEVS - 1);
+		__u32 dslot = 1U + ((base - 1U + (__u32)i) % (META_MAX_DEVS - 1));
 		gst = bpf_map_lookup_elem(&global_state_map, &dslot);
 		if (!gst)
 			continue;
@@ -66,6 +69,24 @@ get_dev_state(__u32 dev_id)
 		if (gst->dev_id == 0 &&
 		    __sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id))
 			return gst;
+	}
+	/* Stale-slot reclamation for ephemeral CSI/loop devices (>60s idle) */
+	__u64 now = bpf_ktime_get_ns();
+#pragma unroll
+	for (int i = 0; i < 8; i++) {
+		__u32 dslot = 1U + ((base - 1U + (__u32)i) % (META_MAX_DEVS - 1));
+		gst = bpf_map_lookup_elem(&global_state_map, &dslot);
+		if (!gst)
+			continue;
+		__u32 old_dev = gst->dev_id;
+		if (old_dev != 0 && gst->last_dev_refill_ns > 0 &&
+		    now > gst->last_dev_refill_ns + 60000000000ULL &&
+		    __sync_bool_compare_and_swap(&gst->dev_id, old_dev, dev_id)) {
+			gst->ema_commit_ns = 0;
+			gst->dev_tokens = 0;
+			gst->last_dev_refill_ns = now;
+			return gst;
+		}
 	}
 	return bpf_map_lookup_elem(&global_state_map, &base);
 #endif
@@ -316,15 +337,20 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 	if (!ts)
 		return;
 
+	/* Two-phase CAS sentinel (bit 63 = INITING) prevents concurrent zero-clobber */
 	__u64 cur_seq = ts->tx_seq;
+	if (cur_seq & (1ULL << 63))
+		return;
 	if (cur_seq != tx_seq || ts->dev_id != dev_id) {
-		if (__sync_val_compare_and_swap(&ts->tx_seq, cur_seq, tx_seq) == cur_seq) {
-			if (cur_seq != 0 && ts->total_dirty > 0 && gst)
-				__sync_fetch_and_add(&gst->ring_overwrites, 1);
-			ts->dev_id = dev_id;
-			ts->total_dirty = 0;
-			ts->nr_entries = 0;
-		}
+		__u64 init_tag = tx_seq | (1ULL << 63);
+		if (__sync_val_compare_and_swap(&ts->tx_seq, cur_seq, init_tag) != cur_seq)
+			return;
+		if (cur_seq != 0 && ts->total_dirty > 0 && gst)
+			__sync_fetch_and_add(&gst->ring_overwrites, 1);
+		ts->dev_id = dev_id;
+		ts->total_dirty = 0;
+		ts->nr_entries = 0;
+		__sync_lock_test_and_set(&ts->tx_seq, tx_seq);
 	}
 	__sync_fetch_and_add(&ts->total_dirty, bytes);
 

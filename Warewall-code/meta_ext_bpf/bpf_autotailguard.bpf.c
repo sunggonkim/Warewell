@@ -15,7 +15,7 @@
 char LICENSE[] SEC("license") = "GPL";
 
 #define AIMD_INIT_BPS		4194304ULL	/* 4 MiB/s initial probe */
-#define AIMD_MIN_BPS		131072ULL	/* 128 KiB/s floor */
+#define AIMD_MIN_BPS		524288ULL	/* 512 KiB/s anti-starvation floor */
 #define AIMD_MAX_BPS		209715200ULL	/* 200 MiB/s NVMe ceiling */
 #define AIMD_ADD_STEP_BPS	65536ULL	/* +64 KiB/s per healthy commit */
 
@@ -98,16 +98,20 @@ void BPF_PROG(autotailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
 
 	if (!gst || commit_ns == 0)
 		return;
-	__u64 slo = (gcfg && gcfg->target_slo_ns) ? gcfg->target_slo_ns : 8000000ULL; /* 8 ms default */
+	__u64 now = bpf_ktime_get_ns();
+	__u64 fg_grace = (gcfg && gcfg->fg_grace_ns) ? gcfg->fg_grace_ns : 250000000ULL;
+	__u64 slo = (gcfg && gcfg->target_slo_ns) ? gcfg->target_slo_ns : 8000000ULL;
 	__u64 cur = gst->aimd_rate_bps ? gst->aimd_rate_bps : AIMD_INIT_BPS;
+	__u64 lat = gst->ema_commit_ns ? gst->ema_commit_ns : commit_ns;
+	int fg_active = (gst->last_fg_ns > 0 && now < gst->last_fg_ns + fg_grace);
 
-	if (commit_ns > (slo * 4) / 5) {
-		/* Multiplicative Decrease: x0.75 */
+	if (fg_active && lat > (slo * 4) / 5) {
+		/* Multiplicative Decrease: x0.75 only when FG is active & EMA exceeds 0.8*SLO */
 		cur = (cur * 3) >> 2;
 		if (cur < AIMD_MIN_BPS)
 			cur = AIMD_MIN_BPS;
-	} else if (commit_ns < (slo >> 1)) {
-		/* Additive Increase: +64 KiB/s */
+	} else if (!fg_active || lat < (slo * 3) / 5) {
+		/* Additive Increase: +64 KiB/s when FG is idle or EMA is healthy */
 		cur += AIMD_ADD_STEP_BPS;
 		if (cur > AIMD_MAX_BPS)
 			cur = AIMD_MAX_BPS;

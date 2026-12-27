@@ -1,3 +1,4 @@
+from pathlib import Path
 #!/usr/bin/env python3
 """
 run_docker_overlay2_v2.py — Live Linux 7.4 Docker 26.1.5 overlay2 4-Container Isolation (J2)
@@ -8,7 +9,7 @@ import sqlite3
 import subprocess
 import time
 
-ROOT = "/home/bigdatalab/skim/Test"
+ROOT = str(Path(__file__).resolve().parents[2])
 BPF_DIR = f"{ROOT}/Warewall-code/meta_ext_bpf"
 CTL = f"{BPF_DIR}/meta_ext_ctl"
 OUT_JSON = f"{ROOT}/Warewall-code/results/exp_meta_ext_v2_docker_overlay2.json"
@@ -64,9 +65,9 @@ def run_trial(mode, duration_s=20):
             [CTL, "--obj", f"{BPF_DIR}/bpf_wearbudget.bpf.o",
              "--coalesce-ms", "15",
              "--tenant", f"{id_db}:0:0:0:0",
-             "--tenant", f"{id_a}:350:1:500:0",
-             "--tenant", f"{id_m}:350:1:500:0",
-             "--tenant", f"{id_l}:350:1:500:0"],
+             "--tenant", f"{id_a}:350:1:2:500:1",
+             "--tenant", f"{id_m}:350:1:2:500:1",
+             "--tenant", f"{id_l}:350:1:2:500:1"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
         time.sleep(0.8)

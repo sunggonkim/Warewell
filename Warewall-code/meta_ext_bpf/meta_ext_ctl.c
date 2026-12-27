@@ -49,7 +49,7 @@ static uint16_t bind_kernel_slot(uint64_t cgid)
 	}
 	unsigned long long out_cg = 0;
 	unsigned int out_slot = 0;
-	if (fscanf(f, "%llu %u", &out_cg, &out_slot) != 2)
+	if (fscanf(f, "%llu %u", &out_cg, &out_slot) != 2 || out_cg != (unsigned long long)cgid)
 		out_slot = 0;
 	fclose(f);
 	return (uint16_t)out_slot;
@@ -191,7 +191,13 @@ int main(int argc, char **argv)
 				t->flags = fl; t->rpo_ms = rpo; t->loc = loc;
 				t->wal_ino = wino; t->db_ino = dino;
 				n_tenants++;
+			} else {
+				fprintf(stderr, "ERROR: invalid --tenant spec: %s\n", argv[i]);
+				return 2;
 			}
+		} else {
+			fprintf(stderr, "ERROR: unknown or incomplete option: %s\n", argv[i]);
+			return 2;
 		}
 	}
 
