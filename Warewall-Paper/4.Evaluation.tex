@@ -78,7 +78,7 @@ Finally, our \texttt{v4.7} 12-path \texttt{CONFIG\_PROVE\_LOCKING=y} + \texttt{C
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.70\textwidth]{fig7_g7_policies.pdf}
+\includegraphics[width=0.67\textwidth]{fig7_g7_policies.pdf}
 \caption{Saturated 4-tenant comparison on Linux~7.4.0-\METAEXT (45~s, physical microSD). In (a) and (b), all four \METAEXT policies lift \textit{SQLite} throughput by 3.05 to 3.55$\times$ and reduce P99 latency by 78.2\% to 80.6\%. In (c), \texttt{WearBudget} Tier~B achieves 41.4 completed background ops/s (7.6 to 8.5$\times$ higher than strict-POSIX Tier~A and \texttt{TailGuard}), refuting background starvation.}
 \label{fig:g7}
 \end{figure*}
@@ -132,7 +132,7 @@ In Table~\ref{tab:g7_full}, \texttt{WearBudget} Tier~B (\texttt{rpo\_ms=1000}) a
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.70\textwidth]{fig8_intermittent_4fs.pdf}
+\includegraphics[width=0.67\textwidth]{fig8_intermittent_4fs.pdf}
 \caption{Intermittent 20~Hz \textit{SQLite} duty cycle (30~s) and 4-filesystem generalization (\DIRECTIO, $n=3\times 15$~s). In (a) and (b), \METAEXT reduces 20~Hz host flash writes by 87.6\% and P99 latency by 87.1\%. In (c), a single \texttt{TailGuard} BPF binary lifts \textit{SQLite} TPS by 2.45$\times$ on \texttt{ext4}, 1.55$\times$ on \texttt{XFS}, and 4.86$\times$ on \texttt{F2FS} and 1.72$\times$ on \texttt{Btrfs} via \texttt{.meta\_backing\_dev}.}
 \label{fig:4fs}
 \end{figure*}
@@ -205,7 +205,7 @@ Our reclaimable \texttt{u16} slot table handles \textbf{10,000/10,000 ephemeral 
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.70\textwidth]{fig9_tbw_soak.pdf}
+\includegraphics[width=0.67\textwidth]{fig9_tbw_soak.pdf}
 \caption{Open-loop physical TBW reduction (750/750 \texttt{AtomicJSON} ops) and 300~s continuous 4-tenant soak on physical microSD. In (a), single-threaded strict-POSIX Tier~A writes 64.58~MiB (+5.86\%), whereas Tier~B bounded-RPO \texttt{osync} writes 5.07~MiB (12.02$\times$ reduction). In (b) and (c), 300~s continuous soak lifts \textit{SQLite} TPS by 3.12$\times$ while reducing cumulative flash writes by 29.5\% (2.126 to 1.498~GiB).}
 \label{fig:tbw_soak}
 \end{figure*}
