@@ -39,7 +39,7 @@
 % ===== Band 2: Kernel Pre-Lock Admission Plane =====
 \draw[band, fill=metapeach!35] (0, 3.60) rectangle (16.4, 4.85);
 \node[mbox, minimum width=11.6cm] (admit) at (5.98, 4.22) {\textbf{Pre-Lock Admission Plane (\texttt{meta\_ext\_pre\_admit}, Zero Filesystem Locks Held)}\\
-\scriptsize VFS Entry (before \texttt{mnt\_want\_write}) $\cdot$ \texttt{io\_uring} (\texttt{NONBLOCK} $\to$ \texttt{-EAGAIN} \texttt{io-wq}) $\cdot$ \texttt{mmap} (\texttt{VM\_FAULT\_RETRY})};
+\scriptsize VFS Entry (before \texttt{mnt\_want\_write}) $\cdot$ \texttt{io\_uring} (detached soft-\texttt{hrtimer} + \texttt{io\_tw}) $\cdot$ \texttt{mmap} (\texttt{VM\_FAULT\_RETRY})};
 
 \node[box, fill=white, draw=deepblue, line width=0.75pt, minimum width=3.9cm] (bypass) at (14.22, 4.22) {\textbf{In-Register Fast Bypass}\\\scriptsize \texttt{!sb || !sb->s\_bdev} (+13.7 ns)};
 
@@ -56,7 +56,7 @@
 \node[fbox, minimum width=3.70cm] (fs4) at (14.25, 1.27) {\textbf{\texttt{Btrfs}}\\\scriptsize \texttt{delayed\_tree\_ref} $\cdot$ \texttt{commit\_trans}};
 
 % ===== Band 5: Hardware Storage + Bottom Legend =====
-\node[box, fill=gray!18, minimum width=9.4cm] (flash) at (4.9, 0.12) {\textbf{Shared Flash Storage} (microSD / eMMC / NVMe) $\cdot$ Linux 7.4.0-\texttt{meta\_ext} (798 LOC)};
+\node[box, fill=gray!18, minimum width=9.4cm] (flash) at (4.9, 0.12) {\textbf{Shared Flash Storage} (microSD / eMMC / NVMe) $\cdot$ Linux 7.4.0-\texttt{meta\_ext} (2,115 LOC)};
 
 \node[anchor=west, font=\footnotesize] at (9.85, 0.12) {\stepnum{1}~Admit Query \hspace{4pt} \stepnum{2}~Pre-Lock Sleep/Punt \hspace{4pt} \stepnum{3}~Causal Dirty \hspace{4pt} \stepnum{4}~Commit Settle};
 

@@ -64,6 +64,8 @@ enum meta_commit_kind {
 #define META_VERDICT_LOCALITY_SHIFT	32
 #define META_VERDICT_LOCALITY_MASK	0xFFULL
 #define META_VERDICT_RPO_BIT		(1ULL << 40)
+#define META_VERDICT_RPO_MS_SHIFT	41
+#define META_VERDICT_RPO_MS_MASK	0x7FFULL	/* bits 41..51: dynamic rpo_ms (0..2047) */
 
 struct meta_admit_ctx {
 	u64 cgroup_id;
@@ -81,6 +83,7 @@ struct meta_admit_ctx {
 struct meta_admit_verdict {
 	u64 delay_ns;
 	u32 locality_hint;
+	u16 rpo_ms;
 	u8  rpo_suppress;
 };
 
@@ -95,6 +98,7 @@ struct meta_qos_ops {
 	u64  (*admit)(const struct meta_admit_ctx *ctx);
 	void (*charge_dirty)(u64 cgroup_id, u32 dev_id, u64 tx_seq, u64 bytes, u32 slot_flags);
 	void (*charge_commit)(u32 dev_id, u64 tx_seq, u64 phys_bytes, u32 flushes_kind, u64 commit_ns);
+	void (*slot_release)(u16 slot);
 	int  (*init)(void);
 	void (*exit)(void);
 	char name[META_EXT_NAME_LEN];
@@ -113,8 +117,11 @@ u16  meta_ext_slot_for_cgid(u64 cgid);
 u16  meta_ext_current_slot_and_cgid(u64 *cgid_out);
 u64  meta_ext_cgid_for_slot(u16 slot);
 void meta_ext_slot_free_cgid(u64 cgid);
+u64  meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp);
+#ifdef CONFIG_META_EXT_ABLATION_HOOK
 extern u32 meta_ext_post_entry_ms;
 extern u64 meta_ext_post_entry_cgid;
+#endif
 
 void __meta_ext_count_tmpfs_bypass(void);
 void __meta_ext_count_locality(void);
@@ -139,6 +146,15 @@ static inline struct block_device *meta_ext_backing_bdev(struct super_block *sb)
 	if (sb->s_op && sb->s_op->meta_backing_bdev)
 		return sb->s_op->meta_backing_bdev(sb);
 	return NULL;
+}
+
+static inline bool meta_ext_dentry_needs_copyup(struct dentry *dentry)
+{
+	if (unlikely(!dentry || !dentry->d_sb))
+		return false;
+	if (dentry->d_sb->s_op && dentry->d_sb->s_op->meta_needs_copyup)
+		return dentry->d_sb->s_op->meta_needs_copyup(dentry);
+	return false;
 }
 
 static inline u64 meta_ext_current_cgid(void)
@@ -227,6 +243,8 @@ static inline struct block_device *meta_ext_backing_bdev(struct super_block *sb)
 {
 	return sb ? sb->s_bdev : NULL;
 }
+static inline bool meta_ext_dentry_needs_copyup(struct dentry *dentry) { return false; }
+static inline u64 meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp) { return 1; }
 static inline u64 meta_ext_current_cgid(void) { return 1; }
 static inline u16 meta_ext_slot_for_cgid(u64 cgid) { return 0; }
 static inline u16 meta_ext_current_slot_and_cgid(u64 *cgid_out) { if (cgid_out) *cgid_out = 1; return 0; }

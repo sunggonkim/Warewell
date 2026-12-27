@@ -272,9 +272,36 @@ static long tx_settle_cb(__u32 idx, void *data)
 
 	__u64 share = (c->phys_bytes * d) / c->total_dirty;
 	__sync_fetch_and_add(&st->committed_bytes, share);
-	if (share > d)
+	if (share > d) {
 		reconcile_and_debit(st, share - d);
+	}
+	/* Refund any excess unreconciled provisional debit once commit settles */
+	__u64 rem = st->prov_outstanding;
+	if (rem > 0) {
+		if (__sync_val_compare_and_swap(&st->prov_outstanding, rem, 0) == rem) {
+			__sync_fetch_and_add(&st->tokens, (__s64)rem);
+			if (st->total_tokens_debited >= rem)
+				__sync_fetch_and_add(&st->total_tokens_debited, -(__s64)rem);
+		}
+	}
 	return 0;
+}
+
+static __always_inline void
+common_slot_release(__u16 slot)
+{
+	__u32 key = (__u32)slot;
+	struct meta_tenant_cfg *cfg;
+	struct meta_tenant_state *st;
+
+	if (slot == 0 || slot >= META_MAX_SLOTS)
+		return;
+	cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &key);
+	if (cfg)
+		__builtin_memset(cfg, 0, sizeof(*cfg));
+	st = bpf_map_lookup_elem(&tenant_state_slots, &key);
+	if (st)
+		__builtin_memset(st, 0, sizeof(*st));
 }
 
 static __always_inline void

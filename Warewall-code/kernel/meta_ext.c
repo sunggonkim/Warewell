@@ -24,6 +24,7 @@
 #include <linux/preempt.h>
 #include <linux/rcupdate.h>
 #include <linux/sched/signal.h>
+#include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/sysfs.h>
 
@@ -34,21 +35,28 @@ static DEFINE_MUTEX(meta_ext_reg_lock);
 static struct meta_qos_ops __rcu *meta_ext_active_ops;
 
 /*
- * Unified reclaimable u16 cgroup slot allocator (1..4095).
- * - meta_ext_slot_cgids[slot]: atomic64_t cgid (0 = free)
- * - meta_ext_slot_configured[slot]: 1 if userspace pinned a policy on this slot
- * - meta_ext_ht_slot[8192]: open-addressed hash table (cgid -> slot) for O(1) lockless lookup
- * - meta_ext_free_stack[4096]: freelist reclaimed via meta_ext_slot_free_cgid() in css_release
+ * Unified reclaimable u16 cgroup slot allocator (1..4095) with:
+ * - Open-addressed hash table meta_ext_ht_slot[8192] + in-place compaction at 25% tombstones
+ * - FIFO ring queue + RCU-deferred slot return + ops->slot_release(slot) (eliminates LIFO ABA)
  */
 #define META_HT_SIZE	8192
 #define META_HT_MASK	(META_HT_SIZE - 1)
+#define META_HT_REHASH_THRESH	(META_HT_SIZE / 4)
+
+struct meta_slot_rcu {
+	struct rcu_head rcu;
+	u16 slot;
+};
 
 static DEFINE_RAW_SPINLOCK(meta_ext_slot_lock);
 static atomic64_t meta_ext_slot_cgids[META_EXT_MAX_SLOTS];
 static atomic_t   meta_ext_slot_configured[META_EXT_MAX_SLOTS];
 static atomic_t   meta_ext_ht_slot[META_HT_SIZE];
-static u16        meta_ext_free_stack[META_EXT_MAX_SLOTS];
-static u32        meta_ext_free_top;
+static u32        meta_ext_ht_tombstones;
+static u16        meta_ext_free_ring[META_EXT_MAX_SLOTS];
+static u32        meta_ext_free_head;
+static u32        meta_ext_free_tail;
+static u32        meta_ext_free_count;
 static bool       meta_ext_slots_inited;
 
 static void meta_ext_slots_init_locked(void)
@@ -57,10 +65,75 @@ static void meta_ext_slots_init_locked(void)
 
 	if (likely(meta_ext_slots_inited))
 		return;
-	meta_ext_free_top = 0;
-	for (i = META_EXT_MAX_SLOTS - 1; i >= 1; i--)
-		meta_ext_free_stack[meta_ext_free_top++] = (u16)i;
+	meta_ext_free_head = 0;
+	meta_ext_free_tail = 0;
+	meta_ext_free_count = 0;
+	meta_ext_ht_tombstones = 0;
+	for (i = 1; i < META_EXT_MAX_SLOTS; i++) {
+		meta_ext_free_ring[meta_ext_free_tail] = (u16)i;
+		meta_ext_free_tail = (meta_ext_free_tail + 1) % META_EXT_MAX_SLOTS;
+		meta_ext_free_count++;
+	}
 	meta_ext_slots_inited = true;
+}
+
+static void meta_ext_fifo_push_locked(u16 slot)
+{
+	if (unlikely(meta_ext_free_count >= META_EXT_MAX_SLOTS - 1))
+		return;
+	meta_ext_free_ring[meta_ext_free_tail] = slot;
+	meta_ext_free_tail = (meta_ext_free_tail + 1) % META_EXT_MAX_SLOTS;
+	meta_ext_free_count++;
+}
+
+static u16 meta_ext_fifo_pop_locked(void)
+{
+	u16 slot;
+
+	if (unlikely(meta_ext_free_count == 0))
+		return 0;
+	slot = meta_ext_free_ring[meta_ext_free_head];
+	meta_ext_free_head = (meta_ext_free_head + 1) % META_EXT_MAX_SLOTS;
+	meta_ext_free_count--;
+	return slot;
+}
+
+static void meta_ext_ht_rehash_locked(void)
+{
+	u32 i, probe;
+
+	for (i = 0; i < META_HT_SIZE; i++)
+		atomic_set(&meta_ext_ht_slot[i], 0);
+	meta_ext_ht_tombstones = 0;
+
+	for (i = 1; i < META_EXT_MAX_SLOTS; i++) {
+		u64 cg = (u64)atomic64_read(&meta_ext_slot_cgids[i]);
+		u32 idx;
+
+		if (!cg)
+			continue;
+		idx = hash_64(cg, 13) & META_HT_MASK;
+		for (probe = 0; probe < META_HT_SIZE; probe++) {
+			u32 b = (idx + probe) & META_HT_MASK;
+
+			if (atomic_read(&meta_ext_ht_slot[b]) == 0) {
+				atomic_set(&meta_ext_ht_slot[b], (int)i);
+				break;
+			}
+		}
+	}
+	smp_wmb();
+}
+
+static void meta_ext_slot_rcu_cb(struct rcu_head *head)
+{
+	struct meta_slot_rcu *sr = container_of(head, struct meta_slot_rcu, rcu);
+	unsigned long flags;
+
+	raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
+	meta_ext_fifo_push_locked(sr->slot);
+	raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
+	kfree(sr);
 }
 
 static u16 meta_ext_ht_lookup_lockless(u64 cgid)
@@ -119,15 +192,17 @@ u16 meta_ext_slot_for_cgid(u64 cgid)
 	if (likely(slot))
 		return slot;
 
-	/* Cold miss: allocate from freelist under raw_spinlock */
+	/* Cold miss: allocate from FIFO ring under raw_spinlock */
 	raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
 	meta_ext_slots_init_locked();
+	if (unlikely(meta_ext_ht_tombstones >= META_HT_REHASH_THRESH))
+		meta_ext_ht_rehash_locked();
 	slot = meta_ext_ht_lookup_lockless(cgid);
 	if (slot) {
 		raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
 		return slot;
 	}
-	if (unlikely(meta_ext_free_top == 0)) {
+	if (unlikely(meta_ext_free_count == 0)) {
 		raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
 		this_cpu_inc(meta_ext_stats.slot_alloc_fail);
 		return 0;
@@ -139,7 +214,9 @@ u16 meta_ext_slot_for_cgid(u64 cgid)
 		u16 cur = (u16)atomic_read(&meta_ext_ht_slot[b]);
 
 		if (cur == 0 || cur == 0xFFFF) {
-			slot = meta_ext_free_stack[--meta_ext_free_top];
+			slot = meta_ext_fifo_pop_locked();
+			if (cur == 0xFFFF && meta_ext_ht_tombstones > 0)
+				meta_ext_ht_tombstones--;
 			atomic64_set(&meta_ext_slot_cgids[slot], (s64)cgid);
 			atomic_set(&meta_ext_slot_configured[slot], 0);
 			smp_wmb();
@@ -159,6 +236,7 @@ void meta_ext_slot_free_cgid(u64 cgid)
 {
 	unsigned long flags;
 	u32 idx, probe;
+	u16 freed_slot = 0;
 
 	if (unlikely(!cgid))
 		return;
@@ -178,17 +256,65 @@ void meta_ext_slot_free_cgid(u64 cgid)
 		    (u64)atomic64_read(&meta_ext_slot_cgids[s]) == cgid) {
 			atomic_set(&meta_ext_slot_configured[s], 0);
 			atomic64_set(&meta_ext_slot_cgids[s], 0);
-			/* Tombstone 0xFFFF keeps probe chain intact */
 			atomic_set(&meta_ext_ht_slot[b], 0xFFFF);
-			if (meta_ext_free_top < META_EXT_MAX_SLOTS)
-				meta_ext_free_stack[meta_ext_free_top++] = s;
+			meta_ext_ht_tombstones++;
+			if (unlikely(meta_ext_ht_tombstones >= META_HT_REHASH_THRESH))
+				meta_ext_ht_rehash_locked();
+			freed_slot = s;
 			this_cpu_inc(meta_ext_stats.slots_reclaimed);
 			break;
 		}
 	}
 	raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
+
+	if (freed_slot) {
+		struct meta_qos_ops *ops;
+		struct meta_slot_rcu *sr;
+
+		/* Immediately clear BPF per-slot state/cfg maps before slot can be reused */
+		rcu_read_lock();
+		ops = rcu_dereference(meta_ext_active_ops);
+		if (ops && ops->slot_release)
+			ops->slot_release(freed_slot);
+		rcu_read_unlock();
+
+		/* Defer FIFO enqueue across an RCU grace period to prevent ABA */
+		sr = kmalloc(sizeof(*sr), GFP_ATOMIC);
+		if (likely(sr)) {
+			sr->slot = freed_slot;
+			call_rcu(&sr->rcu, meta_ext_slot_rcu_cb);
+		} else {
+			raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
+			meta_ext_fifo_push_locked(freed_slot);
+			raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
+		}
+	}
 }
 EXPORT_SYMBOL_GPL(meta_ext_slot_free_cgid);
+
+u64 meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp)
+{
+	u64 leaf_id = 1;
+	int depth;
+
+	if (unlikely(!cgrp))
+		return 1;
+	rcu_read_lock();
+	leaf_id = cgroup_id(cgrp);
+	for (depth = 0; cgrp && depth < 16; depth++) {
+		u64 id = cgroup_id(cgrp);
+		u16 s = meta_ext_ht_lookup_lockless(id);
+
+		if (s && atomic_read(&meta_ext_slot_configured[s])) {
+			rcu_read_unlock();
+			return id;
+		}
+		cgrp = cgroup_parent(cgrp);
+	}
+	rcu_read_unlock();
+	return leaf_id;
+}
+EXPORT_SYMBOL_GPL(meta_ext_resolve_ancestor_cgid);
 
 u64 meta_ext_cgid_for_slot(u16 slot)
 {
@@ -278,7 +404,7 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 
 	memset(v_out, 0, sizeof(*v_out));
 	bdev = meta_ext_backing_bdev(sb);
-	if (unlikely(!bdev)) {
+	if (unlikely(!bdev && !(flags & META_FL_SYNCFS_GLOBAL))) {
 		this_cpu_inc(meta_ext_stats.tmpfs_bypassed);
 		return 0;
 	}
@@ -286,8 +412,8 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 	slot = meta_ext_current_slot_and_cgid(&cgid);
 
 	ctx.cgroup_id   = cgid;
-	ctx.dev_id      = (u32)bdev->bd_dev;
-	ctx.fs_magic    = (u32)sb->s_magic;
+	ctx.dev_id      = bdev ? (u32)bdev->bd_dev : 0;
+	ctx.fs_magic    = sb ? (u32)sb->s_magic : 0;
 	ctx.op_class    = op_class;
 	ctx.flags       = flags;
 	ctx.ino         = ino;
@@ -309,6 +435,7 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 	v_out->delay_ns      = packed & META_VERDICT_DELAY_MASK;
 	v_out->locality_hint = (u32)((packed >> META_VERDICT_LOCALITY_SHIFT) & META_VERDICT_LOCALITY_MASK);
 	v_out->rpo_suppress  = (packed & META_VERDICT_RPO_BIT) ? 1 : 0;
+	v_out->rpo_ms        = (u16)((packed >> META_VERDICT_RPO_MS_SHIFT) & META_VERDICT_RPO_MS_MASK);
 
 	if (unlikely(v_out->delay_ns > META_EXT_MAX_DELAY_NS))
 		v_out->delay_ns = META_EXT_MAX_DELAY_NS;
@@ -394,6 +521,7 @@ static void __meta_qos_stub_charge_dirty(u64 cgid, u32 dev_id, u64 tx_seq,
 					 u64 bytes, u32 slot_flags) {}
 static void __meta_qos_stub_charge_commit(u32 dev_id, u64 tx_seq, u64 phys_bytes,
 					  u32 flushes_kind, u64 commit_ns) {}
+static void __meta_qos_stub_slot_release(u16 slot) {}
 static int __meta_qos_stub_init(void) { return 0; }
 static void __meta_qos_stub_exit(void) {}
 
@@ -401,6 +529,7 @@ static struct meta_qos_ops __bpf_meta_qos_stubs = {
 	.admit         = __meta_qos_stub_admit,
 	.charge_dirty  = __meta_qos_stub_charge_dirty,
 	.charge_commit = __meta_qos_stub_charge_commit,
+	.slot_release  = __meta_qos_stub_slot_release,
 	.init          = __meta_qos_stub_init,
 	.exit          = __meta_qos_stub_exit,
 };
@@ -582,7 +711,8 @@ static ssize_t stats_show(struct kobject *kobj, struct kobj_attribute *attr, cha
 		"ckpt_home_charged=%llu\ncommits_settled=%llu\n"
 		"btrfs_tree_log_settled=%llu\next4_rsv_work_charged=%llu\n"
 		"policy_hotswaps=%llu\nlockdep_violations=%llu\n"
-		"active_slots=%u\nslots_reclaimed=%llu\nslot_alloc_fail=%llu\n",
+		"active_slots=%u\nslots_reclaimed=%llu\nslot_alloc_fail=%llu\n"
+		"ht_tombstones=%u\n",
 		pol_name, tot.admit_calls, tot.tmpfs_bypassed,
 		tot.delays_executed, tot.delay_ns_total,
 		tot.io_uring_deferred, tot.io_uring_canceled,
@@ -591,7 +721,8 @@ static ssize_t stats_show(struct kobject *kobj, struct kobj_attribute *attr, cha
 		tot.ckpt_home_charged, tot.commits_settled,
 		tot.btrfs_tree_log_settled, tot.ext4_rsv_work_charged,
 		tot.policy_hotswaps, tot.lockdep_violations,
-		active_slots, tot.slots_reclaimed, tot.slot_alloc_fail);
+		active_slots, tot.slots_reclaimed, tot.slot_alloc_fail,
+		READ_ONCE(meta_ext_ht_tombstones));
 }
 
 /*
@@ -605,7 +736,14 @@ static u16 last_bound_slot;
 
 static ssize_t slot_bind_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
 {
-	return sysfs_emit(buf, "%llu %u\n", last_bound_cgid, last_bound_slot);
+	u64 cg;
+	u16 sl;
+
+	mutex_lock(&meta_ext_reg_lock);
+	cg = last_bound_cgid;
+	sl = last_bound_slot;
+	mutex_unlock(&meta_ext_reg_lock);
+	return sysfs_emit(buf, "%llu %u\n", cg, sl);
 }
 
 static ssize_t slot_bind_store(struct kobject *kobj, struct kobj_attribute *attr,
@@ -616,15 +754,20 @@ static ssize_t slot_bind_store(struct kobject *kobj, struct kobj_attribute *attr
 
 	if (kstrtou64(buf, 10, &cgid) || !cgid)
 		return -EINVAL;
+	mutex_lock(&meta_ext_reg_lock);
 	slot = meta_ext_slot_for_cgid(cgid);
-	if (!slot)
+	if (!slot) {
+		mutex_unlock(&meta_ext_reg_lock);
 		return -ENOSPC;
+	}
 	atomic_set(&meta_ext_slot_configured[slot], 1);
 	last_bound_cgid = cgid;
 	last_bound_slot = slot;
+	mutex_unlock(&meta_ext_reg_lock);
 	return count;
 }
 
+#ifdef CONFIG_META_EXT_ABLATION_HOOK
 u32 meta_ext_post_entry_ms;
 EXPORT_SYMBOL_GPL(meta_ext_post_entry_ms);
 u64 meta_ext_post_entry_cgid;
@@ -651,9 +794,11 @@ static ssize_t post_entry_test_store(struct kobject *kobj,
 	return count;
 }
 
+static struct kobj_attribute meta_ext_post_entry_attr = __ATTR_RW(post_entry_test);
+#endif
+
 static struct kobj_attribute meta_ext_stats_attr = __ATTR_RO(stats);
 static struct kobj_attribute meta_ext_slot_bind_attr = __ATTR_RW(slot_bind);
-static struct kobj_attribute meta_ext_post_entry_attr = __ATTR_RW(post_entry_test);
 static struct kobject *meta_ext_kobj;
 
 static int __init meta_ext_init(void)
@@ -672,11 +817,13 @@ static int __init meta_ext_init(void)
 			pr_warn("meta_ext: failed to create sysfs stats\n");
 		if (sysfs_create_file(meta_ext_kobj, &meta_ext_slot_bind_attr.attr))
 			pr_warn("meta_ext: failed to create sysfs slot_bind\n");
+#ifdef CONFIG_META_EXT_ABLATION_HOOK
 		if (sysfs_create_file(meta_ext_kobj, &meta_ext_post_entry_attr.attr))
 			pr_warn("meta_ext: failed to create sysfs post_entry_test\n");
+#endif
 	}
 
-	pr_info("meta_ext: initialized v3.0 (reclaimable u16 slots, ancestor inherit, commit_ns)\n");
+	pr_info("meta_ext: initialized v3.2 (FIFO+RCU slots, tombstone rehash, ancestor inherit, commit_ns)\n");
 	return 0;
 }
 late_initcall(meta_ext_init);

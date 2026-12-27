@@ -115,6 +115,12 @@ void BPF_PROG(autotailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
 	gst->aimd_rate_bps = cur;
 }
 
+SEC("struct_ops/slot_release")
+void BPF_PROG(autotailguard_slot_release, __u16 slot)
+{
+	common_slot_release(slot);
+}
+
 SEC("struct_ops/init")
 int BPF_PROG(autotailguard_init) { return 0; }
 
@@ -126,6 +132,7 @@ struct meta_qos_ops autotailguard_ops = {
 	.admit         = (void *)autotailguard_admit,
 	.charge_dirty  = (void *)autotailguard_charge_dirty,
 	.charge_commit = (void *)autotailguard_charge_commit,
+	.slot_release  = (void *)autotailguard_slot_release,
 	.init          = (void *)autotailguard_init,
 	.exit          = (void *)autotailguard_exit,
 	.name          = "autotailguard",

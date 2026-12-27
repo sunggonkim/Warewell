@@ -38,7 +38,7 @@
 
 % Row 2: Native io_uring SQE
 \node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.50, 1.65) {\texttt{io\_uring}\\SQE Ring};
-\node[blk, fill=white, minimum width=2.56cm] (u1) at (7.11, 1.92) {Inline \texttt{uring\_lock}\\\bstep{183} Query $\to$ \texttt{-EAGAIN}};
+\node[blk, fill=white, minimum width=2.56cm] (u1) at (7.11, 1.92) {Inline \texttt{uring\_lock}\\\bstep{183} Query $\to$ \texttt{SKIP\_COMPLETE}};
 \node[blk, fill=metapeach, draw=metaorange, line width=0.75pt, minimum width=3.55cm] (u2) at (3.54, 1.35) {\texttt{io-wq} (0 Locks): Sleep $\to$ Issue};
 \draw[arr, draw=metaorange, line width=0.8pt] (u1.west) -| (u2.north);
 

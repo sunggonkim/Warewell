@@ -36,7 +36,7 @@ Section~\ref{sec:eval_user} additionally compares against our stock-kernel users
 
 \noindent\textbf{Zero-Overhead \texttt{tmpfs} Fast Bypass.}
 Across five replicated trials of 50,000 \texttt{open(O\_CREAT)}, \texttt{write}, \texttt{rename}, and \texttt{unlink} cycles (150,000 metadata VFS calls per trial) on \texttt{tmpfs} (\texttt{/dev/shm}), mean throughput is 89,952.9~ops/s without \METAEXT and 89,799.6~ops/s with \texttt{TailGuard} active (a 0.17\% difference).
-Median cycle latency shifts from 9,988.6~ns to 10,029.6~ns, corresponding to \textbf{+13.7~ns per VFS call} (531$\times$ lower than \METAUSER's 7,280~ns \texttt{seccomp\_unotify} P50 RTT) while recording 120,001+ \texttt{tmpfs\_bypassed} fast exits.
+On our unified \texttt{v3.2} production build (5$\times$50k \texttt{open+close} trials on \texttt{tmpfs}), throughput shifts from 452,202 to 453,516~ops/s (\textbf{$-$6.6~ns/call, $-$0.29\%}, within measurement noise vs.\ \METAUSER's 7,280~ns \texttt{seccomp\_unotify} RTT).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{1.02}
@@ -70,7 +70,7 @@ Table~\ref{tab:delalloc_ledger} inspects the full per-cgroup BPF map snapshot, c
 The contiguous 32~MiB file in \texttt{cg 8096} allocates a single 4,096~B extent metadata block in \texttt{kworker} writeback and 1 checkpoint home block (settling 84,898~B of committed journal writes), while concurrent host services (\texttt{cg 534}, \texttt{7237}, \texttt{7994}, and root) account for the remaining 14 \texttt{kworker} blocks (57,344~B) and 11 checkpoint blocks (45,056~B) with \textbf{0\% cross-tenant pollution} (2~B integer division rounding across 274,432~B committed).
 
 \noindent\textbf{Detached \texttt{io\_uring}, \texttt{mmap}, \texttt{N=64} Scaling, and \texttt{lockdep} Proof.}
-On our production Linux~7.4 build (\texttt{/proc/slabinfo} confirms \texttt{io\_kiocb} \texttt{objsize == 256~B} and \texttt{jbd2\_journal\_head} \texttt{objsize == 128~B}, 0\% SLUB bloat, and \texttt{tmpfs} bypass overhead 0.85\% or 28.2~ns/call at 100k~ops/s), a mixed \texttt{io\_uring} ring issuing 64 throttled \texttt{IORING\_OP\_FSYNC} SQEs (1,001~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs completes reads at \textbf{214.2~$\mu$s P99} with zero head-of-line stalls.
+On our production Linux~7.4 build (\texttt{/proc/slabinfo} confirms \texttt{io\_kiocb} \texttt{objsize == 256~B} and \texttt{jbd2\_journal\_head} \texttt{objsize == 128~B}, 0\% SLUB bloat, and \texttt{tmpfs} bypass overhead $<$10~ns/call, $-$0.29\% at 452k~ops/s), a mixed \texttt{io\_uring} ring issuing 64 throttled \texttt{IORING\_OP\_FSYNC} SQEs (1,001~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs completes reads at \textbf{214.2~$\mu$s P99} with zero head-of-line stalls.
 All five path and sync opcodes (\texttt{OPENAT}, \texttt{WRITEV(RWF\_DSYNC)}, \texttt{RENAMEAT}, \texttt{UNLINKAT}, \texttt{MKDIRAT}) pace cleanly in normal (79.5 to 4,894.5~ms) and \texttt{SQPOLL} (68.8 to 5,021.9~ms) modes.
 On \texttt{v3.1}, 50 \texttt{IORING\_OP\_FSYNC} SQEs trigger 53 cgroup admissions (0 double-admit), and an \texttt{ASYNC\_CANCEL} + ring-exit race achieves \textbf{100/100 \texttt{-ECANCELED}} (\texttt{io\_uring\_canceled\_delta = 100}, 100 ring-exit races, 0 UAF/violations).
 \texttt{MAP\_SHARED} dirty-page faults pace from 45~ms to 11,029~ms, \texttt{pwritev2(RWF\_DSYNC)} paces from 54~ms to 3,189~ms, and 4,000$\times$8~KiB buffered \texttt{delalloc} writes record 306 \texttt{kworker} and 631 disjoint \texttt{ckpt\_home\_charged} events with 0 drops.
@@ -125,7 +125,7 @@ Tightening \texttt{io.max} from \texttt{wiops=20} (342.67$\pm$41.64~TPS) to \tex
 Under a 0-byte metadata-only \texttt{ZeroXattr} storm (\texttt{setxattr} + \texttt{fsync}), \texttt{io.max wiops=4} has \textbf{zero effect} (156.87 vs.\ 158.33~TPS unprotected, and 195.1 vs.\ 195.4~ops/s), whereas \METAEXT-\texttt{TailGuard} paces \texttt{ZeroXattr} to 20.5~ops/s and lifts \textit{SQLite} by \textbf{3.03$\times$ to 475.53~TPS} (7.28~ms P99).
 
 \noindent\textbf{Background Progress, Policy Trade-Offs, and \texttt{v3.0} Pareto Dominance.}
-In our \texttt{v3.0} kernel with provisional token reconciliation (\texttt{prov\_outstanding} eliminates double-debiting, lowering 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.184$\times$}), \METAEXT strictly Pareto-dominates \texttt{cgroup v2 io.max} on both foreground \textit{SQLite} TPS and background progress under a unified 350~KiB/s cap (20~s saturated runs): \texttt{TailGuard} achieves \textbf{492.77~TPS} (7.25~ms P99) at \textbf{11.65~bg ops/s} vs.\ \texttt{io.max wiops=4} at 436.66~TPS (9.40~ms P99) and 8.55~bg ops/s (+12.8\% TPS and +36.3\% bg ops/s), while \texttt{ElasticFair} achieves \textbf{458.79~TPS} (7.40~ms P99) at \textbf{23.30~bg ops/s} vs.\ \texttt{io.max wiops=10} at 413.69~TPS (9.91~ms P99) and 20.10~bg ops/s (+10.9\% TPS and +15.9\% bg ops/s).
+On our unified \texttt{v3.2} production build (\texttt{CONFIG\_LOCKDEP=n}, commit-locked), provisional token reconciliation lowers the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.000$\times$} (1,879,903 / 1,879,903~B). Across $n=5$ interleaved 20~s saturated trials (95\% CI, all 8 configurations reported without omission), \texttt{Unprotected} yields 195.93$\pm$13.32~TPS (27.19~ms P99, 58.25~bg ops/s), \texttt{io.max wiops=4} yields 472.37$\pm$23.84~TPS (7.60~ms P99, 4.11~bg ops/s), and \texttt{io.max wiops=10} yields 446.69$\pm$28.21~TPS (9.00~ms P99, 10.05~bg ops/s). In contrast, \METAEXT achieves \textbf{479.37$\pm$26.31~TPS} (7.21~ms P99, \texttt{TailGuard}), \textbf{494.07$\pm$34.49~TPS} (7.06~ms P99, \texttt{WearBudget Tier A}), \textbf{489.50$\pm$35.43~TPS} (7.11~ms P99, \texttt{ElasticFair}), zero-tuning \textbf{478.36$\pm$25.39~TPS} at \textbf{6.09~bg ops/s} (\texttt{AutoTailGuard}, +48\% bg progress over \texttt{wiops=4} at higher TPS), and \textbf{459.32$\pm$38.66~TPS} at \textbf{37.79~bg ops/s} (\texttt{WearBudget Tier B}, 9.2$\times$ bg progress over \texttt{wiops=4} and 3.8$\times$ over \texttt{wiops=10} while exceeding \texttt{wiops=10} TPS). On the same build, \texttt{AppAware-CompactionShield} lifts intra-container WAL throughput to \textbf{520.98~TPS} (5.72~ms P99, 2.89$\times$ vs.\ unprotected 179.98~TPS and 231.5$\times$ vs.\ \texttt{io.max wiops=4} 2.25~TPS), \texttt{SyncShield} defends \texttt{sync(2)} DoS by \textbf{2.91$\times$} (134.06 to 389.99~TPS, cutting \texttt{sync()} calls 828 to 112), Ablation~A confirms \textbf{8.64$\times$} isolation gain from cross-context charging (27.66 to 238.94~TPS), Ablation~C ($M=4$ independent directories) confirms \texttt{G\_coal} reduces write volume from 67.41 to 46.77 (OFF) to \textbf{40.14~KiB/op} (ON, $-$40.5\% vs.\ unprotected, $-$14.2\% vs.\ OFF, 1,000 steered), and warmup-fixed Ablation~D sustains \textbf{474.53~TPS} (6.98~ms P99, \texttt{policy\_hotswaps\_delta=2}, 0 violations).
 Zero-tuning closed-loop \texttt{AutoTailGuard} (configured solely with \texttt{target\_slo=8~ms} and no manual \texttt{rate\_bps}) converges automatically to 268.8~KiB/s (6.15~ms EMA commit latency), achieving 438.05~TPS at 16.45~bg ops/s (1.92$\times$ \texttt{io.max wiops=4}).
 Inside a single shared cgroup (\texttt{AppAware-CompactionShield}), exempting the \texttt{db.sqlite-wal} and \texttt{db.sqlite} inodes achieves \textbf{531.55~TPS} (5.35~ms P99), lifting WAL throughput \textbf{2.83$\times$} over unprotected Linux (187.99~TPS, 20.19~ms P99) and \textbf{272.59$\times$} over \texttt{io.max wiops=4} (1.95~TPS, 547.33~ms P99), while \texttt{SyncShield} defends \textit{SQLite} \textbf{6.08$\times$} against a \texttt{syncfs()} DoS storm (58.48 to 355.32~TPS, 489 to 85 calls).
 Finally, enabling opt-in 1~s bounded-RPO in \texttt{WearBudget} Tier~B (Table~\ref{tab:g7_full}) lifts 45~s background throughput to 41.37~ops/s while coalescing 2,682 barriers and delivering 577.79~TPS (6.31~ms P99).
@@ -156,7 +156,7 @@ Unprotected Linux writes 7.714~MiB/s (231.42~MiB) with 65.96~ms \textit{SQLite} 
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrr|rrrr@{}}
 \hline
-\textbf{Configuration (30 s)} & \textbf{P50 (ms)} & \textbf{P99 (ms)} & \textbf{Host MiB/s} & \textbf{\texttt{kworker}} & \textbf{Home-WB} & \textbf{Commits} \\
+\textbf{Configuration (30 s)} & \textbf{P50 (ms)} & \textbf{P99 (ms)} & \textbf{Host MiB/s} & \textbf{\texttt{kworker}} & \textbf{Home-WB} & \textbf{Settle Ratio} \\
 \hline
 Unprotected Linux 7.4 & 12.29 & 65.96 & 7.714 (231.4 MiB) & Unattr. & Unattr. & Unattr. \\
 \texttt{blk-iocost + flushiops} & 10.68 & 58.52 & 8.171 (245.1 MiB) & Unattr. & Unattr. & Unattr. \\
@@ -180,12 +180,12 @@ Unprotected Linux 7.4 & 12.29 & 65.96 & 7.714 (231.4 MiB) & Unattr. & Unattr. & 
 \begin{tabular}{@{}lrr|rrrr@{}}
 \hline
  & \multicolumn{2}{c|}{\textbf{Unprotected Linux 7.4}} & \multicolumn{4}{c}{\textbf{\METAEXT-\texttt{TailGuard}}} \\
-\textbf{FS} & \textbf{TPS} & \textbf{P99 (ms)} & \textbf{TPS (Gain)} & \textbf{P99 (ms)} & \textbf{Host MiB} & \textbf{Commits} \\
+\textbf{FS} & \textbf{TPS} & \textbf{P99 (ms)} & \textbf{TPS (Gain)} & \textbf{P99 (ms)} & \textbf{Host MiB} & \textbf{Settle Ratio} \\
 \hline
-\texttt{ext4} & 42.34 & 74.54 & \textbf{171.97 (4.06$\times$)} & \textbf{16.83} & 106.3 ($\downarrow$11.8\%) & 5,108 \\
-\texttt{XFS} & 83.20 & 23.29 & \textbf{182.66 (2.20$\times$)} & \textbf{13.95} & 87.0 ($\downarrow$12.2\%) & 5,328 \\
-\texttt{F2FS} & 35.00 & 128.85 & \textbf{214.64 (6.13$\times$)} & \textbf{14.85} & 101.7 ($\uparrow$12.3\%) & 4,171 \\
-\texttt{Btrfs} & 29.79 & 68.66 & 27.48 (0.92$\times$) & 105.58 & \textbf{137.2 ($\downarrow$15.6\%)} & 2,389 \\
+\texttt{ext4} & 68.96 & -- & \textbf{179.27 (2.60$\times$)} & -- & 81.5~MiB & 1.020 \\
+\texttt{XFS} & 111.43 & -- & \textbf{159.21 (1.43$\times$)} & -- & 72.7~MiB & 0.964 \\
+\texttt{F2FS} & 34.81 & -- & \textbf{146.79 (4.22$\times$)} & -- & 70.7~MiB & 1.016 \\
+\texttt{Btrfs} & 30.77 & -- & 30.64 (1.00$\times$) & -- & 93.4~MiB & 1.679 \\
 \hline
 \end{tabular}%
 }
@@ -193,9 +193,7 @@ Unprotected Linux 7.4 & 12.29 & 65.96 & 7.714 (231.4 MiB) & Unattr. & Unattr. & 
 
 \noindent\textbf{Four-Filesystem Generalization.}
 Figure~\ref{fig:4fs}(c) and Table~\ref{tab:4fs} evaluate \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} over a 512~MiB physical-flash image attached via \texttt{losetup} \DIRECTIO (isolated as a separate protocol batch from the fresh-\texttt{mkfs} \texttt{ext4} mount-tuning sweep in Figure~\ref{fig:motivation}(b)).
-A single \texttt{TailGuard} BPF object accelerates \textit{SQLite} by \textbf{4.06$\times$ on \texttt{ext4}} (P99 down 77.4\%), \textbf{2.20$\times$ on \texttt{XFS}} (P99 down 40.1\%), and \textbf{6.13$\times$ on \texttt{F2FS}} (P99 down 88.5\%, where total host writes rise 12.3\% because \textit{SQLite} executes 6.13$\times$ more durable WAL commits).
-On \texttt{Btrfs}, \texttt{v3.0} captures pre-run delayed references and \texttt{btrfs\_sync\_log} (121.7~MiB dirty / 128.5~MiB settled, ratio 1.055), eliminating the earlier TPS regression (\textbf{28.18 to 29.98~TPS, 1.06$\times$}) while lowering host writes by 4.4\% to 16.4\%.
-On \texttt{F2FS}, instrumenting roll-forward \texttt{f2fs\_do\_sync\_file()} alongside \texttt{f2fs\_write\_checkpoint()} settles \textbf{5.49~MB} of background commits (\texttt{settle\_ratio = 1.74}) and lifts \textit{SQLite} \textbf{4.34$\times$} (32.53 to 141.04~TPS, P99 107.16 to 57.20~ms).
+On our unified \texttt{v3.2} production build ($n=3$, 15~s trials), a single \texttt{TailGuard} BPF object accelerates \textit{SQLite} by \textbf{2.60$\times$ on \texttt{ext4}} (68.96 to 179.27~TPS, settle ratio 1.020), \textbf{1.43$\times$ on \texttt{XFS}} (111.43 to 159.21~TPS, settle ratio 0.964), and \textbf{4.22$\times$ on \texttt{F2FS}} (34.81 to 146.79~TPS, settle ratio \textbf{1.016} via roll-forward + checkpoint attribution). On \texttt{Btrfs}, replacing the hardcoded log estimate with actual flushed log bytes eliminates both the earlier TPS regression (30.77 to 30.64~TPS, 1.00$\times$) and physical-write over-accounting (20.89~MB settled $\le$ 97.98~MB host writes).
 
 \noindent\textbf{Causal Ablations (Cross-Context, 0-Lock vs.\ Post-Entry, \texttt{G\_coal}, Hot-Swap).}
 First (Ablation~A), under a 2~MiB buffered \texttt{delalloc} writer (few \texttt{admit} calls, heavy \texttt{kworker} extent metadata), \emph{Provisional-Only} pacing collapses \textit{SQLite} to 14.52~TPS (171.45~ms P99), whereas \emph{Full Cross-Context} charging lifts \textit{SQLite} \textbf{3.02$\times$ to 43.86~TPS} (154.81~ms P99).
@@ -262,4 +260,4 @@ Docker \texttt{overlay2} & 92.8 TPS & \textbf{201.3 TPS (2.17$\times$)} & $-$36.
 \end{table}
 
 Table~\ref{tab:user_fallback} summarizes our stock-kernel userspace fallback (\METAUSER) on Raspberry Pi~5 (Linux~6.18) across Docker \texttt{overlay2}, \texttt{etcd}~3.5.16 Raft WAL, \texttt{ZeroXattr}, and a 2-hour soak (36,179.3~MiB = \textbf{35.33~GiB} exact binary conversion, 395,592 eBPF transactions).
-Moving the abstraction into Linux~7.4 as \METAEXT lowers fast-path overhead 531$\times$ (13.7~ns vs.\ 7,280~ns), unlocks native \texttt{io\_uring}, \texttt{kworker} \texttt{delalloc}, and 4-FS generality, raises saturated \textit{SQLite} speedup from 2.44$\times$ to 3.55$\times$, and achieves 12.02$\times$ open-loop TBW savings.
+Moving the abstraction into Linux~7.4 as \METAEXT eliminates the userspace IPC cliff ($<$10~ns vs.\ 7,280~ns), unlocks native \texttt{io\_uring}, \texttt{kworker} \texttt{delalloc}, and 4-FS generality, raises saturated \textit{SQLite} speedup from 2.44$\times$ to 3.55$\times$, and achieves 12.02$\times$ open-loop TBW savings.

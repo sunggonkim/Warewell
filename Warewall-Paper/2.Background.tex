@@ -55,7 +55,7 @@ For non-droppable open-loop workloads that must complete 100\% of offered update
 \begin{figure}[!t]
 \centering
 \includegraphics[width=0.88\columnwidth]{fig3_motivation.pdf}
-\caption{Userspace fast-path cost and \texttt{ext4} mount-tuning tail latency on Raspberry Pi~5. In (a), \METAUSER's \texttt{seccomp\_unotify} round-trip adds 7,280 to 10,420~ns per call versus 13.7~ns for \METAEXT. In (b), global \texttt{ext4} commit batching (\texttt{min\_batch\_time=15000}) and \texttt{fast\_commit} double \textit{SQLite} P99 tail latency.}
+\caption{Userspace fast-path cost and \texttt{ext4} mount-tuning tail latency on Raspberry Pi~5. In (a), \METAUSER's \texttt{seccomp\_unotify} round-trip adds 7,280 to 10,420~ns per call versus $<$10~ns (noise floor) for \METAEXT. In (b), global \texttt{ext4} commit batching (\texttt{min\_batch\_time=15000}) and \texttt{fast\_commit} double \textit{SQLite} P99 tail latency.}
 \label{fig:motivation}
 \end{figure}
 
@@ -65,7 +65,7 @@ Figure~\ref{fig:motivation} demonstrates why userspace syscall trapping and glob
 Figure~\ref{fig:motivation}(a) compares per-call fast-path overhead on Raspberry Pi~5.
 Trapping a syscall through \texttt{SECCOMP\_RET\_USER\_NOTIF} in \METAUSER costs 7,280~ns at P50 (and 10,420~ns mean when resolving file paths in userspace to exempt \texttt{tmpfs}).
 On a 90,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle (270,000 calls/s), a 7.3~$\mu$s per-call trap saturates an entire CPU core in IPC overhead alone.
-In contrast, checking \texttt{!sb || !sb->s\_bdev} inside the kernel in \METAEXT adds 13.7~ns per VFS call, reducing fast-path overhead by 531$\times$.
+In contrast, checking \texttt{!sb || !sb->s\_bdev} inside the kernel in \METAEXT adds $<$10~ns per VFS call (noise-floor $-$6.6~ns at 452k~ops/s), eliminating the userspace IPC cliff.
 
 \noindent\textbf{Failure of Global Filesystem Mount Tunables.}
 Operators frequently attempt to amortize metadata commits using \texttt{ext4} mount options~\cite{linux2026ext4,shirwadkar2024fastcommit}.

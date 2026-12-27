@@ -83,6 +83,12 @@ void BPF_PROG(appaware_charge_commit, __u32 dev_id, __u64 tx_seq,
 	common_charge_commit(dev_id, tx_seq, phys_bytes, flushes_kind, commit_ns);
 }
 
+SEC("struct_ops/slot_release")
+void BPF_PROG(appaware_slot_release, __u16 slot)
+{
+	common_slot_release(slot);
+}
+
 SEC("struct_ops/init")
 int BPF_PROG(appaware_init) { return 0; }
 
@@ -94,6 +100,7 @@ struct meta_qos_ops appaware_ops = {
 	.admit         = (void *)appaware_admit,
 	.charge_dirty  = (void *)appaware_charge_dirty,
 	.charge_commit = (void *)appaware_charge_commit,
+	.slot_release  = (void *)appaware_slot_release,
 	.init          = (void *)appaware_init,
 	.exit          = (void *)appaware_exit,
 	.name          = "appaware",

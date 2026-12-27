@@ -55,10 +55,13 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	}
 
 	__u8 loc = (cfg->flags & META_CFG_F_LOCALITY) ? (__u8)cfg->locality_hint : 0;
+	__u8 rpo_sup = 0;
 
 	/*
 	 * Tier B opt-in bounded-RPO osync suppression:
-	 * Bug 7 fix: NEVER suppress when META_FL_RPO_UNSUPPORTED is set (non-ext4/unsafe mount)!
+	 * NEVER suppress when META_FL_RPO_UNSUPPORTED is set (non-ext4/unsafe mount).
+	 * Keep lightweight data-writeback token accounting + coalescing active so
+	 * suppressed background writers cannot flood file_write_and_wait_range().
 	 */
 	if (mctx->op_class == META_OP_SYNC_BARRIER &&
 	    !(mctx->flags & META_FL_RPO_UNSUPPORTED) &&
@@ -66,15 +69,16 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 		__u64 rpo_ns = (__u64)cfg->rpo_ms * 1000000ULL;
 		if (st->last_rpo_flush_ns > 0 && now < st->last_rpo_flush_ns + rpo_ns) {
 			__sync_fetch_and_add(&st->rpo_suppressed, 1);
-			return meta_pack_v(0, loc, 1);
+			rpo_sup = 1;
+		} else {
+			st->last_rpo_flush_ns = now;
 		}
-		st->last_rpo_flush_ns = now;
 	}
 
 	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : 131072ULL;
 	refill_tokens(st, cfg->rate_bps, burst, now);
 
-	__u64 prov = calc_provisional(mctx);
+	__u64 prov = rpo_sup ? 4096ULL : calc_provisional(mctx);
 	debit_provisional(st, prov, burst, now);
 
 	__u64 delay_ns = 0;
@@ -94,8 +98,9 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	if (gcfg && gcfg->coalesce_ns > 0 && mctx->op_class == META_OP_SYNC_BARRIER) {
 		__u64 fg_grace = gcfg->fg_grace_ns ? gcfg->fg_grace_ns : 250000000ULL;
 		if (gst && gst->last_fg_ns > 0 && now < gst->last_fg_ns + fg_grace) {
-			if (delay_ns < gcfg->coalesce_ns)
-				delay_ns = gcfg->coalesce_ns;
+			__u64 min_coal = rpo_sup ? (gcfg->coalesce_ns >> 1) : gcfg->coalesce_ns;
+			if (delay_ns < min_coal)
+				delay_ns = min_coal;
 		}
 	}
 
@@ -103,7 +108,7 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 		__sync_fetch_and_add(&st->delayed_calls, 1);
 		__sync_fetch_and_add(&st->delay_ns_total, delay_ns);
 	}
-	return meta_pack_v((__u32)delay_ns, loc, 0);
+	return meta_pack_v_rpo((__u32)delay_ns, loc, rpo_sup, rpo_sup ? (__u16)cfg->rpo_ms : 0);
 }
 
 SEC("struct_ops/charge_dirty")
@@ -120,6 +125,12 @@ void BPF_PROG(wearbudget_charge_commit, __u32 dev_id, __u64 tx_seq,
 	common_charge_commit(dev_id, tx_seq, phys_bytes, flushes_kind, commit_ns);
 }
 
+SEC("struct_ops/slot_release")
+void BPF_PROG(wearbudget_slot_release, __u16 slot)
+{
+	common_slot_release(slot);
+}
+
 SEC("struct_ops/init")
 int BPF_PROG(wearbudget_init) { return 0; }
 
@@ -131,6 +142,7 @@ struct meta_qos_ops wearbudget_ops = {
 	.admit         = (void *)wearbudget_admit,
 	.charge_dirty  = (void *)wearbudget_charge_dirty,
 	.charge_commit = (void *)wearbudget_charge_commit,
+	.slot_release  = (void *)wearbudget_slot_release,
 	.init          = (void *)wearbudget_init,
 	.exit          = (void *)wearbudget_exit,
 	.name          = "wearbudget",

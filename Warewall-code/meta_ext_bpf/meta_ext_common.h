@@ -36,6 +36,8 @@
 /* Packed 64-bit verdict */
 #define META_VERDICT_LOCALITY_SHIFT	32
 #define META_VERDICT_RPO_BIT		(1ULL << 40)
+#define META_VERDICT_RPO_MS_SHIFT	41
+#define META_VERDICT_RPO_MS_MASK	0x7FFULL
 
 /* Per-tenant config flags */
 #define META_CFG_F_LOCALITY		(1U << 0)
@@ -117,6 +119,15 @@ static __always_inline __u64 meta_pack_v(__u32 delay_ns, __u8 loc, __u8 rpo)
 	return ((__u64)delay_ns) |
 	       (((__u64)loc) << META_VERDICT_LOCALITY_SHIFT) |
 	       (rpo ? META_VERDICT_RPO_BIT : 0ULL);
+}
+
+static __always_inline __u64 meta_pack_v_rpo(__u32 delay_ns, __u8 loc, __u8 rpo, __u16 rpo_ms)
+{
+	__u64 clamped = rpo_ms > 2047 ? 2047ULL : (__u64)rpo_ms;
+
+	return ((__u64)delay_ns) |
+	       (((__u64)loc) << META_VERDICT_LOCALITY_SHIFT) |
+	       (rpo ? (META_VERDICT_RPO_BIT | (clamped << META_VERDICT_RPO_MS_SHIFT)) : 0ULL);
 }
 
 #ifdef __BPF__

@@ -70,6 +70,12 @@ void BPF_PROG(syncshield_charge_commit, __u32 dev_id, __u64 tx_seq,
 	common_charge_commit(dev_id, tx_seq, phys_bytes, flushes_kind, commit_ns);
 }
 
+SEC("struct_ops/slot_release")
+void BPF_PROG(syncshield_slot_release, __u16 slot)
+{
+	common_slot_release(slot);
+}
+
 SEC("struct_ops/init")
 int BPF_PROG(syncshield_init) { return 0; }
 
@@ -81,6 +87,7 @@ struct meta_qos_ops syncshield_ops = {
 	.admit         = (void *)syncshield_admit,
 	.charge_dirty  = (void *)syncshield_charge_dirty,
 	.charge_commit = (void *)syncshield_charge_commit,
+	.slot_release  = (void *)syncshield_slot_release,
 	.init          = (void *)syncshield_init,
 	.exit          = (void *)syncshield_exit,
 	.name          = "syncshield",
