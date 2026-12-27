@@ -192,7 +192,7 @@ Unprotected Linux 7.4 & 12.29 & 65.96 & 7.714 (231.4 MiB) & Unattr. & Unattr. & 
 \end{table}
 
 \noindent\textbf{Four-Filesystem Generalization.}
-Figure~\ref{fig:4fs}(c) and Table~\ref{tab:4fs} evaluate \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} over a 512~MiB physical-flash image attached via \texttt{losetup} \DIRECTIO (isolated as a separate protocol batch from the fresh-\texttt{mkfs} \texttt{ext4} mount-tuning sweep in Figure~\ref{fig:motivation}(b)).
+Figure~\ref{fig:4fs}(c) and Table~\ref{tab:4fs} evaluate all four filesystems over a 512~MiB \DIRECTIO flash image.
 Across $n=3\times 15$~s (\texttt{v3.3} for \texttt{ext4}/\texttt{XFS}/\texttt{F2FS}, \texttt{v4.7} \texttt{.meta\_backing\_dev} for \texttt{Btrfs}), \texttt{TailGuard} accelerates \textit{SQLite} by \textbf{2.45$\times$ on \texttt{ext4}} (71.85 to 175.77~TPS, P99 42.05 to 18.88~ms, settle ratio 1.007), \textbf{1.55$\times$ on \texttt{XFS}} (111.94 to 173.10~TPS, P99 46.53 to 17.56~ms, settle 0.941), \textbf{4.86$\times$ on \texttt{F2FS}} (33.60 to 163.13~TPS, P99 110.32 to 24.94~ms), and \textbf{1.72$\times$ on \texttt{Btrfs}} (28.47 to 49.02~TPS, P99 92.04 to 75.29~ms, 92.3~MiB host writes, settle 0.927 via \texttt{.meta\_backing\_dev}).
 
 \noindent\textbf{Causal Ablations (Cross-Context, 0-Lock vs.\ Post-Entry, \texttt{G\_coal}, Hot-Swap).}
@@ -227,7 +227,7 @@ Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b) and~(c)), unpr
 \subsection{Bare-Metal \texttt{x86\_64} Gen4 NVMe, Containers, and \METAUSER}
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{Figures/fig10_autotailguard_trace.pdf}
+\includegraphics[width=0.90\columnwidth]{Figures/fig10_autotailguard_trace.pdf}
 \caption{Zero-tuning \texttt{AutoTailGuard} (\texttt{v5.0}): (a) 1~Hz burst/idle/burst trace (12~ms SLO, 2~s recovery to 620~TPS). (b) monotonic $n=3$ SLO trade-off.}
 \label{fig:autotailguard}
 \vspace{-6pt}
