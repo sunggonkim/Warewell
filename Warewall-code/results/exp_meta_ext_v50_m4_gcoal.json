@@ -1,0 +1,26 @@
+{
+  "kernel": "Linux bigdatalab 7.4.0-meta_ext+ #33 SMP PREEMPT_DYNAMIC Mon Dec 28 06:47:08 KST 2026 aarch64 GNU/Linux",
+  "unprotected": {
+    "completed_ops": 600,
+    "total_mib": 27.11,
+    "kib_per_op": 46.27,
+    "locality_steered_delta": 0,
+    "rpo_suppressed_delta": 0
+  },
+  "tierA_gcoal": {
+    "completed_ops": 600,
+    "total_mib": 17.82,
+    "kib_per_op": 30.42,
+    "locality_steered_delta": 0,
+    "rpo_suppressed_delta": 0
+  },
+  "tierB_rpo500": {
+    "completed_ops": 600,
+    "total_mib": 4.41,
+    "kib_per_op": 7.53,
+    "locality_steered_delta": 0,
+    "rpo_suppressed_delta": 0
+  },
+  "tierA_reduction_pct": 34.26,
+  "tierB_reduction_x": 6.14
+}

@@ -127,7 +127,7 @@ index b424cc836..002f86e60 100644
  	.alloc_inode	= btrfs_alloc_inode,
  	.destroy_inode	= btrfs_destroy_inode,
 diff --git a/fs/btrfs/transaction.c b/fs/btrfs/transaction.c
-index 232f56304..7ed4f428c 100644
+index 232f56304..7f39d3a6b 100644
 --- a/fs/btrfs/transaction.c
 +++ b/fs/btrfs/transaction.c
 @@ -4,6 +4,7 @@
@@ -145,7 +145,7 @@ index 232f56304..7ed4f428c 100644
 +	u64 meta_commit_t0 = ktime_get_ns();
  	struct btrfs_fs_info *fs_info = trans->fs_info;
  	struct btrfs_transaction *cur_trans = trans->transaction;
-+	u64 meta_pre_heads = cur_trans ? cur_trans->delayed_refs.num_heads : 0;
++	u64 meta_pre_heads = cur_trans ? READ_ONCE(cur_trans->delayed_refs.num_heads) : 0;
  	struct btrfs_transaction *prev_trans = NULL;
  	int ret;
  
@@ -157,7 +157,7 @@ index 232f56304..7ed4f428c 100644
 +		dev_t devid = meta_ext_backing_dev(fs_info->sb);
 +		if (devid) {
 +			u64 heads = max_t(u64, meta_pre_heads,
-+					  max_t(u64, cur_trans->delayed_refs.num_heads, 1ULL));
++					  max_t(u64, READ_ONCE(cur_trans->delayed_refs.num_heads), 1ULL));
 +			u64 cbytes = heads * fs_info->nodesize;
 +
 +			meta_ext_charge_commit_devid(devid, cur_trans->transid, cbytes, 1,
@@ -841,7 +841,7 @@ index 44f94000d..c43f54a7d 100644
  	e = __lookup_nat_cache(nm_i, ni->nid, true);
  	if (!e) {
 diff --git a/fs/jbd2/checkpoint.c b/fs/jbd2/checkpoint.c
-index 9bbce4c8c..26d32d233 100644
+index 9bbce4c8c..d7b41d0a9 100644
 --- a/fs/jbd2/checkpoint.c
 +++ b/fs/jbd2/checkpoint.c
 @@ -17,6 +17,7 @@
@@ -852,29 +852,28 @@ index 9bbce4c8c..26d32d233 100644
  #include <linux/errno.h>
  #include <linux/slab.h>
  #include <linux/blkdev.h>
-@@ -599,6 +600,29 @@ int __jbd2_journal_remove_checkpoint(struct journal_head *jh)
+@@ -599,6 +600,28 @@ int __jbd2_journal_remove_checkpoint(struct journal_head *jh)
  
  	JBUFFER_TRACE(jh, "removing from transaction");
  
-+	if (meta_ext_enabled() && jh->b_meta_slots[0]) {
++	if (meta_ext_enabled() && READ_ONCE(jh->b_meta_slots[0])) {
++		u16 snap[4];
 +		int si, nslots = 0;
 +		u64 share;
 +
 +		for (si = 0; si < 4; si++) {
-+			if (jh->b_meta_slots[si])
++			snap[si] = xchg(&jh->b_meta_slots[si], 0);
++			if (snap[si])
 +				nslots++;
 +		}
 +		if (likely(nslots > 0)) {
 +			share = jh2bh(jh)->b_size / nslots;
 +			for (si = 0; si < 4; si++) {
-+				u16 slot = jh->b_meta_slots[si];
-+
-+				if (!slot)
++				if (!snap[si])
 +					continue;
-+				meta_ext_charge_dirty_slot(slot, journal->j_fs_dev,
++				meta_ext_charge_dirty_slot(snap[si], journal->j_fs_dev,
 +							   transaction->t_tid, share,
 +							   META_FL_HOME_WB);
-+				jh->b_meta_slots[si] = 0;
 +			}
 +		}
 +	}
@@ -914,7 +913,7 @@ index 00a5a6b36..32c035d5f 100644
  
  	commit_transaction->t_state = T_COMMIT_CALLBACK;
 diff --git a/fs/jbd2/transaction.c b/fs/jbd2/transaction.c
-index 85d84d909..eb1c8381a 100644
+index 85d84d909..ed98b3c29 100644
 --- a/fs/jbd2/transaction.c
 +++ b/fs/jbd2/transaction.c
 @@ -17,6 +17,8 @@
@@ -948,9 +947,9 @@ index 85d84d909..eb1c8381a 100644
 +			slot = meta_ext_slot_for_cgid(meta_cgid);
 +			if (likely(slot)) {
 +				for (si = 0; si < 4; si++) {
-+					if (jh->b_meta_slots[si] == slot ||
-+					    jh->b_meta_slots[si] == 0) {
-+						jh->b_meta_slots[si] = slot;
++					u16 cur_s = READ_ONCE(jh->b_meta_slots[si]);
++					if (cur_s == slot || cur_s == 0) {
++						WRITE_ONCE(jh->b_meta_slots[si], slot);
 +						break;
 +					}
 +				}
@@ -1313,7 +1312,7 @@ index 4b13999c1..bb3e9cc42 100644
  
  #define OVL_WORKDIR_NAME "work"
 diff --git a/fs/read_write.c b/fs/read_write.c
-index 473401fb6..3ab9d9ead 100644
+index 473401fb6..9bd02e17f 100644
 --- a/fs/read_write.c
 +++ b/fs/read_write.c
 @@ -20,6 +20,7 @@
@@ -1434,7 +1433,7 @@ index 473401fb6..3ab9d9ead 100644
 +				struct super_block *psb = file_inode(pfile)->i_sb;
 +				u64 pino = file_inode(pfile)->i_ino;
 +				struct meta_admit_verdict mv;
-+				__meta_ext_pre_admit_query(psb, META_OP_DIRECT_SYNC_IO, 0, pino, vlen * 4096ULL, &mv);
++				__meta_ext_pre_admit_query(psb, META_OP_DIRECT_SYNC_IO, 0, pino, min_t(unsigned long, vlen, UIO_MAXIOV) * 4096ULL, &mv);
 +				fdput(pf);
 +				if (mv.delay_ns)
 +					__meta_ext_pre_admit_sleep(mv.delay_ns);
@@ -2133,7 +2132,7 @@ index e6be39161..885a256bf 100644
  	/*
  	 * Fall-through even for -EALREADY, as we may have poll armed
 diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
-index e04c86901..47d0754c3 100644
+index e04c86901..1561baf9b 100644
 --- a/io_uring/io_uring.c
 +++ b/io_uring/io_uring.c
 @@ -47,6 +47,8 @@
@@ -2145,7 +2144,7 @@ index e04c86901..47d0754c3 100644
  #include <linux/mm.h>
  #include <linux/percpu.h>
  #include <linux/slab.h>
-@@ -1526,15 +1528,311 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
+@@ -1526,15 +1528,305 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
  	return ret;
  }
  
@@ -2265,7 +2264,7 @@ index e04c86901..47d0754c3 100644
 +	struct meta_uring_timer *mt, *tmp;
 +	LIST_HEAD(canceled);
 +	unsigned long flags;
-+	bool cancel_all = !!(cd->flags & IORING_ASYNC_CANCEL_ALL);
++	bool cancel_all = !!(cd->flags & (IORING_ASYNC_CANCEL_ALL | IORING_ASYNC_CANCEL_ANY));
 +	int nr = 0;
 +
 +	spin_lock_irqsave(&ctx->meta_timer_lock, flags);
@@ -2305,9 +2304,7 @@ index e04c86901..47d0754c3 100644
 +{
 +	struct meta_admit_verdict mv = { 0 };
 +	struct super_block *sb = NULL;
-+	struct path pwd = { };
 +	struct fd dfd_file = EMPTY_FD;
-+	bool put_pwd = false;
 +	u64 ino = 0;
 +	u64 saved_wbc_cgid;
 +	u32 op_class;
@@ -2381,8 +2378,6 @@ index e04c86901..47d0754c3 100644
 +	if (!sb || !meta_ext_backing_dev(sb)) {
 +		if (!fd_empty(dfd_file))
 +			fdput(dfd_file);
-+		if (put_pwd)
-+			path_put(&pwd);
 +		return 0;
 +	}
 +
@@ -2396,8 +2391,6 @@ index e04c86901..47d0754c3 100644
 +
 +	if (!fd_empty(dfd_file))
 +		fdput(dfd_file);
-+	if (put_pwd)
-+		path_put(&pwd);
 +
 +	if (unlikely(mv.delay_ns > 0)) {
 +		if (likely(meta_uring_timer_cache)) {
@@ -2457,7 +2450,7 @@ index e04c86901..47d0754c3 100644
  
  	if (ret == IOU_COMPLETE) {
  		if (unlikely(req->cqe.res < 0)) {
-@@ -2467,6 +2765,8 @@ static __cold void io_ring_ctx_cancel(struct io_ring_ctx *ctx)
+@@ -2467,6 +2759,8 @@ static __cold void io_ring_ctx_cancel(struct io_ring_ctx *ctx)
  {
  	struct io_sq_data *sqd = ctx->sq_data;
  
@@ -2466,7 +2459,7 @@ index e04c86901..47d0754c3 100644
  	if (test_bit(IO_CHECK_CQ_OVERFLOW_BIT, &ctx->check_cq)) {
  		scoped_guard(mutex, &ctx->uring_lock)
  			io_cqring_overflow_kill(ctx);
-@@ -3244,6 +3544,9 @@ static __cold int io_uring_create(struct io_ctx_config *config)
+@@ -3244,6 +3538,9 @@ static __cold int io_uring_create(struct io_ctx_config *config)
  
  	ctx->clockid = CLOCK_MONOTONIC;
  	ctx->clock_offset = 0;
@@ -2476,7 +2469,7 @@ index e04c86901..47d0754c3 100644
  
  	if (!(ctx->flags & IORING_SETUP_NO_SQARRAY))
  		static_branch_deferred_inc(&io_key_has_sqarray);
-@@ -3513,6 +3816,8 @@ static int __init io_uring_init(void)
+@@ -3513,6 +3810,8 @@ static int __init io_uring_init(void)
  	req_cachep = kmem_cache_create("io_kiocb", sizeof(struct io_kiocb), &kmem_args,
  				SLAB_HWCACHE_ALIGN | SLAB_PANIC | SLAB_ACCOUNT |
  				SLAB_TYPESAFE_BY_RCU);
@@ -2517,10 +2510,10 @@ index 269810b12..c177e1cde 100644
  endif
 diff --git a/kernel/bpf/meta_ext.c b/kernel/bpf/meta_ext.c
 new file mode 100644
-index 000000000..07d5c74b0
+index 000000000..cb56993a7
 --- /dev/null
 +++ b/kernel/bpf/meta_ext.c
-@@ -0,0 +1,881 @@
+@@ -0,0 +1,887 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * kernel/bpf/meta_ext.c — Extensible Cross-Context Storage Metadata Isolation (v3.0)
@@ -2695,7 +2688,15 @@ index 000000000..07d5c74b0
 +static void meta_ext_slot_rcu_cb(struct rcu_head *head)
 +{
 +	struct meta_slot_rcu *sr = container_of(head, struct meta_slot_rcu, rcu);
++	struct meta_qos_ops *ops;
 +	unsigned long flags;
++
++	/* Release BPF per-slot state strictly after RCU grace period */
++	rcu_read_lock();
++	ops = rcu_dereference(meta_ext_active_ops);
++	if (ops && ops->slot_release)
++		ops->slot_release(sr->slot);
++	rcu_read_unlock();
 +
 +	raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
 +	meta_ext_fifo_push_locked(sr->slot);
@@ -2844,14 +2845,8 @@ index 000000000..07d5c74b0
 +		struct meta_qos_ops *ops;
 +		struct meta_slot_rcu *sr;
 +
-+		/* Immediately clear BPF per-slot state/cfg maps before slot can be reused */
-+		rcu_read_lock();
-+		ops = rcu_dereference(meta_ext_active_ops);
-+		if (ops && ops->slot_release)
-+			ops->slot_release(freed_slot);
-+		rcu_read_unlock();
-+
-+		/* Defer FIFO enqueue across an RCU grace period to prevent ABA */
++		(void)ops;
++		/* Defer slot_release + FIFO enqueue across an RCU grace period to prevent ABA */
 +		sr = kmalloc(sizeof(*sr), GFP_ATOMIC);
 +		if (likely(sr)) {
 +			sr->slot = freed_slot;
@@ -2867,6 +2862,7 @@ index 000000000..07d5c74b0
 +
 +u64 meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp)
 +{
++#ifdef CONFIG_CGROUPS
 +	u64 leaf_id = 1;
 +	int depth;
 +
@@ -2886,6 +2882,9 @@ index 000000000..07d5c74b0
 +	}
 +	rcu_read_unlock();
 +	return leaf_id;
++#else
++	return 1;
++#endif
 +}
 +EXPORT_SYMBOL_GPL(meta_ext_resolve_ancestor_cgid);
 +

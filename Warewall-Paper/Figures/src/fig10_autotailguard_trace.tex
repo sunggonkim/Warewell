@@ -1,0 +1,100 @@
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1B365D}
+\definecolor{cIdle}{HTML}{E8F3EC}
+\definecolor{cP99}{HTML}{3B73B9}
+
+\begin{document}
+\begin{tikzpicture}
+% (a) 36-second 1 Hz Closed-Loop Transient Trace (SLO = 12 ms)
+\begin{axis}[
+    name=t1,
+    width=6.6cm, height=2.85cm,
+    xmin=1, xmax=36,
+    ymin=0, ymax=750,
+    xtick={1,6,12,18,24,30,36},
+    ytick={0,200,400,600},
+    xlabel={Time (s)},
+    ylabel={SQLite FG TPS ($\uparrow$)},
+    xlabel style={font=\scriptsize, yshift=2pt},
+    ylabel style={font=\scriptsize, text=cFG, yshift=-3pt},
+    tick label style={font=\scriptsize},
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(a) 1 Hz Closed-Loop Transient Trace (SLO = 12 ms)},
+    title style={font=\scriptsize\bfseries, yshift=-2pt},
+    clip=false,
+]
+% Shaded FG Idle band (12..24 s)
+\fill[cIdle, opacity=0.75] (axis cs:12,0) rectangle (axis cs:24,750);
+\node[font=\tiny\bfseries, text=black!65] at (axis cs:6.5,700) {FG Burst 1};
+\node[font=\tiny\bfseries, text=black!65] at (axis cs:18,700) {FG Idle};
+\node[font=\tiny\bfseries, text=black!65] at (axis cs:30,700) {FG Burst 2};
+\draw[dashed, gray!70, line width=0.5pt] (axis cs:12,0) -- (axis cs:12,750);
+\draw[dashed, gray!70, line width=0.5pt] (axis cs:24,0) -- (axis cs:24,750);
+
+\addplot[color=cFG, line width=1.15pt, mark=*, mark size=1.0pt] coordinates {
+  (1,122)(2,161)(3,183)(4,167)(5,177)(6,218)(7,490)(8,462)(9,585)(10,562)(11,587)(12,598)
+  (13,0)(14,0)(15,0)(16,0)(17,0)(18,0)(19,0)(20,0)(21,0)(22,0)(23,0)(24,0)
+  (25,356)(26,418)(27,577)(28,591)(29,620)(30,594)(31,582)(32,617)(33,593)(34,585)(35,599)(36,599)
+};
+\end{axis}
+
+% Secondary Y axis on (a) for Background AtomicJSON ops/s
+\begin{axis}[
+    at={(t1.south west)}, anchor=south west,
+    width=6.6cm, height=2.85cm,
+    xmin=1, xmax=36,
+    ymin=0, ymax=200,
+    axis y line*=right,
+    axis x line=none,
+    ytick={0,50,100,150,200},
+    ylabel={BG ops/s},
+    ylabel style={font=\scriptsize, text=cBG, yshift=3pt},
+    yticklabel style={font=\scriptsize, text=cBG},
+    axis line style={draw=cBG!75, line width=0.65pt},
+]
+\addplot[color=cBG, densely dashed, line width=1.05pt, mark=square*, mark size=0.9pt] coordinates {
+  (1,51)(2,15)(3,14)(4,13)(5,14)(6,11)(7,27)(8,31)(9,4)(10,4)(11,4)(12,3)
+  (13,8)(14,27)(15,52)(16,89)(17,115)(18,125)(19,163)(20,139)(21,142)(22,129)(23,135)(24,138)
+  (25,57)(26,47)(27,12)(28,4)(29,3)(30,4)(31,3)(32,4)(33,5)(34,3)(35,5)(36,7)
+};
+\end{axis}
+
+% (b) n=3 Multi-Trial Monotonic SLO Trade-off (8 / 15 / 30 ms)
+\begin{axis}[
+    name=t2,
+    at={(t1.outer east)}, anchor=outer west, xshift=0.95cm,
+    width=4.4cm, height=2.85cm,
+    ybar=3pt,
+    bar width=9pt,
+    ymin=0, ymax=68,
+    ytick={0,20,40,60},
+    symbolic x coords={8 ms,15 ms,30 ms},
+    xtick=data,
+    xlabel={Target SLO ($n=3$)},
+    ylabel={BG ops/s / P99 (ms)},
+    xlabel style={font=\scriptsize, yshift=2pt},
+    ylabel style={font=\scriptsize, yshift=-3pt},
+    tick label style={font=\scriptsize},
+    enlarge x limits=0.25,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(b) Monotonic SLO Sweep ($n=3$)},
+    title style={font=\scriptsize\bfseries, yshift=-2pt},
+    legend style={at={(0.03,0.97)}, anchor=north west, legend columns=1, font=\tiny, draw=none, fill=white, fill opacity=0.8},
+    nodes near coords,
+    nodes near coords style={font=\tiny, anchor=south},
+]
+\addplot[fill=cBG, draw=black!80] coordinates {(8 ms,9.4) (15 ms,35.4) (30 ms,53.7)};
+\addplot[fill=cFG, draw=black!80] coordinates {(8 ms,8.2) (15 ms,10.9) (30 ms,12.5)};
+\legend{BG ops/s, P99 (ms)}
+\end{axis}
+\end{tikzpicture}
+\end{document}

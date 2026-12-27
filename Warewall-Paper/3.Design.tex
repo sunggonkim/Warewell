@@ -9,7 +9,7 @@ Downstream, lightweight hooks across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.84\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,341~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
+\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,340~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -172,18 +172,18 @@ Decoupling kernel safety enforcement from policy logic allows operators to tune 
 \hline
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \hline
-Core \texttt{struct\_ops} & \texttt{meta\_ext.h}, \texttt{meta\_ext.c}, \texttt{cgroup.c}, \texttt{sched.h}, \texttt{super\_types.h}, \texttt{Kconfig}/\texttt{Makefile} & 1,226 \\
-VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayfs/*} (3), \texttt{memory.c}, \texttt{io\_uring/*} (3) & 666 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4/*} (8 files), \texttt{jbd2/*} (3 files), \texttt{journal-head.h} & 263 \\
+Core \texttt{struct\_ops} & \texttt{meta\_ext.h}, \texttt{meta\_ext.c}, \texttt{cgroup.c}, \texttt{sched.h}, \texttt{super\_types.h}, \texttt{Kconfig}/\texttt{Makefile} & 1,232 \\
+VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayfs/*} (3), \texttt{memory.c}, \texttt{io\_uring/*} (3) & 660 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4/*} (8 files), \texttt{jbd2/*} (3 files), \texttt{journal-head.h} & 262 \\
 \texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (7 files) & 186 \\
 \hline
-\textbf{Kernel Total} & \textbf{2 new + 43 modified files (Linux~7.4.0)} & \textbf{2,341} \\
+\textbf{Kernel Total} & \textbf{2 new + 43 modified files (Linux~7.4.0)} & \textbf{2,340} \\
 BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (674), 6 atomic policies (694), \texttt{ctl.c} (330) & 1,698 \\
 \hline
 \end{tabularx}
 \end{table}
 
 Table~\ref{tab:loc} breaks down our implementation on Linux~7.4.0 (\texttt{rpi-7.4.y}).
-The kernel patch totals 2,341 added LOC (27 deleted across 2 new + 43 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
+The kernel patch totals 2,340 added LOC (27 deleted across 2 new + 43 modified files) and exports 18 per-CPU operational counters (including \texttt{io\_uring\_\allowbreak deferred}, \texttt{io\_uring\_\allowbreak canceled}, \texttt{ovl\_copyup\_\allowbreak admitted}, \texttt{policy\_\allowbreak hotswaps}, and \texttt{lockdep\_\allowbreak violations}) via \texttt{/sys/kernel/\allowbreak meta\_ext/stats}.
 We generate \texttt{vmlinux.h} directly from the booted kernel's \texttt{/sys/kernel/\allowbreak btf/vmlinux} using \texttt{bpftool}~7.7, compile all six atomic-CAS BPF policies with \texttt{clang}~19 (\texttt{-target bpf}), and manage attachment and JSON map telemetry dumping through \texttt{meta\_ext\_ctl} linked against \texttt{libbpf}.
 For locked-down appliances unable to boot custom kernels, we also maintain \METAUSER (3,439~LOC of C), which pairs an asynchronous \texttt{epoll}+\texttt{timerfd} \texttt{SECCOMP\_\allowbreak RET\_USER\_NOTIF} supervisor with raw-bytecode \texttt{jbd2} tracepoint eBPF.

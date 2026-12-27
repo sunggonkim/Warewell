@@ -172,7 +172,15 @@ static void meta_ext_ht_rehash_locked(void)
 static void meta_ext_slot_rcu_cb(struct rcu_head *head)
 {
 	struct meta_slot_rcu *sr = container_of(head, struct meta_slot_rcu, rcu);
+	struct meta_qos_ops *ops;
 	unsigned long flags;
+
+	/* Release BPF per-slot state strictly after RCU grace period */
+	rcu_read_lock();
+	ops = rcu_dereference(meta_ext_active_ops);
+	if (ops && ops->slot_release)
+		ops->slot_release(sr->slot);
+	rcu_read_unlock();
 
 	raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
 	meta_ext_fifo_push_locked(sr->slot);
@@ -321,14 +329,8 @@ void meta_ext_slot_free_cgid(u64 cgid)
 		struct meta_qos_ops *ops;
 		struct meta_slot_rcu *sr;
 
-		/* Immediately clear BPF per-slot state/cfg maps before slot can be reused */
-		rcu_read_lock();
-		ops = rcu_dereference(meta_ext_active_ops);
-		if (ops && ops->slot_release)
-			ops->slot_release(freed_slot);
-		rcu_read_unlock();
-
-		/* Defer FIFO enqueue across an RCU grace period to prevent ABA */
+		(void)ops;
+		/* Defer slot_release + FIFO enqueue across an RCU grace period to prevent ABA */
 		sr = kmalloc(sizeof(*sr), GFP_ATOMIC);
 		if (likely(sr)) {
 			sr->slot = freed_slot;
@@ -344,6 +346,7 @@ EXPORT_SYMBOL_GPL(meta_ext_slot_free_cgid);
 
 u64 meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp)
 {
+#ifdef CONFIG_CGROUPS
 	u64 leaf_id = 1;
 	int depth;
 
@@ -363,6 +366,9 @@ u64 meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp)
 	}
 	rcu_read_unlock();
 	return leaf_id;
+#else
+	return 1;
+#endif
 }
 EXPORT_SYMBOL_GPL(meta_ext_resolve_ancestor_cgid);
 
