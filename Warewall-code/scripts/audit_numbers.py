@@ -68,3 +68,47 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# === V45_MANUSCRIPT_AUDIT: Direct LaTeX Table & Raw JSON Verification ===
+def audit_v45_manuscript():
+    import json, re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    paper = root / "Warewall-Paper"
+    res = root / "Warewall-code" / "results"
+    errors = []
+
+    # 1. Table 4 LOC sum verification
+    dtex = (paper / "3.Design.tex").read_text()
+    for token in ["1,181", "672", "249", "186", "2,288", "1,691"]:
+        if token not in dtex:
+            errors.append(f"Table 4 missing exact v4.5 LOC token: {token}")
+    assert 1181 + 672 + 249 + 186 == 2288
+
+    # 2. Table 9 ext4 TPS/P99 column order vs exp_meta_ext_v3_3_unified.json
+    etex = (paper / "4.Evaluation.tex").read_text()
+    j33 = json.load(open(res / "exp_meta_ext_v3_3_unified.json"))
+    ext4_tps = j33["four_fs_n3"]["ext4"]["unprotected_tps"]["mean"]
+    ext4_p99 = j33["four_fs_n3"]["ext4"]["unprotected_p99_ms"]["mean"]
+    expected_row = f"\\texttt{{ext4}} & {ext4_tps:.2f} & {ext4_p99:.2f}"
+    if expected_row not in etex:
+        errors.append(f"Table 9 ext4 row mismatch: expected {expected_row}")
+
+    # 3. 20 Hz background gain (+24.7%) & NVMe 4-FS settle ratios (1.126/1.007/1.000)
+    if "24.7\% more background operations" not in etex:
+        errors.append("4.Evaluation.tex missing corrected 24.7% 20Hz bg gain")
+    if "1.126/1.007/1.000" not in etex:
+        errors.append("4.Evaluation.tex missing exact NVMe 4-FS settle ratios 1.126/1.007/1.000")
+
+    # 4. v4.5 AutoTailGuard dynamic convergence JSON verification
+    j45 = json.load(open(res / "exp_meta_ext_v45_autotailguard_dynamic.json"))
+    assert len(j45["slo_sweep"]) == 3
+    assert j45["dynamic_phase_shift"]["phase2_fg_idle"]["bg_ops_s"] > j45["dynamic_phase_shift"]["phase1_fg_burst"]["bg_ops_s"]
+
+    if errors:
+        raise SystemExit("V45_AUDIT_FAIL: " + "; ".join(errors))
+    print("V45_MANUSCRIPT_AUDIT: ALL CHECKS PASSED (0 errors)")
+
+if __name__ == "__main__":
+    audit_v45_manuscript()

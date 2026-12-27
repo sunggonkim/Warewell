@@ -5,7 +5,7 @@
  * Operators specify ONLY target_slo_ns (e.g. 8 ms on microSD, 0.5 ms on NVMe) —
  * NO manual rate_bps! charge_commit() feeds real hardware commit_ns into an
  * AIMD rate controller (x0.75 multiplicative decrease when commit_ns > 0.8*T_slo,
- * +64 KiB/s additive increase when < 0.6*T_slo), converging in < 100 ms.
+ * +64 KiB/s additive increase when < 0.6*T_slo), epoch-damped at 50 ms intervals.
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
@@ -15,9 +15,9 @@
 char LICENSE[] SEC("license") = "GPL";
 
 #define AIMD_INIT_BPS		4194304ULL	/* 4 MiB/s initial probe */
-#define AIMD_MIN_BPS		524288ULL	/* 512 KiB/s anti-starvation floor */
+#define AIMD_MIN_BPS		262144ULL	/* 256 KiB/s anti-starvation floor */
 #define AIMD_MAX_BPS		209715200ULL	/* 200 MiB/s NVMe ceiling */
-#define AIMD_ADD_STEP_BPS	65536ULL	/* +64 KiB/s per healthy commit */
+#define AIMD_ADD_STEP_BPS	131072ULL	/* +128 KiB/s per healthy 50 ms epoch */
 
 SEC("struct_ops/admit")
 __u64 BPF_PROG(autotailguard_admit, const struct meta_admit_ctx *mctx)

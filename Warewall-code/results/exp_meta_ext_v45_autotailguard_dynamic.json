@@ -1,0 +1,49 @@
+{
+  "slo_sweep": {
+    "slo_8ms": {
+      "tps": 440.59,
+      "p99_ms": 9.36,
+      "bg_ops_s": 11.73,
+      "aimd_rate_kibs": 256.0,
+      "ema_commit_ms": 5.79
+    },
+    "slo_15ms": {
+      "tps": 178.33,
+      "p99_ms": 14.52,
+      "bg_ops_s": 130.87,
+      "aimd_rate_kibs": 36704.0,
+      "ema_commit_ms": 7.63
+    },
+    "slo_30ms": {
+      "tps": 170.59,
+      "p99_ms": 19.42,
+      "bg_ops_s": 130.93,
+      "aimd_rate_kibs": 39552.0,
+      "ema_commit_ms": 7.15
+    }
+  },
+  "dynamic_phases": [
+    {
+      "phase": "phase1_fg_burst",
+      "fg_active": true,
+      "bg_ops_s": 115.08,
+      "aimd_rate_kibs": 5120.8,
+      "tps": 167.91,
+      "p99_ms": 57.99
+    },
+    {
+      "phase": "phase2_fg_idle",
+      "fg_active": false,
+      "bg_ops_s": 196.92,
+      "aimd_rate_kibs": 32768.0
+    },
+    {
+      "phase": "phase3_fg_burst",
+      "fg_active": true,
+      "bg_ops_s": 133.0,
+      "aimd_rate_kibs": 31616.0,
+      "tps": 165.88,
+      "p99_ms": 18.41
+    }
+  ]
+}

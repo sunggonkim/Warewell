@@ -137,15 +137,15 @@ static inline bool meta_ext_enabled(void)
 	return static_branch_unlikely(&meta_ext_active_key);
 }
 
-static inline struct block_device *meta_ext_backing_bdev(struct super_block *sb)
+static inline dev_t meta_ext_backing_dev(struct super_block *sb)
 {
 	if (unlikely(!sb))
-		return NULL;
+		return 0;
 	if (likely(sb->s_bdev))
-		return sb->s_bdev;
-	if (sb->s_op && sb->s_op->meta_backing_bdev)
-		return sb->s_op->meta_backing_bdev(sb);
-	return NULL;
+		return sb->s_bdev->bd_dev;
+	if (sb->s_op && sb->s_op->meta_backing_dev)
+		return sb->s_op->meta_backing_dev(sb);
+	return 0;
 }
 
 static inline bool meta_ext_dentry_needs_copyup(struct dentry *dentry)
@@ -183,14 +183,14 @@ static inline void meta_ext_pre_admit_sb(struct super_block *sb, u32 op_class,
 					 struct meta_admit_verdict *v_out)
 {
 	struct meta_admit_verdict v = { 0 };
-	struct block_device *bdev;
+	dev_t bdev;
 
 	if (!meta_ext_enabled() || unlikely(current->meta_ext_admitted_depth > 0)) {
 		if (v_out)
 			*v_out = v;
 		return;
 	}
-	bdev = meta_ext_backing_bdev(sb);
+	bdev = meta_ext_backing_dev(sb);
 	if (unlikely(!bdev)) {
 		__meta_ext_count_tmpfs_bypass();
 		if (v_out)
@@ -239,9 +239,9 @@ static inline void meta_ext_charge_commit(struct block_device *bdev, u64 tx_seq,
 #else /* !CONFIG_BPF_SYSCALL */
 
 static inline bool meta_ext_enabled(void) { return false; }
-static inline struct block_device *meta_ext_backing_bdev(struct super_block *sb)
+static inline dev_t meta_ext_backing_dev(struct super_block *sb)
 {
-	return sb ? sb->s_bdev : NULL;
+	return (sb && sb->s_bdev) ? sb->s_bdev->bd_dev : 0;
 }
 static inline bool meta_ext_dentry_needs_copyup(struct dentry *dentry) { return false; }
 static inline u64 meta_ext_resolve_ancestor_cgid(struct cgroup *cgrp) { return 1; }

@@ -364,8 +364,11 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 
 	/* Two-phase CAS sentinel (bit 63 = INITING) prevents concurrent zero-clobber */
 	__u64 cur_seq = ts->tx_seq;
-	if (cur_seq & (1ULL << 63))
+	if (cur_seq & (1ULL << 63)) {
+		if (gst)
+			__sync_fetch_and_add(&gst->participant_drops, 1);
 		return;
+	}
 	if (cur_seq != tx_seq || ts->dev_id != dev_id) {
 		__u64 init_tag = tx_seq | (1ULL << 63);
 		if (__sync_val_compare_and_swap(&ts->tx_seq, cur_seq, init_tag) != cur_seq)
@@ -404,7 +407,7 @@ static long tx_settle_cb(__u32 idx, void *data)
 
 	asm volatile("" : "+r"(idx));
 	idx &= (META_TX_MAX_PARTIC - 1);
-	if (idx >= c->ts->nr_entries)
+	if (idx >= META_TX_MAX_PARTIC)
 		return 1;
 
 	__u32 slot = (__u32)c->ts->slots[idx];

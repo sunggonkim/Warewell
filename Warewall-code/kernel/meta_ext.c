@@ -144,7 +144,7 @@ static void meta_ext_rehash_workfn(struct work_struct *work)
 		if (!cg)
 			continue;
 		idx = hash_64(cg, 13) & META_HT_MASK;
-		for (probe = 0; probe < META_HT_SIZE; probe++) {
+		for (probe = 0; probe < 128; probe++) {
 			u32 b = (idx + probe) & META_HT_MASK;
 
 			if (atomic_read(&next->slot[b]) == 0) {
@@ -191,7 +191,7 @@ static u16 meta_ext_ht_lookup_lockless(u64 cgid)
 	idx = hash_64(cgid, 13) & META_HT_MASK;
 	rcu_read_lock();
 	ht = rcu_dereference(meta_ext_ht_cur);
-	for (probe = 0; probe < 64; probe++) {
+	for (probe = 0; probe < 128; probe++) {
 		u16 s = (u16)atomic_read(&ht->slot[(idx + probe) & META_HT_MASK]);
 
 		if (s == 0)
@@ -260,7 +260,7 @@ u16 meta_ext_slot_for_cgid(u64 cgid)
 	}
 
 	idx = hash_64(cgid, 13) & META_HT_MASK;
-	for (probe = 0; probe < 64; probe++) {
+	for (probe = 0; probe < 128; probe++) {
 		u32 b = (idx + probe) & META_HT_MASK;
 		u16 cur = (u16)atomic_read(&rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[b]);
 
@@ -296,7 +296,7 @@ void meta_ext_slot_free_cgid(u64 cgid)
 	raw_spin_lock_irqsave(&meta_ext_slot_lock, flags);
 	meta_ext_slots_init_locked();
 	idx = hash_64(cgid, 13) & META_HT_MASK;
-	for (probe = 0; probe < 64; probe++) {
+	for (probe = 0; probe < 128; probe++) {
 		u32 b = (idx + probe) & META_HT_MASK;
 		u16 s = (u16)atomic_read(&rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[b]);
 
@@ -445,7 +445,7 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 			       u64 ino, u64 hint_bytes,
 			       struct meta_admit_verdict *v_out)
 {
-	struct block_device *bdev;
+	dev_t bdev;
 	struct meta_qos_ops *ops;
 	struct meta_admit_ctx ctx;
 	u64 packed = 0;
@@ -455,7 +455,7 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 	memset(v_out, 0, sizeof(*v_out));
 	if (unlikely(current->flags & PF_KTHREAD))
 		return 0;
-	bdev = meta_ext_backing_bdev(sb);
+	bdev = meta_ext_backing_dev(sb);
 	if (unlikely(!bdev && !(flags & META_FL_SYNCFS_GLOBAL))) {
 		this_cpu_inc(meta_ext_stats.tmpfs_bypassed);
 		return 0;
@@ -464,7 +464,7 @@ int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class, u32 flags,
 	slot = meta_ext_current_slot_and_cgid(&cgid);
 
 	ctx.cgroup_id   = cgid;
-	ctx.dev_id      = bdev ? (u32)bdev->bd_dev : 0;
+	ctx.dev_id      = (u32)bdev;
 	ctx.fs_magic    = sb ? (u32)sb->s_magic : 0;
 	ctx.op_class    = op_class;
 	ctx.flags       = flags;
