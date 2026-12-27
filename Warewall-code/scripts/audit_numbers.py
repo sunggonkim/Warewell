@@ -81,10 +81,10 @@ def audit_v45_manuscript():
 
     # 1. Table 4 LOC sum verification
     dtex = (paper / "3.Design.tex").read_text()
-    for token in ["1,181", "672", "249", "186", "2,288", "1,691"]:
+    for token in ["1,200", "674", "249", "186", "2,309", "1,698"]:
         if token not in dtex:
             errors.append(f"Table 4 missing exact v4.5 LOC token: {token}")
-    assert 1181 + 672 + 249 + 186 == 2288
+    assert 1200 + 674 + 249 + 186 == 2309
 
     # 2. Table 9 ext4 TPS/P99 column order vs exp_meta_ext_v3_3_unified.json
     etex = (paper / "4.Evaluation.tex").read_text()
@@ -96,7 +96,7 @@ def audit_v45_manuscript():
         errors.append(f"Table 9 ext4 row mismatch: expected {expected_row}")
 
     # 3. 20 Hz background gain (+24.7%) & NVMe 4-FS settle ratios (1.126/1.007/1.000)
-    if "24.7\% more background operations" not in etex:
+    if r"24.7\% more background operations" not in etex:
         errors.append("4.Evaluation.tex missing corrected 24.7% 20Hz bg gain")
     if "1.126/1.007/1.000" not in etex:
         errors.append("4.Evaluation.tex missing exact NVMe 4-FS settle ratios 1.126/1.007/1.000")
@@ -104,7 +104,7 @@ def audit_v45_manuscript():
     # 4. v4.5 AutoTailGuard dynamic convergence JSON verification
     j45 = json.load(open(res / "exp_meta_ext_v45_autotailguard_dynamic.json"))
     assert len(j45["slo_sweep"]) == 3
-    assert j45["dynamic_phase_shift"]["phase2_fg_idle"]["bg_ops_s"] > j45["dynamic_phase_shift"]["phase1_fg_burst"]["bg_ops_s"]
+    assert j45["dynamic_phases"][1]["bg_ops_s"] > j45["dynamic_phases"][0]["bg_ops_s"]
 
     if errors:
         raise SystemExit("V45_AUDIT_FAIL: " + "; ".join(errors))

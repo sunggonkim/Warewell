@@ -238,6 +238,25 @@ static inline void meta_ext_charge_commit(struct block_device *bdev, u64 tx_seq,
 
 #else /* !CONFIG_BPF_SYSCALL */
 
+static inline int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class,
+					     u32 flags, u64 ino, u64 hint_bytes,
+					     struct meta_admit_verdict *v_out)
+{
+	if (v_out)
+		memset(v_out, 0, sizeof(*v_out));
+	return 0;
+}
+static inline int __meta_ext_pre_admit_query_cgid(struct super_block *sb, u64 cgid,
+						  u32 op_class, u32 flags, u64 ino,
+						  u64 hint_bytes,
+						  struct meta_admit_verdict *v_out)
+{
+	if (v_out)
+		memset(v_out, 0, sizeof(*v_out));
+	return 0;
+}
+static inline void __meta_ext_pre_admit_sleep(u64 delay_ns) {}
+
 static inline bool meta_ext_enabled(void) { return false; }
 static inline dev_t meta_ext_backing_dev(struct super_block *sb)
 {

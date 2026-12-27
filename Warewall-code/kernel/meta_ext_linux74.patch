@@ -1743,10 +1743,10 @@ index 75bc56109..7e0ff5642 100644
  	 * NOTE: We *cannot* combine this with b_modified into a bitfield
 diff --git a/include/linux/meta_ext.h b/include/linux/meta_ext.h
 new file mode 100644
-index 000000000..e8e269b76
+index 000000000..6ba9064d2
 --- /dev/null
 +++ b/include/linux/meta_ext.h
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,297 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * include/linux/meta_ext.h — Extensible Cross-Context Storage Metadata Isolation (v3.0)
@@ -1987,6 +1987,25 @@ index 000000000..e8e269b76
 +
 +#else /* !CONFIG_BPF_SYSCALL */
 +
++static inline int __meta_ext_pre_admit_query(struct super_block *sb, u32 op_class,
++					     u32 flags, u64 ino, u64 hint_bytes,
++					     struct meta_admit_verdict *v_out)
++{
++	if (v_out)
++		memset(v_out, 0, sizeof(*v_out));
++	return 0;
++}
++static inline int __meta_ext_pre_admit_query_cgid(struct super_block *sb, u64 cgid,
++						  u32 op_class, u32 flags, u64 ino,
++						  u64 hint_bytes,
++						  struct meta_admit_verdict *v_out)
++{
++	if (v_out)
++		memset(v_out, 0, sizeof(*v_out));
++	return 0;
++}
++static inline void __meta_ext_pre_admit_sleep(u64 delay_ns) {}
++
 +static inline bool meta_ext_enabled(void) { return false; }
 +static inline dev_t meta_ext_backing_dev(struct super_block *sb)
 +{
@@ -2071,7 +2090,7 @@ index e6be39161..885a256bf 100644
  	/*
  	 * Fall-through even for -EALREADY, as we may have poll armed
 diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
-index e04c86901..e326f9ed1 100644
+index e04c86901..b26dc4ef4 100644
 --- a/io_uring/io_uring.c
 +++ b/io_uring/io_uring.c
 @@ -47,6 +47,8 @@
@@ -2216,8 +2235,8 @@ index e04c86901..e326f9ed1 100644
 +				list_move_tail(&mt->list, &canceled);
 +				mt->req->meta_timer = NULL;
 +				nr++;
-+				(void)cancel_all;
-+				break;
++				if (!cancel_all)
++					break;
 +			}
 +		}
 +	}
@@ -2236,7 +2255,7 @@ index e04c86901..e326f9ed1 100644
 +		req->flags |= REQ_F_META_ADMITTED;
 +		io_req_task_queue_fail(req, -ECANCELED);
 +	}
-+	return 0;
++	return cancel_all ? nr : 0;
 +}
 +
 +static int meta_ext_uring_admit(struct io_kiocb *req, unsigned int issue_flags)
@@ -3369,7 +3388,7 @@ index 68b530f74..20fb16525 100644
  		css_rstat_flush(&cgrp->self);
  
 diff --git a/mm/memory.c b/mm/memory.c
-index 7d09749c2..9491b768d 100644
+index 7d09749c2..4253f8de8 100644
 --- a/mm/memory.c
 +++ b/mm/memory.c
 @@ -40,6 +40,7 @@
@@ -3380,11 +3399,12 @@ index 7d09749c2..9491b768d 100644
  #include <linux/mm.h>
  #include <linux/mm_inline.h>
  #include <linux/sched/mm.h>
-@@ -4314,6 +4315,34 @@ static vm_fault_t wp_page_shared(struct vm_fault *vmf, struct folio *folio)
+@@ -4314,6 +4315,35 @@ static vm_fault_t wp_page_shared(struct vm_fault *vmf, struct folio *folio)
  			return tmp;
  		}
  
 +		if (meta_ext_enabled() && vmf->vma->vm_file &&
++		    (vmf->flags & FAULT_FLAG_USER) &&
 +		    (vmf->flags & FAULT_FLAG_ALLOW_RETRY) &&
 +		    !(vmf->flags & FAULT_FLAG_RETRY_NOWAIT)) {
 +			if (unlikely(current->meta_ext_fault_retried)) {
@@ -3415,11 +3435,12 @@ index 7d09749c2..9491b768d 100644
  		tmp = do_page_mkwrite(vmf, folio);
  		if (unlikely(!tmp || (tmp &
  				      (VM_FAULT_ERROR | VM_FAULT_NOPAGE)))) {
-@@ -6212,6 +6241,33 @@ static vm_fault_t do_shared_fault(struct vm_fault *vmf)
+@@ -6212,6 +6242,34 @@ static vm_fault_t do_shared_fault(struct vm_fault *vmf)
  	 */
  	if (vma->vm_ops->page_mkwrite) {
  		folio_unlock(folio);
 +		if (meta_ext_enabled() && vma->vm_file &&
++		    (vmf->flags & FAULT_FLAG_USER) &&
 +		    (vmf->flags & FAULT_FLAG_ALLOW_RETRY) &&
 +		    !(vmf->flags & FAULT_FLAG_RETRY_NOWAIT)) {
 +			if (unlikely(current->meta_ext_fault_retried)) {

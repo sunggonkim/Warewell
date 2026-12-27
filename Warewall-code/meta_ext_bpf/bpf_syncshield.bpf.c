@@ -25,8 +25,14 @@ __u64 BPF_PROG(syncshield_admit, const struct meta_admit_ctx *mctx)
 	struct meta_tenant_state *st;
 	__u64 now = bpf_ktime_get_ns();
 
-	if (!cfg)
+	if (!cfg) {
+		if ((mctx->flags & META_FL_SYNCFS_GLOBAL) ||
+		    mctx->op_class == META_OP_SYNC_BARRIER) {
+			__u64 d = SHIELD_EPOCH_NS + (((__u64)bpf_get_prandom_u32()) & SHIELD_JITTER_MASK);
+			return meta_pack_v((__u32)d, 0, 0);
+		}
 		return 0;
+	}
 	st = get_tenant_state(slot, mctx->cgroup_id);
 	if (!st)
 		return 0;
