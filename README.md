@@ -40,7 +40,7 @@
 # 1. Apply kernel patch to upstream Linux 7.4.0
 cd linux-7.4.0
 git apply /path/to/Warewall-code/kernel/meta_ext_linux74.patch
-# Enable CONFIG_META_EXT=y and CONFIG_BPF_SYSCALL=y, then build & boot Linux 7.4.0-meta_ext
+# Enable CONFIG_BPF_SYSCALL=y (meta_ext builds automatically into kernel/bpf/meta_ext.o; optional CONFIG_META_EXT_ABLATION_HOOK=y), then build & boot Linux 7.4.0-meta_ext
 
 # 2. Build BPF struct_ops policies & libbpf controller
 cd Warewall-code/meta_ext_bpf

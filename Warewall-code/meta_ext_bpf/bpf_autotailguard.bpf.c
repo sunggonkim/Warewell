@@ -5,7 +5,7 @@
  * Operators specify ONLY target_slo_ns (e.g. 8 ms on microSD, 0.5 ms on NVMe) —
  * NO manual rate_bps! charge_commit() feeds real hardware commit_ns into an
  * AIMD rate controller (x0.75 multiplicative decrease when commit_ns > 0.8*T_slo,
- * +64 KiB/s additive increase when < 0.5*T_slo), converging in < 100 ms.
+ * +64 KiB/s additive increase when < 0.6*T_slo), converging in < 100 ms.
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
@@ -99,6 +99,10 @@ void BPF_PROG(autotailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
 	if (!gst || commit_ns == 0)
 		return;
 	__u64 now = bpf_ktime_get_ns();
+	/* Epoch damping: adjust AIMD rate at most once per 50 ms */
+	if (gst->last_aimd_ns > 0 && now < gst->last_aimd_ns + 50000000ULL)
+		return;
+	gst->last_aimd_ns = now;
 	__u64 fg_grace = (gcfg && gcfg->fg_grace_ns) ? gcfg->fg_grace_ns : 250000000ULL;
 	__u64 slo = (gcfg && gcfg->target_slo_ns) ? gcfg->target_slo_ns : 8000000ULL;
 	__u64 cur = gst->aimd_rate_bps ? gst->aimd_rate_bps : AIMD_INIT_BPS;

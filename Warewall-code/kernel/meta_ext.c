@@ -36,7 +36,7 @@ static struct meta_qos_ops __rcu *meta_ext_active_ops;
 
 /*
  * Unified reclaimable u16 cgroup slot allocator (1..4095) with:
- * - Open-addressed hash table meta_ext_ht_bufs[meta_ext_ht_active].slot[8192] + in-place compaction at 25% tombstones
+ * - Open-addressed hash table rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[8192] + in-place compaction at 25% tombstones
  * - FIFO ring queue + RCU-deferred slot return + ops->slot_release(slot) (eliminates LIFO ABA)
  */
 #define META_HT_SIZE	8192
@@ -52,11 +52,19 @@ static DEFINE_RAW_SPINLOCK(meta_ext_slot_lock);
 static atomic64_t meta_ext_slot_cgids[META_EXT_MAX_SLOTS];
 static atomic_t   meta_ext_slot_configured[META_EXT_MAX_SLOTS];
 struct meta_ext_ht {
+	struct rcu_head rcu;
+	bool dynamic;
 	atomic_t slot[META_HT_SIZE];
 };
-static struct meta_ext_ht meta_ext_ht_bufs[2];
-static int                meta_ext_ht_active;
-static struct meta_ext_ht __rcu *meta_ext_ht_cur = &meta_ext_ht_bufs[0];
+static struct meta_ext_ht meta_ext_ht_init_buf;
+static struct meta_ext_ht __rcu *meta_ext_ht_cur = &meta_ext_ht_init_buf;
+
+static void meta_ext_ht_free_rcu(struct rcu_head *head)
+{
+	struct meta_ext_ht *ht = container_of(head, struct meta_ext_ht, rcu);
+	if (ht->dynamic)
+		kfree(ht);
+}
 static u32                meta_ext_ht_tombstones;
 static u16        meta_ext_free_ring[META_EXT_MAX_SLOTS];
 static u32        meta_ext_free_head;
@@ -105,12 +113,13 @@ static u16 meta_ext_fifo_pop_locked(void)
 
 static void meta_ext_ht_rehash_locked(void)
 {
-	int next_idx = 1 - meta_ext_ht_active;
-	struct meta_ext_ht *next = &meta_ext_ht_bufs[next_idx];
+	struct meta_ext_ht *old = rcu_dereference_protected(meta_ext_ht_cur, 1);
+	struct meta_ext_ht *next = kzalloc(sizeof(*next), GFP_ATOMIC);
 	u32 i, probe;
 
-	for (i = 0; i < META_HT_SIZE; i++)
-		atomic_set(&next->slot[i], 0);
+	if (unlikely(!next))
+		return;
+	next->dynamic = true;
 	meta_ext_ht_tombstones = 0;
 
 	for (i = 1; i < META_EXT_MAX_SLOTS; i++) {
@@ -120,7 +129,7 @@ static void meta_ext_ht_rehash_locked(void)
 		if (!cg)
 			continue;
 		idx = hash_64(cg, 13) & META_HT_MASK;
-		for (probe = 0; probe < 64; probe++) {
+		for (probe = 0; probe < META_HT_SIZE; probe++) {
 			u32 b = (idx + probe) & META_HT_MASK;
 
 			if (atomic_read(&next->slot[b]) == 0) {
@@ -129,8 +138,9 @@ static void meta_ext_ht_rehash_locked(void)
 			}
 		}
 	}
-	meta_ext_ht_active = next_idx;
 	rcu_assign_pointer(meta_ext_ht_cur, next);
+	if (old && old->dynamic)
+		call_rcu(&old->rcu, meta_ext_ht_free_rcu);
 }
 
 static void meta_ext_slot_rcu_cb(struct rcu_head *head)
@@ -226,7 +236,7 @@ u16 meta_ext_slot_for_cgid(u64 cgid)
 	idx = hash_64(cgid, 13) & META_HT_MASK;
 	for (probe = 0; probe < 64; probe++) {
 		u32 b = (idx + probe) & META_HT_MASK;
-		u16 cur = (u16)atomic_read(&meta_ext_ht_bufs[meta_ext_ht_active].slot[b]);
+		u16 cur = (u16)atomic_read(&rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[b]);
 
 		if (cur == 0 || cur == 0xFFFF) {
 			slot = meta_ext_fifo_pop_locked();
@@ -235,7 +245,7 @@ u16 meta_ext_slot_for_cgid(u64 cgid)
 			atomic64_set(&meta_ext_slot_cgids[slot], (s64)cgid);
 			atomic_set(&meta_ext_slot_configured[slot], 0);
 			smp_wmb();
-			atomic_set(&meta_ext_ht_bufs[meta_ext_ht_active].slot[b], slot);
+			atomic_set(&rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[b], slot);
 			raw_spin_unlock_irqrestore(&meta_ext_slot_lock, flags);
 			return slot;
 		}
@@ -262,7 +272,7 @@ void meta_ext_slot_free_cgid(u64 cgid)
 	idx = hash_64(cgid, 13) & META_HT_MASK;
 	for (probe = 0; probe < 64; probe++) {
 		u32 b = (idx + probe) & META_HT_MASK;
-		u16 s = (u16)atomic_read(&meta_ext_ht_bufs[meta_ext_ht_active].slot[b]);
+		u16 s = (u16)atomic_read(&rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[b]);
 
 		if (s == 0)
 			break;
@@ -270,7 +280,7 @@ void meta_ext_slot_free_cgid(u64 cgid)
 		    (u64)atomic64_read(&meta_ext_slot_cgids[s]) == cgid) {
 			atomic_set(&meta_ext_slot_configured[s], 0);
 			atomic64_set(&meta_ext_slot_cgids[s], 0);
-			atomic_set(&meta_ext_ht_bufs[meta_ext_ht_active].slot[b], 0xFFFF);
+			atomic_set(&rcu_dereference_protected(meta_ext_ht_cur, 1)->slot[b], 0xFFFF);
 			meta_ext_ht_tombstones++;
 			if (unlikely(meta_ext_ht_tombstones >= META_HT_REHASH_THRESH))
 				meta_ext_ht_rehash_locked();

@@ -100,6 +100,8 @@ struct meta_global_state {
 	__u64 last_fg_ns;
 	__s64 dev_tokens;
 	__u64 last_dev_refill_ns;
+	__u64 last_activity_ns;
+	__u64 last_aimd_ns;
 	__u64 total_commits;
 	__u64 total_commit_bytes;
 	__u64 total_flushes;

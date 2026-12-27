@@ -9,7 +9,7 @@ Downstream, lightweight hooks across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.84\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,167~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
+\caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,204~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -112,7 +112,7 @@ Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPD
 \texttt{ops->slot\_release} & Hook & Reclaims BPF slot state on cgroup teardown (0 ABA leaks). \\
 \hline
 \textbf{\texttt{TailGuard}} & 107 & Zero delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts (250~ms grace), and 2$\times$ rate when DB idle. \\
-\textbf{\texttt{AutoTailGuard}} & 139 & Zero-tuning closed-loop AIMD controller driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
+\textbf{\texttt{AutoTailGuard}} & 147 & Zero-tuning closed-loop AIMD controller driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} & 131 & Per-tenant and background-isolated device TBW buckets with Tier~A \texttt{G\_coal} and Tier~B bounded-RPO \texttt{osync}. \\
 \textbf{\texttt{ElasticFair}} & 100 & Work-conserving fair share expanding active tenant rate to device cap when background token slack exceeds 50\%. \\
 \textbf{\texttt{AppAware}} & 107 & Intra-container WAL/DB inode bypass isolating foreground commits from same-cgroup compaction/SST writes. \\
@@ -121,7 +121,7 @@ Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPD
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 640~LOC of lock-free slot/ring helpers).
+Table~\ref{tab:policies} summarizes the \texttt{struct meta\_qos\_ops} interface and our six verifier-checked atomic eBPF policies (sharing 674~LOC of lock-free slot/ring helpers).
 Passing a read-only \texttt{const struct meta\_admit\_ctx *} and returning a packed 64-bit integer eliminates writable pointer validation complexity in the Linux BPF verifier.
 
 \noindent\textbf{Tier A Strict-POSIX Coalescing and Block-Group Locality.}
@@ -178,7 +178,7 @@ VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayf
 \texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 165 \\
 \hline
 \textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,167} \\
-BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (640), 6 atomic policies (683), \texttt{ctl.c} (317) & 1,640 \\
+BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (674), 6 atomic policies (687), \texttt{ctl.c} (330) & 1,691 \\
 \hline
 \end{tabularx}
 \end{table}

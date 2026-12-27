@@ -32,6 +32,19 @@ struct tenant_arg {
 	uint64_t db_ino;
 };
 
+static int parse_u64_strict(const char *s, uint64_t *out)
+{
+	if (!s || !*s || s[0] == '-')
+		return -1;
+	char *end = NULL;
+	errno = 0;
+	unsigned long long v = strtoull(s, &end, 10);
+	if (errno != 0 || !end || *end != '\0')
+		return -1;
+	*out = (uint64_t)v;
+	return 0;
+}
+
 static uint16_t bind_kernel_slot(uint64_t cgid)
 {
 	FILE *f = fopen("/sys/kernel/meta_ext/slot_bind", "w");
@@ -174,9 +187,9 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--pin-link") && i + 1 < argc) pin_link = argv[++i];
 		else if (!strcmp(argv[i], "--hotswap") && i + 1 < argc) hotswap_pin = argv[++i];
 		else if (!strcmp(argv[i], "--dump-json") && i + 1 < argc) dump_path = argv[++i];
-		else if (!strcmp(argv[i], "--dev-cap-kibs") && i + 1 < argc) dev_cap_kibs = strtoull(argv[++i], NULL, 10);
-		else if (!strcmp(argv[i], "--coalesce-ms") && i + 1 < argc) coalesce_ms = strtoull(argv[++i], NULL, 10);
-		else if (!strcmp(argv[i], "--target-slo-ms") && i + 1 < argc) target_slo_ms = strtoull(argv[++i], NULL, 10);
+		else if (!strcmp(argv[i], "--dev-cap-kibs") && i + 1 < argc) { if (parse_u64_strict(argv[++i], &dev_cap_kibs) != 0) { fprintf(stderr, "ERROR: invalid --dev-cap-kibs\n"); return 2; } }
+		else if (!strcmp(argv[i], "--coalesce-ms") && i + 1 < argc) { if (parse_u64_strict(argv[++i], &coalesce_ms) != 0) { fprintf(stderr, "ERROR: invalid --coalesce-ms\n"); return 2; } }
+		else if (!strcmp(argv[i], "--target-slo-ms") && i + 1 < argc) { if (parse_u64_strict(argv[++i], &target_slo_ms) != 0) { fprintf(stderr, "ERROR: invalid --target-slo-ms\n"); return 2; } }
 		else if (!strcmp(argv[i], "--ablation-mode") && i + 1 < argc) ablation_mode = (uint32_t)strtoul(argv[++i], NULL, 10);
 		else if (!strcmp(argv[i], "--tenant") && i + 1 < argc && n_tenants < 256) {
 			struct tenant_arg *t = &tenants[n_tenants];

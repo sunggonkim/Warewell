@@ -1,0 +1,201 @@
+{
+  "meta": {
+    "kernel": "7.4.0-meta_ext+",
+    "arch": "aarch64",
+    "timestamp": "2026-12-27 22:20:15 KST"
+  },
+  "p0_1_btrfs_fixed_n3": {
+    "unprotected": {
+      "tps": {
+        "mean": 28.33,
+        "sd": 1.27,
+        "ci95": 3.14,
+        "vals": [
+          27.7,
+          27.51,
+          29.79
+        ]
+      },
+      "p99_ms": {
+        "mean": 82.31,
+        "sd": 21.65,
+        "ci95": 53.8,
+        "vals": [
+          85.61,
+          102.12,
+          59.2
+        ]
+      },
+      "bg_ops_s": {
+        "mean": 82.38,
+        "sd": 3.42,
+        "ci95": 8.48,
+        "vals": [
+          81.0,
+          79.87,
+          86.27
+        ]
+      }
+    },
+    "meta_ext_tailguard": {
+      "tps": {
+        "mean": 43.0,
+        "sd": 1.27,
+        "ci95": 3.17,
+        "vals": [
+          42.87,
+          41.79,
+          44.33
+        ]
+      },
+      "p99_ms": {
+        "mean": 75.32,
+        "sd": 1.44,
+        "ci95": 3.59,
+        "vals": [
+          76.96,
+          74.77,
+          74.23
+        ]
+      },
+      "bg_ops_s": {
+        "mean": 11.18,
+        "sd": 0.42,
+        "ci95": 1.05,
+        "vals": [
+          10.93,
+          11.67,
+          10.93
+        ]
+      },
+      "bg_admit_calls": [
+        492,
+        525,
+        492
+      ],
+      "bg_committed_mib": [
+        4.32,
+        4.22,
+        3.77
+      ]
+    },
+    "tps_gain_x": 1.52
+  },
+  "p0_4_autotailguard_epoch_n3": {
+    "unprotected": {
+      "tps": {
+        "mean": 122.41,
+        "sd": 4.66,
+        "ci95": 11.58,
+        "vals": [
+          118.13,
+          127.38,
+          121.73
+        ]
+      },
+      "p99_ms": {
+        "mean": 55.43,
+        "sd": 12.66,
+        "ci95": 31.45,
+        "vals": [
+          63.25,
+          40.83,
+          62.22
+        ]
+      },
+      "bg_ops_s": {
+        "mean": 180.2,
+        "sd": 4.67,
+        "ci95": 11.6,
+        "vals": [
+          176.07,
+          185.27,
+          179.27
+        ]
+      }
+    },
+    "autotailguard_50ms_epoch": {
+      "tps": {
+        "mean": 431.78,
+        "sd": 4.77,
+        "ci95": 11.86,
+        "vals": [
+          437.23,
+          428.32,
+          429.8
+        ]
+      },
+      "p99_ms": {
+        "mean": 8.87,
+        "sd": 1.08,
+        "ci95": 2.68,
+        "vals": [
+          8.0,
+          10.07,
+          8.53
+        ]
+      },
+      "bg_ops_s": {
+        "mean": 20.98,
+        "sd": 2.17,
+        "ci95": 5.4,
+        "vals": [
+          18.6,
+          22.87,
+          21.47
+        ]
+      },
+      "aimd_rate_kibs": {
+        "mean": 512.0,
+        "sd": 0.0,
+        "ci95": 0.0,
+        "vals": [
+          512.0,
+          512.0,
+          512.0
+        ]
+      }
+    },
+    "tps_gain_x": 3.53
+  },
+  "p0_5_dmlogwrites_1000_full_mount": {
+    "rpo_suppressed_delta": 55,
+    "nr_log_entries": 203,
+    "nr_flush_epochs": 30,
+    "replays_total": 1000,
+    "e2fsck_pass": 1000,
+    "e2fsck_fail": 0,
+    "e2fsck_preen_rc_hist": {
+      "0": 112,
+      "1": 888
+    },
+    "mount_json_checked": 1000,
+    "zero_byte_files": 0,
+    "corrupt_json_files": 0
+  },
+  "p0_5_m4_openloop_tbw_v43": {
+    "unprotected": {
+      "completed_ops": 600,
+      "total_mib": 25.37,
+      "kib_per_op": 43.3,
+      "rpo_suppressed_delta": 0,
+      "locality_steered_delta": 0
+    },
+    "tierA_gcoal": {
+      "completed_ops": 600,
+      "total_mib": 24.64,
+      "kib_per_op": 42.05,
+      "rpo_suppressed_delta": 0,
+      "locality_steered_delta": 0
+    },
+    "tierB_rpo500": {
+      "completed_ops": 600,
+      "total_mib": 7.16,
+      "kib_per_op": 12.21,
+      "rpo_suppressed_delta": 524,
+      "locality_steered_delta": 0
+    },
+    "tierA_reduction_pct": 2.89,
+    "tierB_reduction_x": 3.55
+  }
+}

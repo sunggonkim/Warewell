@@ -57,6 +57,7 @@ get_dev_state(__u32 dev_id)
 		return bpf_map_lookup_elem(&global_state_map, &z);
 	}
 	/* Slot 0 reserved for dev_id==0 (ksys_sync); probe slots 1..255 */
+	__u64 now = bpf_ktime_get_ns();
 	__u32 base = 1U + ((((dev_id * 2654435761U) >> 24) & 0xFFU) % (META_MAX_DEVS - 1));
 #pragma unroll
 	for (int i = 0; i < 8; i++) {
@@ -64,14 +65,17 @@ get_dev_state(__u32 dev_id)
 		gst = bpf_map_lookup_elem(&global_state_map, &dslot);
 		if (!gst)
 			continue;
-		if (gst->dev_id == dev_id)
+		if (gst->dev_id == dev_id) {
+			gst->last_activity_ns = now;
 			return gst;
+		}
 		if (gst->dev_id == 0 &&
-		    __sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id))
+		    __sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id)) {
+			gst->last_activity_ns = now;
 			return gst;
+		}
 	}
-	/* Stale-slot reclamation for ephemeral CSI/loop devices (>60s idle) */
-	__u64 now = bpf_ktime_get_ns();
+	/* Universal stale-slot reclamation for ephemeral CSI/loop devices (>60s idle) */
 #pragma unroll
 	for (int i = 0; i < 8; i++) {
 		__u32 dslot = 1U + ((base - 1U + (__u32)i) % (META_MAX_DEVS - 1));
@@ -79,12 +83,19 @@ get_dev_state(__u32 dev_id)
 		if (!gst)
 			continue;
 		__u32 old_dev = gst->dev_id;
-		if (old_dev != 0 && gst->last_dev_refill_ns > 0 &&
-		    now > gst->last_dev_refill_ns + 60000000000ULL &&
+		if (old_dev != 0 && gst->last_activity_ns > 0 &&
+		    now > gst->last_activity_ns + 60000000000ULL &&
 		    __sync_bool_compare_and_swap(&gst->dev_id, old_dev, dev_id)) {
 			gst->ema_commit_ns = 0;
+			gst->last_fg_ns = 0;
+			gst->aimd_rate_bps = 0;
 			gst->dev_tokens = 0;
-			gst->last_dev_refill_ns = now;
+			gst->last_dev_refill_ns = 0;
+			gst->last_aimd_ns = 0;
+			gst->total_commits = 0;
+			gst->total_commit_bytes = 0;
+			gst->total_flushes = 0;
+			gst->last_activity_ns = now;
 			return gst;
 		}
 	}
@@ -262,6 +273,21 @@ struct tx_add_ctx {
 	__u32 done;
 };
 
+struct tx_zero_ctx {
+	struct meta_tx_slot *ts;
+};
+
+static long tx_zero_cb(__u32 idx, void *data)
+{
+	struct tx_zero_ctx *z = data;
+	if (idx >= META_TX_MAX_PARTIC)
+		return 1;
+	asm volatile("" : "+r"(idx));
+	z->ts->slots[idx] = 0;
+	z->ts->dirty[idx] = 0;
+	return 0;
+}
+
 static long tx_add_cb(__u32 idx, void *data)
 {
 	struct tx_add_ctx *c = data;
@@ -307,8 +333,11 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 
 	if (gcfg && gcfg->ablation_mode == META_ABL_PROV_ONLY)
 		return;
-	if (slot == 0 || slot >= META_MAX_SLOTS)
+	if (slot == 0 || slot >= META_MAX_SLOTS) {
+		if ((flags & META_FL_FS_GC) && gst)
+			__sync_fetch_and_sub(&gst->dev_tokens, (__s64)bytes);
 		return;
+	}
 	st = get_tenant_state(slot, cgid);
 	if (!st)
 		return;
@@ -350,6 +379,7 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 		ts->dev_id = dev_id;
 		ts->total_dirty = 0;
 		ts->nr_entries = 0;
+		{ struct tx_zero_ctx zctx = { .ts = ts }; bpf_loop(META_TX_MAX_PARTIC, tx_zero_cb, &zctx, 0); }
 		__sync_lock_test_and_set(&ts->tx_seq, tx_seq);
 	}
 	__sync_fetch_and_add(&ts->total_dirty, bytes);
@@ -469,10 +499,12 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 		debit_tokens_bounded(&gst->dev_tokens, sctx.bg_phys_bytes, dburst);
 	}
 
-	ts->tx_seq = 0;
-	ts->dev_id = 0;
-	ts->total_dirty = 0;
-	ts->nr_entries = 0;
+	if (__sync_val_compare_and_swap(&ts->tx_seq, tx_seq, tx_seq | (1ULL << 63)) == tx_seq) {
+		ts->dev_id = 0;
+		ts->total_dirty = 0;
+		ts->nr_entries = 0;
+		__sync_lock_test_and_set(&ts->tx_seq, 0);
+	}
 }
 
 #endif /* _META_EXT_SLOT_HELPERS_H */
