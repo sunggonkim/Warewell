@@ -226,8 +226,9 @@ Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b) and~(c)), unpr
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{Figures/fig10_autotailguard_trace.pdf}
-\caption{Zero-tuning \texttt{AutoTailGuard} closed-loop convergence (\texttt{v5.0}). (a) 1~Hz trace across FG burst/idle/burst phases (12~ms SLO): bg surges to 163~ops/s during idle and snaps back within 2~s on FG resume (620~TPS, 4.5~ms P99). (b) Strictly monotonic $n=3$ SLO trade-off.}
+\caption{Zero-tuning \texttt{AutoTailGuard} (\texttt{v5.0}): (a) 1~Hz burst/idle/burst trace (12~ms SLO, 2~s recovery to 620~TPS); (b) monotonic $n=3$ SLO trade-off.}
 \label{fig:autotailguard}
+\vspace{-6pt}
 \end{figure}
 \label{sec:eval_user}
 

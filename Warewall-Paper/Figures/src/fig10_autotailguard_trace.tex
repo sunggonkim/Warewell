@@ -13,7 +13,7 @@
 % (a) 36-second 1 Hz Closed-Loop Transient Trace (SLO = 12 ms)
 \begin{axis}[
     name=t1,
-    width=6.6cm, height=2.85cm,
+    width=6.6cm, height=2.55cm,
     xmin=1, xmax=36,
     ymin=0, ymax=750,
     xtick={1,6,12,18,24,30,36},
@@ -48,7 +48,7 @@
 % Secondary Y axis on (a) for Background AtomicJSON ops/s
 \begin{axis}[
     at={(t1.south west)}, anchor=south west,
-    width=6.6cm, height=2.85cm,
+    width=6.6cm, height=2.55cm,
     xmin=1, xmax=36,
     ymin=0, ymax=200,
     axis y line*=right,
@@ -70,7 +70,7 @@
 \begin{axis}[
     name=t2,
     at={(t1.outer east)}, anchor=outer west, xshift=0.95cm,
-    width=4.4cm, height=2.85cm,
+    width=4.4cm, height=2.55cm,
     ybar=3pt,
     bar width=9pt,
     ymin=0, ymax=68,
