@@ -8,7 +8,7 @@ Downstream, lightweight hooks across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.90\textwidth]{fig4_overall_arch.pdf}
+\includegraphics[width=0.84\textwidth]{fig4_overall_arch.pdf}
 \caption{Overall architecture of \METAEXT in Linux~7.4.0 (2,167~LOC). Isolated containers enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policy (\ding{182}) to enforce lock-free \texttt{TASK\_KILLABLE} pacing or detached soft-\texttt{hrtimer} \texttt{io\_uring} deferral (\ding{183}). Four filesystems report cross-context dirty (\ding{184}) and commit/checkpoint events (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
@@ -89,14 +89,14 @@ Fifth, when \texttt{\_\_jbd2\_journal\_\allowbreak remove\_checkpoint()} detache
 The same two-callback contract extends across diverse metadata engines, including \texttt{XFS} (\texttt{xlog\_cil\_\allowbreak insert\_items} and \texttt{xlog\_cil\_\allowbreak write\_chain}), \texttt{F2FS} (\texttt{set\_node\_addr}, roll-forward \texttt{f2fs\_do\_sync\_file}, \texttt{f2fs\_write\_\allowbreak checkpoint}, and \texttt{f2fs\_gc} tagged with \texttt{META\_FL\_FS\_GC}), and \texttt{Btrfs} (\texttt{btrfs\_add\_\allowbreak delayed\_tree\_ref}, \texttt{btrfs\_commit\_\allowbreak transaction}, \texttt{btrfs\_sync\_log} tree-log fast paths, and \texttt{btrfs\_finish\_\allowbreak ordered\_io}).
 
 \noindent\textbf{2-Level Lockless Settlement Scaling to 64+ Cgroups.}
-Inside BPF, policies replace hash-table contention with a 2-level lockless \texttt{BPF\_MAP\_TYPE\_ARRAY} (\texttt{tenant\_cfg\_\allowbreak slots[4096]} and \texttt{tenant\_state\_\allowbreak slots[4096]}) indexed by \texttt{u16} slot IDs, paired with a compact 26.0~KiB transaction ring (64 active transactions $\times$ 64 \texttt{u16} participants) settled eagerly via verifier-bounded \texttt{bpf\_loop()}.
+Inside BPF, policies replace hash-table contention with a 2-level lockless \texttt{BPF\_MAP\_TYPE\_ARRAY} (\texttt{tenant\_cfg\_\allowbreak slots[4096]} and \texttt{tenant\_state\_\allowbreak slots[4096]}) indexed by \texttt{u16} slot IDs, paired with a 104.0~KiB transaction ring (256 active transactions $\times$ 64 \texttt{u16} participants) and a 64-slot per-device state array (\texttt{global\_state\_map[64]} sharded by \texttt{dev\_id} to isolate multi-SSD token buckets and EWMA latency) settled eagerly via verifier-bounded \texttt{bpf\_loop()}.
 When \texttt{charge\_commit()} reports \texttt{phys\_bytes} for \texttt{tx\_seq} with total dirtied bytes $D_{\text{tx}} = \sum_i d_i$, each participant receives causal share $s_i = \lfloor \text{phys\_bytes} \times d_i / D_{\text{tx}} \rfloor$ and its token bucket is debited by the residual $\max(0, s_i - d_i)$ beyond \texttt{charge\_dirty()}.
 Operators can atomically hot-swap policies at runtime via \texttt{BPF\_LINK\_UPDATE} (\texttt{bpf\_link\_\_update\_map}) with zero dropped admissions.
 
 \subsection{Programmable Policies and Write Reduction}\label{sec:design_policies}
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{1.04}
+\renewcommand{\arraystretch}{0.95}
 \caption{\METAEXT \texttt{struct meta\_qos\_ops} Callbacks and Implemented eBPF Policies}
 \label{tab:policies}
 \centering
@@ -135,7 +135,7 @@ When a cgroup configured with \texttt{META\_CFG\_F\_RPO\_OPTIN} invokes \texttt{
 To guarantee crash-atomic replacement even under volatile disk write-cache reordering, \texttt{ext4\_rename()} and \texttt{ext4\_cross\_rename()} (\texttt{fs/ext4/namei.c}) pin the replaced inode's full byte range via \texttt{jbd2\_journal\_inode\_ranged\_write(handle, jinode, 0, LLONG\_MAX)}, ensuring data blocks flush strictly before the rename metadata commits.
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{1.04}
+\renewcommand{\arraystretch}{0.95}
 \caption{\METAEXT Kernel Safety Invariants vs.\ Policy-Level QoS and Persistence Contracts}
 \label{tab:contract}
 \centering
@@ -162,7 +162,7 @@ Decoupling kernel safety enforcement from policy logic allows operators to tune 
 \subsection{Implementation}\label{sec:design_impl}
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{1.05}
+\renewcommand{\arraystretch}{0.95}
 \caption{Lines of Code Breakdown of \METAEXT on Linux~7.4.0}
 \label{tab:loc}
 \centering
@@ -178,7 +178,7 @@ VFS, \texttt{ovl}, \texttt{mm}, \texttt{uring} & VFS (6 files), \texttt{overlayf
 \texttt{XFS/F2FS/Btrfs} & \texttt{xfs\_log\_cil.c}, \texttt{f2fs/*} (5 files), \texttt{btrfs/*} (6 files) & 165 \\
 \hline
 \textbf{Kernel Total} & \textbf{2 new + 42 modified files (Linux~7.4.0)} & \textbf{2,167} \\
-BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (581), 6 atomic policies (679), \texttt{ctl.c} (276) & 1,536 \\
+BPF \& \texttt{libbpf} ctl & \texttt{meta\_ext\_\{common,\allowbreak slot\_helpers\}.h} (594), 6 atomic policies (679), \texttt{ctl.c} (305) & 1,578 \\
 \hline
 \end{tabularx}
 \end{table}

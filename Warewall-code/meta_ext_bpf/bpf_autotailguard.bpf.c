@@ -27,7 +27,7 @@ __u64 BPF_PROG(autotailguard_admit, const struct meta_admit_ctx *mctx)
 	struct meta_tenant_cfg *cfg = get_tenant_cfg(slot);
 	struct meta_tenant_state *st;
 	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
-	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
+	struct meta_global_state *gst = get_dev_state(mctx->dev_id);
 	__u64 now = bpf_ktime_get_ns();
 
 	if (!cfg || !(cfg->flags & META_CFG_F_CONFIGURED))
@@ -92,7 +92,7 @@ void BPF_PROG(autotailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
 {
 	__u32 z = 0;
 	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
-	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &z);
+	struct meta_global_state *gst = get_dev_state(dev_id);
 
 	common_charge_commit(dev_id, tx_seq, phys_bytes, flushes_kind, commit_ns);
 

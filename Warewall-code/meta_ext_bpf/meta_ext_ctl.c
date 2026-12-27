@@ -63,9 +63,27 @@ static void dump_json(struct bpf_object *obj, const char *path)
 	if (!f) return;
 
 	struct meta_global_state gst = { 0 };
-	uint32_t z = 0;
-	if (m_gs)
-		bpf_map__lookup_elem(m_gs, &z, sizeof(z), &gst, sizeof(gst), 0);
+	struct meta_global_state devs[META_MAX_DEVS];
+	int n_devs = 0;
+	if (m_gs) {
+		for (uint32_t d = 0; d < META_MAX_DEVS; d++) {
+			struct meta_global_state ds = { 0 };
+			if (bpf_map__lookup_elem(m_gs, &d, sizeof(d), &ds, sizeof(ds), 0) != 0)
+				continue;
+			if (ds.dev_id == 0 && ds.total_commits == 0)
+				continue;
+			devs[n_devs++] = ds;
+			gst.total_commits += ds.total_commits;
+			gst.total_commit_bytes += ds.total_commit_bytes;
+			gst.total_flushes += ds.total_flushes;
+			gst.ring_overwrites += ds.ring_overwrites;
+			gst.participant_drops += ds.participant_drops;
+			if (ds.ema_commit_ns > gst.ema_commit_ns)
+				gst.ema_commit_ns = ds.ema_commit_ns;
+			if (ds.aimd_rate_bps > 0)
+				gst.aimd_rate_bps = ds.aimd_rate_bps;
+		}
+	}
 
 	fprintf(f, "{\n  \"global\": {\n");
 	fprintf(f, "    \"total_commits\": %llu,\n", (unsigned long long)gst.total_commits);
@@ -74,8 +92,19 @@ static void dump_json(struct bpf_object *obj, const char *path)
 	fprintf(f, "    \"ema_commit_ns\": %llu,\n", (unsigned long long)gst.ema_commit_ns);
 	fprintf(f, "    \"aimd_rate_bps\": %llu,\n", (unsigned long long)gst.aimd_rate_bps);
 	fprintf(f, "    \"ring_overwrites\": %llu,\n", (unsigned long long)gst.ring_overwrites);
-	fprintf(f, "    \"participant_drops\": %llu\n", (unsigned long long)gst.participant_drops);
-	fprintf(f, "  },\n  \"tenants\": [\n");
+	fprintf(f, "    \"participant_drops\": %llu,\n", (unsigned long long)gst.participant_drops);
+	fprintf(f, "    \"active_devices\": %d\n", n_devs);
+	fprintf(f, "  },\n  \"devices\": [\n");
+	for (int i = 0; i < n_devs; i++) {
+		fprintf(f, "    {\"dev_id\": %u, \"total_commits\": %llu, \"total_commit_bytes\": %llu, \"ema_commit_ns\": %llu, \"aimd_rate_bps\": %llu, \"dev_tokens\": %lld}%s\n",
+			devs[i].dev_id, (unsigned long long)devs[i].total_commits,
+			(unsigned long long)devs[i].total_commit_bytes,
+			(unsigned long long)devs[i].ema_commit_ns,
+			(unsigned long long)devs[i].aimd_rate_bps,
+			(long long)devs[i].dev_tokens,
+			(i + 1 < n_devs) ? "," : "");
+	}
+	fprintf(f, "  ],\n  \"tenants\": [\n");
 
 	int first = 1;
 	if (m_st) {

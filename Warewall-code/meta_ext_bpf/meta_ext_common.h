@@ -7,7 +7,8 @@
 #define _META_EXT_COMMON_H
 
 #define META_MAX_SLOTS			4096
-#define META_TX_RING_SIZE		64
+#define META_TX_RING_SIZE		256
+#define META_MAX_DEVS			64
 #define META_TX_MAX_PARTIC		64
 #define META_MAX_DELAY_NS		200000000ULL
 #define META_NS_PER_SEC			1000000000ULL
@@ -94,6 +95,8 @@ struct meta_global_cfg {
 };
 
 struct meta_global_state {
+	__u32 dev_id;
+	__u32 _dev_pad;
 	__u64 last_fg_ns;
 	__s64 dev_tokens;
 	__u64 last_dev_refill_ns;

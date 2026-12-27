@@ -4,7 +4,7 @@
 Our open-loop experiments (\S\ref{sec:eval_tbw}) delineate the physical persistence boundary.
 On a single sequential thread, strict POSIX durability forbids deferring a journal commit past \texttt{fsync()} return, so Tier~A cannot batch back-to-back barriers (+5.86\% TBW).
 With concurrent writers ($M=4$, 1,000 ops), however, Tier~A strict-POSIX coalescing reduces physical TBW by 36.7\% (52.66 to 33.33~KiB/op), while opt-in Tier~B bounded-RPO \texttt{osync} lowers TBW by 8.14 to 12.02$\times$.
-Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, which requires custom disk-controller primitives, Tier~B pins renamed temporary inodes into the running transaction's ordered-data list (\texttt{jbd2\_journal\_inode\_ranged\_write(0, LLONG\_MAX)}) under \texttt{data=ordered} + \texttt{BARRIER} mounts, achieving 1,000/1,000 clean recoveries across 965 adversarial volatile write-cache subset replays in \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}.
+Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, Tier~B needs no custom disk primitives, pinning renamed inodes via \texttt{jbd2\_journal\_inode\_ranged\_write} under \texttt{data=ordered} + \texttt{BARRIER} for 1,000/1,000 clean \texttt{dm-log-writes}~\cite{mohan2018crashmonkey} replays.
 Tier~B remains strictly opt-in per cgroup (\texttt{META\_CFG\_F\_RPO\_OPTIN}).
 
 \noindent\textbf{Lessons from \texttt{CONFIG\_PROVE\_LOCKING=y} and 4-FS Integration.}
@@ -12,7 +12,6 @@ Testing under \texttt{CONFIG\_PROVE\_\allowbreak LOCKING=y}, \texttt{CONFIG\_DEB
 All four fixes (plus atomic \texttt{io\_uring} timer registration, RCU double-buffered slot rehashing, and quiesce-safe \texttt{ext4} RPO locking) pass 12/12 paths on \texttt{v3.3} with 0 splats.
 On \texttt{Btrfs}, tracking flushed \texttt{btrfs\_sync\_log} bytes preserves 1.00$\times$ TPS parity, while separating \texttt{F2FS} roll-forward \texttt{meta\_rf\_seq} from checkpoint epochs achieves an exact \texttt{1.000} settle ratio (4.86$\times$ TPS).
 
-\noindent\textbf{Hardware Scope: Single-Device Edge vs.\ Multi-Controller NVMe.}
-All physical flash measurements execute on one 256~GiB microSD card on a 4-core Raspberry Pi~5.
-Our \texttt{4$\times$ dm-thin} test uses \DIRECTIO backing to isolate structural DRAM page-cache duplication (3.96$\times$) without host double-caching.
-Although our 26.0~KiB lockless map (64 cgroups at 12.5k~fsync ops/s on \texttt{zram0}) targets multi-core servers, evaluating \texttt{x86\_64} PCIe Gen4 NVMe, raw-partition \texttt{dm-thin}, and 12-hour+ soaks remains immediate future research.
+\noindent\textbf{Hardware Scope: Dual-Architecture Edge + Server NVMe.}
+We validated the identical Linux~7.4.0-\METAEXT kernel on both ARM64 microSD (RPi~5) and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe + SATA SSD (2-SSD sharding, native LVM \texttt{dm-thin}, 4-FS, and 30-min soak).
+Extending evaluation to multi-socket 128-core servers and multi-day (24-hour+) enterprise FTL steady-state soaks remains future research.
