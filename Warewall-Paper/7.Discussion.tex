@@ -3,7 +3,7 @@
 \noindent\textbf{Single-Thread Strict POSIX vs.\ Multi-Tenant Locality and Bounded-RPO Ordering.}
 Our open-loop experiments (\S\ref{sec:eval_tbw}) delineate the physical persistence boundary.
 On a single sequential thread, strict POSIX durability forbids deferring a journal commit past \texttt{fsync()} return, so Tier~A cannot batch back-to-back barriers (+5.86\% TBW).
-With concurrent writers ($M=4$, 1,000 ops), however, Tier~A strict-POSIX coalescing reduces physical TBW by 36.7\% (52.66 to 33.33~KiB/op), while opt-in Tier~B bounded-RPO \texttt{osync} lowers TBW by 9.58 to 12.02$\times$.
+With concurrent writers ($M=4$, 1,000 ops), however, Tier~A strict-POSIX coalescing reduces physical TBW by 36.7\% (52.66 to 33.33~KiB/op), while opt-in Tier~B bounded-RPO \texttt{osync} lowers TBW by 8.14 to 12.02$\times$.
 Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, which requires custom disk-controller primitives, Tier~B pins renamed temporary inodes into the running transaction's ordered-data list (\texttt{jbd2\_journal\_inode\_ranged\_write(0, LLONG\_MAX)}) under \texttt{data=ordered} + \texttt{BARRIER} mounts, achieving 1,000/1,000 clean recoveries across 965 adversarial volatile write-cache subset replays in \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}.
 Tier~B remains strictly opt-in per cgroup (\texttt{META\_CFG\_F\_RPO\_OPTIN}).
 
@@ -15,4 +15,4 @@ On \texttt{Btrfs}, tracking flushed \texttt{btrfs\_sync\_log} bytes preserves 1.
 \noindent\textbf{Hardware Scope: Single-Device Edge vs.\ Multi-Controller NVMe.}
 All physical flash measurements execute on one 256~GiB microSD card on a 4-core Raspberry Pi~5.
 Our \texttt{4$\times$ dm-thin} test uses \DIRECTIO backing to isolate structural DRAM page-cache duplication (3.96$\times$) without host double-caching.
-Although our 42.0~KiB lockless map (64 cgroups at 12.5k~fsync ops/s on \texttt{zram0}) targets multi-core servers, evaluating \texttt{x86\_64} PCIe Gen4 NVMe, raw-partition \texttt{dm-thin}, and 12-hour+ soaks remains immediate future research.
+Although our 26.0~KiB lockless map (64 cgroups at 12.5k~fsync ops/s on \texttt{zram0}) targets multi-core servers, evaluating \texttt{x86\_64} PCIe Gen4 NVMe, raw-partition \texttt{dm-thin}, and 12-hour+ soaks remains immediate future research.
