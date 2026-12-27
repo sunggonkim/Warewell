@@ -4,7 +4,7 @@
  *
  * Operators specify ONLY target_slo_ns (e.g. 8 ms on microSD, 0.5 ms on NVMe) —
  * NO manual rate_bps! charge_commit() feeds real hardware commit_ns into an
- * AIMD rate controller (x0.75 multiplicative decrease when commit_ns > 0.8*T_slo,
+ * AIMD rate controller (x0.5 multiplicative decrease when max(commit_ns, ema) > 0.75*T_slo,
  * +128 KiB/s additive increase when < 0.6*T_slo), epoch-damped at 50 ms intervals.
  */
 #include "vmlinux.h"

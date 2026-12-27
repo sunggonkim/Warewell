@@ -9,8 +9,8 @@ Tier~B remains strictly opt-in per cgroup (\texttt{META\_CFG\_F\_RPO\_OPTIN}).
 
 \noindent\textbf{Lessons from \texttt{CONFIG\_PROVE\_LOCKING=y} and 4-FS Integration.}
 Testing under \texttt{CONFIG\_PROVE\_\allowbreak LOCKING=y}, \texttt{CONFIG\_DEBUG\_\allowbreak ATOMIC\_SLEEP=y}, and \texttt{CONFIG\_PROVE\_\allowbreak RCU=y} caught four concurrency bugs masked by production builds, including \texttt{pwritev2} re-entering \texttt{vfs\_fsync\_range()} under \texttt{sb\_writers}, non-RCU \texttt{task\_dfl\_cgroup()} reads, \texttt{static\_branch\_disable()} under a spinlock, and \texttt{ovl\_copy\_up\_file()} calling \texttt{vfs\_fsync()} under \texttt{inode\_lock}.
-All four fixes (plus atomic \texttt{io\_uring} timer registration, RCU double-buffered slot rehashing, and quiesce-safe \texttt{ext4} RPO locking) pass 12/12 paths on \texttt{v3.3} with 0 splats.
-On \texttt{Btrfs}, implementing \texttt{.meta\_backing\_dev} lifts TPS 1.52$\times$, while separating \texttt{F2FS} roll-forward \texttt{meta\_rf\_seq} from checkpoint epochs lifts TPS 4.86$\times$.
+All four fixes (plus atomic \texttt{io\_uring} timer registration, RCU double-buffered slot rehashing, and quiesce-safe \texttt{ext4} RPO locking) pass 12/12 paths on \texttt{v4.7} with 0 splats.
+On \texttt{Btrfs}, implementing \texttt{.meta\_backing\_dev} lifts TPS 1.72$\times$, while separating \texttt{F2FS} roll-forward \texttt{meta\_rf\_seq} from checkpoint epochs lifts TPS 4.86$\times$.
 
 \noindent\textbf{Hardware Scope: Dual-Architecture Edge + Server NVMe.}
 We validated the identical Linux~7.4.0-\METAEXT kernel on both ARM64 microSD (RPi~5) and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe + SATA SSD (2-SSD sharding, native LVM \texttt{dm-thin}, 4-FS, and 30-min soak).
