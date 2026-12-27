@@ -80,7 +80,7 @@ def run_slo_trial(fg_cg, bg_cg, fg_cgid, bg_cgid, slo_ms, dur=12):
     p99 = round(lats[int(len(lats)*0.99)], 2) if lats else 0.0
     bg_ops = int(bg_cnt.read_text().strip() or "0")
     aimd = read_aimd_kibs(dump_p)
-    return {"tps": round(k/el, 2), "p99_ms": p99, "bg_ops_s": round(bg_ops/el, 2), "aimd_kibs": aimd}
+    return {"tps": round(k/el, 2), "p99_ms": p99, "bg_ops_s": round(bg_ops/el, 2)}
 
 def run_1hz_trace(fg_cg, bg_cg, fg_cgid, bg_cgid, slo_ms=12):
     """36-second 1 Hz trace: 0-12s FG burst, 12-24s FG idle, 24-36s FG burst."""
@@ -123,12 +123,12 @@ def run_1hz_trace(fg_cg, bg_cg, fg_cgid, bg_cgid, slo_ms=12):
         # Query live aimd via SIGUSR1 or bpftool map dump
         aimd = 0.0
         try:
-            out = sh("bpftool -j map dump name global_state_map", check=False).stdout
+            out = sh("/usr/sbin/bpftool -j map dump name global_state_ma", check=False).stdout
             if out:
                 arr = json.loads(out)
                 best_c, best_r = -1, 0
                 for ent in arr:
-                    fv = ent.get("formatted", {}).get("value", {})
+                    fv = ent.get("formatted", ent).get("value", {}) if isinstance(ent.get("formatted", ent).get("value", {}), dict) else {}
                     c = int(fv.get("commits", 0))
                     if c > best_c:
                         best_c = c; best_r = int(fv.get("aimd_rate_bps", 0))
@@ -137,7 +137,7 @@ def run_1hz_trace(fg_cg, bg_cg, fg_cgid, bg_cgid, slo_ms=12):
             pass
         lats.sort()
         p99 = round(lats[int(len(lats)*0.99)], 2) if lats else 0.0
-        pt = {"sec": sec+1, "phase": phase, "fg_tps": len(lats), "fg_p99_ms": p99, "bg_ops_s": db_bg, "aimd_kibs": aimd}
+        pt = {"sec": sec+1, "phase": phase, "fg_tps": len(lats), "fg_p99_ms": p99, "bg_ops_s": db_bg}
         trace.append(pt)
         print(f"t={sec+1:2d}s [{phase:6s}] fg_tps={len(lats):3d} p99={p99:5.2f}ms bg={db_bg:3d}/s aimd={aimd:7.1f} KiB/s")
     bg_p.terminate()

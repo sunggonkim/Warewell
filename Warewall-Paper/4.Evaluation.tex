@@ -135,7 +135,6 @@ In Table~\ref{tab:g7_full}, \texttt{WearBudget} Tier~B (\texttt{rpo\_ms=1000}) a
 \includegraphics[width=0.70\textwidth]{fig8_intermittent_4fs.pdf}
 \caption{Intermittent 20~Hz \textit{SQLite} duty cycle (30~s) and 4-filesystem generalization (\DIRECTIO, $n=3\times 15$~s). In (a) and (b), \METAEXT reduces 20~Hz host flash writes by 87.6\% and P99 latency by 87.1\%. In (c), a single \texttt{TailGuard} BPF binary lifts \textit{SQLite} TPS by 2.45$\times$ on \texttt{ext4}, 1.55$\times$ on \texttt{XFS}, and 4.86$\times$ on \texttt{F2FS} and 1.72$\times$ on \texttt{Btrfs} via \texttt{.meta\_backing\_dev}.}
 \label{fig:4fs}
-\vspace{-8pt}
 \end{figure*}
 
 \noindent\textbf{Intermittent 20~Hz Edge Database Duty Cycle.}
@@ -209,14 +208,13 @@ Our reclaimable \texttt{u16} slot table handles \textbf{10,000/10,000 ephemeral 
 \includegraphics[width=0.70\textwidth]{fig9_tbw_soak.pdf}
 \caption{Open-loop physical TBW reduction (750/750 \texttt{AtomicJSON} ops) and 300~s continuous 4-tenant soak on physical microSD. In (a), single-threaded strict-POSIX Tier~A writes 64.58~MiB (+5.86\%), whereas Tier~B bounded-RPO \texttt{osync} writes 5.07~MiB (12.02$\times$ reduction). In (b) and (c), 300~s continuous soak lifts \textit{SQLite} TPS by 3.12$\times$ while reducing cumulative flash writes by 29.5\% (2.126 to 1.498~GiB).}
 \label{fig:tbw_soak}
-\vspace{-8pt}
 \end{figure*}
 
 \noindent\textbf{Open-Loop 100\% Completion Physical TBW.}
 Figure~\ref{fig:tbw_soak}(a) tests 750 open-loop \texttt{AtomicJSON} updates arriving at 25~Hz (30~s, 100\% completion required, 3,001 VFS \texttt{admit\_calls}).
 Unprotected Linux writes \textbf{61.008~MiB} (83.30~KiB/op, 9.83~ms P50, 62.30~ms P99).
 On a single sequential thread, strict-POSIX Tier~A cannot batch across back-to-back synchronous \texttt{fsync} barriers and writes \textbf{64.582~MiB} (\textbf{+5.86\%}, 88.18~KiB/op across 1,502 commits).
-With $M=4$ concurrent open-loop writers (600/600 ops), enabling \texttt{META\_CFG\_F\_LOCALITY} on \texttt{v5.0} reduces Tier~A strict-POSIX TBW by \textbf{34.3\%} (46.27 to 30.42~KiB/op, vs.\ 2.9\% unsteered on \texttt{v4.3} and 41.5\% in Ablation~C), while Tier~B (\texttt{rpo\_ms = 500}) lowers it \textbf{6.14$\times$} to 7.53~KiB/op (NVMe \texttt{v4.2}: $+$2.56\% unsteered Tier~A, \textbf{2.69$\times$} Tier~B) and \textbf{12.02$\times$} on 1T 1~s RPO.
+With $M=4$ concurrent open-loop writers (600/600 ops), enabling \texttt{META\_CFG\_F\_LOCALITY} on \texttt{v5.0} reduces Tier~A strict-POSIX TBW by \textbf{34.6\%} (49.07 to 32.09~KiB/op, 600/600 \texttt{locality\_steered}, vs.\ 2.9\% unsteered on \texttt{v4.3} and 41.5\% in Ablation~C), while Tier~B (\texttt{rpo\_ms = 500}) lowers it \textbf{6.62$\times$} to 7.41~KiB/op (584 \texttt{rpo\_suppressed}) (NVMe \texttt{v4.2}: $+$2.56\% unsteered Tier~A, \textbf{2.69$\times$} Tier~B) and \textbf{12.02$\times$} on 1T 1~s RPO.
 
 \noindent\textbf{\texttt{dm-log-writes} 1,000-Replay Adversarial Crash Proof.}
 On \texttt{v4.3} (Tier~B \texttt{rpo\_ms=500}, 55 suppressed barriers, 30 epochs on \texttt{dm-log-writes}), 1,000 FIFO + volatile-cache replays pass \texttt{e2fsck} and full ro-mount JSON checks 1,000/1,000 (\textbf{0 zero-byte/corrupt}).
@@ -228,7 +226,7 @@ Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b) and~(c)), unpr
 \begin{figure}[!t]
 \centering
 \includegraphics[width=0.82\columnwidth]{Figures/fig10_autotailguard_trace.pdf}
-\caption{Zero-tuning \texttt{AutoTailGuard} (\texttt{v5.0}): (a) 1~Hz burst/idle/burst trace (12~ms SLO, 2~s recovery to 620~TPS). (b) monotonic $n=3$ SLO trade-off.}
+\caption{Zero-tuning \texttt{AutoTailGuard} (\texttt{v5.0}): (a) 1~Hz burst/idle/burst trace (12~ms SLO: 1~s P99 recovery, 2~s to 578~TPS, 626~TPS peak). (b) Monotonic $n=3$ SLO trade-off.}
 \label{fig:autotailguard}
 \vspace{-6pt}
 \end{figure}
@@ -263,7 +261,7 @@ Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b) and~(c)), unpr
 \noindent\textbf{Bare-Metal \texttt{x86\_64} Gen4 NVMe, 2-SSD Sharding, and \texttt{dm-thin}.}
 Table~\ref{tab:x86_nvme} summarizes our \texttt{x86\_64} \texttt{PM9A1} (\texttt{O\_DIRECT} loop \texttt{ext4} preserving host data) and native \texttt{ext4} \texttt{870~EVO} evaluation.
 \METAEXT bypasses \texttt{tmpfs} at 1.68M~ops/s ($-$26~ns) and scales 64 cgroups to 6,965.8~fsync/s (0 drops, 6 ring overwrites).
-Over $n=5\times 15$~s, \texttt{TailGuard} attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), 50~ms epoch-damped \texttt{AutoTailGuard} lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99, 26.0~bg/s), while \texttt{v5.0} $n=3$ sweeps (Figure~\ref{fig:autotailguard}) scale monotonically across 8/15/30~ms SLOs (P99 8.21/10.91/12.47~ms, bg 9.4/35.4/53.7~ops/s) and rebound within 2~s across burst/idle/burst shifts (598~TPS $\to$ 163~bg/s idle $\to$ 620~TPS, 4.5~ms P99), \texttt{WearBudget}~B dominates \texttt{wiops=100} on all four metrics and beats \texttt{wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} achieves 23$\times$ tighter 95\% CI / SD (539$\times$ lower variance, +5.8\% writes), and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.5$\times$}.
+Over $n=5\times 15$~s, \texttt{TailGuard} attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), 50~ms epoch-damped \texttt{AutoTailGuard} lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99, 26.0~bg/s), while \texttt{v5.0} $n=3$ sweeps (Figure~\ref{fig:autotailguard}) scale monotonically across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.5~ops/s) and recover P99 within 1~s across burst/idle/burst shifts (608~TPS $\to$ 140~bg/s idle $\to$ 578~TPS in 2~s, 626~TPS peak), \texttt{WearBudget}~B dominates \texttt{wiops=100} on all four metrics and beats \texttt{wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} achieves 23$\times$ tighter 95\% CI / SD (539$\times$ lower variance, +5.8\% writes), and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.5$\times$}.
 In interleaved $n=3$ A/B 2-SSD testing (\texttt{WearBudget}, 2.5~MiB/s cap, fresh DB per trial), saturating \texttt{PM9A1} collapses unsharded \texttt{870~EVO} bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas 256-slot sharding isolates \texttt{870~EVO} within \textbf{$-$2.5$\pm$6.3\%} (FG drift $-$16.4\% mean, $-$42.2\% cold trial~1, $-$4.3\%/$-$2.8\% steady trials~2 and~3).
 Against 4$\times$ \texttt{dm-thin}, \texttt{WearBudget}~B matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM}, while \texttt{TailGuard} beats \texttt{io.max}-capped \texttt{dm-thin} (30.1~bg/s) by $-$32.4\% P99 and 1.60$\times$ bg/s.
 On 4-FS NVMe, \texttt{TailGuard} lifts \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} 1.70/1.62/2.98$\times$ (settle ratios 1.126/1.007/1.000) with pre-\texttt{.meta\_backing\_dev} \texttt{Btrfs} at 1.01$\times$ (ARM64 \texttt{v4.7} with \texttt{.meta\_backing\_dev} attains 1.72$\times$).

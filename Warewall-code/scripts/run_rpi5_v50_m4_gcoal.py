@@ -20,8 +20,8 @@ def read_disk_write_bytes(dev="mmcblk0"):
 
 def read_stat(key):
     for line in Path("/sys/kernel/meta_ext/stats").read_text().splitlines():
-        if line.startswith(key + ":") or line.startswith(key + " "):
-            return int(line.split()[-1])
+        if line.startswith(key + "="):
+            return int(line.split("=", 1)[1].strip())
     return 0
 
 def ensure_cg(name):
