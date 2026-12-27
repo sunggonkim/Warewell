@@ -707,18 +707,19 @@ index 00a5a6b36..32c035d5f 100644
  
  	commit_transaction->t_state = T_COMMIT_CALLBACK;
 diff --git a/fs/jbd2/transaction.c b/fs/jbd2/transaction.c
-index 85d84d909..9c8ce3784 100644
+index 85d84d909..b83fba42d 100644
 --- a/fs/jbd2/transaction.c
 +++ b/fs/jbd2/transaction.c
-@@ -17,6 +17,7 @@
+@@ -17,6 +17,8 @@
  #include <linux/time.h>
  #include <linux/fs.h>
  #include <linux/jbd2.h>
++#include <linux/delay.h>
 +#include <linux/meta_ext.h>
  #include <linux/errno.h>
  #include <linux/slab.h>
  #include <linux/timer.h>
-@@ -1520,6 +1521,9 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
+@@ -1520,6 +1522,9 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
  	journal_t *journal;
  	struct journal_head *jh;
  	int ret = 0;
@@ -728,7 +729,7 @@ index 85d84d909..9c8ce3784 100644
  
  	if (is_handle_aborted(handle))
  		return -EROFS;
-@@ -1601,6 +1605,25 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
+@@ -1601,6 +1606,25 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
  		}
  		jh->b_modified = 1;
  		handle->h_total_credits--;
@@ -754,14 +755,19 @@ index 85d84d909..9c8ce3784 100644
  	}
  
  	/*
-@@ -1678,6 +1701,10 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
+@@ -1678,6 +1702,15 @@ int jbd2_journal_dirty_metadata(handle_t *handle, struct buffer_head *bh)
  out_unlock_bh:
  	spin_unlock(&jh->b_state_lock);
  out:
-+	if (unlikely(meta_dirty))
++	if (unlikely(meta_dirty)) {
 +		meta_ext_charge_dirty(meta_cgid, journal->j_fs_dev,
 +				      transaction->t_tid, bh->b_size,
 +				      meta_flags);
++		/* Ablation B only (disabled by default: meta_ext_post_entry_ms == 0) */
++		if (unlikely(meta_ext_post_entry_ms > 0 &&
++			     meta_cgid == meta_ext_post_entry_cgid))
++			msleep(meta_ext_post_entry_ms);
++	}
  	JBUFFER_TRACE(jh, "exit");
  	return ret;
  }
@@ -934,6 +940,41 @@ index 7f367143c..d09f44916 100644
  	kgid_t gid;
  
  	uid = make_kuid(current_user_ns(), user);
+diff --git a/fs/overlayfs/copy_up.c b/fs/overlayfs/copy_up.c
+index c147ad155..0602a0ab1 100644
+--- a/fs/overlayfs/copy_up.c
++++ b/fs/overlayfs/copy_up.c
+@@ -18,6 +18,7 @@
+ #include <linux/namei.h>
+ #include <linux/ratelimit.h>
+ #include <linux/exportfs.h>
++#include <linux/meta_ext.h>
+ #include "overlayfs.h"
+ 
+ #define OVL_COPY_UP_CHUNK_SIZE (1 << 20)
+@@ -249,7 +250,9 @@ static int ovl_sync_file(const struct path *path)
+ 	if (IS_ERR(new_file))
+ 		return PTR_ERR(new_file);
+ 
++	meta_ext_admit_enter();
+ 	err = vfs_fsync(new_file, 0);
++	meta_ext_admit_exit();
+ 	fput(new_file);
+ 
+ 	return err;
+@@ -356,8 +359,11 @@ static int ovl_copy_up_file(struct ovl_fs *ofs, struct dentry *dentry,
+ 		len -= bytes;
+ 	}
+ 	/* call fsync once, either now or later along with metadata */
+-	if (!error && ovl_should_sync(ofs) && datasync)
++	if (!error && ovl_should_sync(ofs) && datasync) {
++		meta_ext_admit_enter();
+ 		error = vfs_fsync(new_file, 0);
++		meta_ext_admit_exit();
++	}
+ out_fput:
+ 	fput(old_file);
+ 	return error;
 diff --git a/fs/overlayfs/file.c b/fs/overlayfs/file.c
 index 7433220d4..b360b9798 100644
 --- a/fs/overlayfs/file.c
