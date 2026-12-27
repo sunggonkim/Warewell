@@ -262,7 +262,7 @@ A 30-min NVMe soak completes \textbf{501,686~tx} (9.7322~GiB, P99 7.1 to 10.0~ms
 
 \noindent\textbf{Live Linux~7.4 Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \texttt{4$\times$ dm-thin}.}
 Directly on Linux~7.4.0-\METAEXT, a live 4-container Docker~26.1.5 \texttt{overlay2} stack collapses unprotected \textit{SQLite} to 124.65~TPS (23.22~ms P99, 8.355~MiB/s).
-Enabling \METAEXT-\texttt{WearBudget} lifts co-located host-\texttt{ext4} \textit{SQLite} \textbf{3.85$\times$ to 479.69~TPS}, cuts P99 \textbf{69.0\% to 7.19~ms}, and lowers writes \textbf{35.1\% to 5.420~MiB/s} (10,816 admits).
+Enabling \METAEXT-\texttt{WearBudget} lifts co-located host-\texttt{ext4} \textit{SQLite} \textbf{3.85$\times$ to 479.69~TPS}, reduces P99 \textbf{69.0\% to 7.19~ms}, and lowers writes \textbf{35.1\% to 5.420~MiB/s} (10,816 calls).
 On 500-file \texttt{copy\_up} and 120-file \texttt{ovl\_setattr} storms, 0-lock admission gates 500/500 and 120/120 calls, lowering rates by \textbf{96.9\%} ($-$95.5\% writes) and \textbf{97.0\%}.
 For \texttt{etcd}~3.5.16 (5/25/50~Hz Raft \texttt{Put}), \METAEXT lowers P99 by \textbf{84.0\%/44.8\%/84.5\%} (9.44/14.05/9.68~ms) and flash writes by \textbf{94.1\%/91.7\%/88.3\%}.
 Separating four containers onto \texttt{4$\times$ dm-thin} on RPi~5 also inflates DRAM page-cache usage by \textbf{3.96$\times$} (128.37 vs.\ 32.44~MiB).
