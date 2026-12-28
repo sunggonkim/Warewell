@@ -141,7 +141,7 @@ The exact same two-callback contract extends across \texttt{XFS} (CIL insertion 
 
 \noindent\textbf{Lockless Per-Device Settlement.}
 Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs (834~KiB total map memory), paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
-Notice that Algorithm~\ref{alg:charge} separates three distinct quantities: physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced token-bucket debits ($\max(d_i, \text{share}_i)$, since provisional dirty debits $d_i$ are non-refundable).
+Notice that Algorithm~\ref{alg:charge} separates three distinct quantities, namely physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced token-bucket debits ($\max(d_i, \text{share}_i)$, since provisional dirty debits $d_i$ are non-refundable).
 Sharding device state prevents saturation on one SSD from polluting admission decisions on an independent SSD, while verifier-bounded \texttt{bpf\_loop()} settlement eliminates hash-table contention and scales cleanly to 64+ concurrent cgroups (if a ring slot overflows under extreme concurrency, every participant's initial dirty debit remains intact so token safety never fails).
 
 \subsection{Programmable Policies and Write Coalescing}\label{sec:design_policies}
