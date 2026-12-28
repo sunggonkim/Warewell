@@ -1,7 +1,7 @@
-\vspace{-4pt}\section{Related Work}\label{sec:related}
+\vspace{-6pt}\section{Related Work}\label{sec:related}
 
 \noindent\textbf{Extensible eBPF Subsystems.}
-Recent kernel subsystems expose policy decisions to verifier-checked eBPF via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hooks~\cite{zussman2025cacheext,linux2024schedext,zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}, including \texttt{sched\_ext}~\cite{linux2024schedext} and \texttt{Syrup}~\cite{kaffes2021syrup} for CPU scheduling, \texttt{XRP}~\cite{zhong2022xrp} for NVMe B-tree lookups, and \texttt{cache\_ext}~\cite{zussman2025cacheext} for per-cgroup page eviction.
+Recent kernel subsystems expose policy decisions to verifier-checked eBPF via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hooks~\cite{zussman2025cacheext,linux2024schedext,zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}, including \texttt{sched\_ext}~\cite{linux2024schedext}, \texttt{Syrup}~\cite{kaffes2021syrup}, \texttt{XRP}~\cite{zhong2022xrp}, and \texttt{cache\_ext}~\cite{zussman2025cacheext}.
 \METAEXT extends this paradigm to multi-filesystem metadata admission and cross-context journal charging across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}.
 
 \noindent\textbf{Storage QoS and Interposition.}
