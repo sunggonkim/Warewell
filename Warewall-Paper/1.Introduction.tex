@@ -30,7 +30,7 @@ In contrast, strict-POSIX \METAEXT sustains 573.6~TPS (6.86~ms P99, and 577.8~TP
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{1.02}
-\caption{Comparison with Storage Isolation and Journaling Systems (PTI is Per-Tenant Shared-Metadata Isolation, CCA is Cross-Context Async Charging, ZLP is Zero-Lock Pre-Admission across VFS/\texttt{io\_uring}, PWR is Physical Open-Loop TBW Reduction, and $\triangle$ denotes partial support).}
+\caption{Comparison with Storage Isolation and Journaling Systems (PTI is Per-Tenant Shared-Metadata Isolation, CCA is Cross-Context Async Charging, ZLP is Zero-Lock Pre-Admission across VFS/\texttt{io\_uring}, PWR is Physical Open-Loop TBW Reduction, $\triangle$ denotes partial support, and $^{*}$ denotes multi-writer $G_{\text{coal}}$ or opt-in RPO; 1T strict POSIX writes +5.86\%).}
 \label{tab:intro_comp}
 \centering
 \scriptsize
@@ -52,7 +52,7 @@ Split-Level I/O~\cite{yang2015split} & Cross-Layer Cause Tracking & \checkmark &
 \texttt{cache\_ext}~\cite{zussman2025cacheext} & eBPF Page-Cache \texttt{struct\_ops} & $-$ & $-$ & $-$ & $-$ \\
 \METAUSER (Baseline) & \texttt{seccomp\_unotify} + Tracepoint & \checkmark & $\triangle$ & $\triangle$ & $-$ \\
 \midrule
-\textbf{\METAEXT (Ours)} & \textbf{Pre-Lock + 4-FS \texttt{struct\_ops}} & \checkmark & \checkmark & \checkmark & \checkmark \\
+\textbf{\METAEXT (Ours)} & \textbf{Pre-Lock + 4-FS \texttt{struct\_ops}} & \checkmark & \checkmark & \checkmark & \checkmark$^{*}$ \\
 \bottomrule
 \end{tabular}%
 }

@@ -65,7 +65,9 @@ get_dev_state(__u32 dev_id)
 		gst = bpf_map_lookup_elem(&global_state_map, &dslot);
 		if (!gst)
 			continue;
-		if (gst->dev_id == dev_id) {
+		if (*(volatile __u32 *)&gst->dev_id == dev_id &&
+		    __sync_fetch_and_add(&gst->dev_id, 0) == dev_id) {
+			/* BPF_FETCH|BPF_ADD compiles to ARM64 ldaddal (full acquire/release fence) */
 			gst->last_activity_ns = now;
 			return gst;
 		}
@@ -97,8 +99,8 @@ get_dev_state(__u32 dev_id)
 			gst->total_commit_bytes = 0;
 			gst->total_flushes = 0;
 			gst->last_activity_ns = now;
-			__sync_synchronize();
-			gst->dev_id = dev_id;
+			/* BPF_CMPXCHG compiles to ARM64 casal (full release fence before publish) */
+			__sync_val_compare_and_swap(&gst->dev_id, 0xFFFFFFFFU, dev_id);
 			return gst;
 		}
 	}
@@ -159,17 +161,31 @@ debit_tokens_bounded(__s64 *tok, __u64 bytes, __u64 burst)
 			return;
 		cur = obs;
 	}
-	/* Fallback under extreme contention: never silently drop debit */
-	__sync_fetch_and_add(tok, -(__s64)bytes);
+	/* Fallback under extreme contention: atomic debit + bounded floor clamp */
+	__s64 after = __sync_fetch_and_add(tok, -(__s64)bytes) - (__s64)bytes;
+	if (after < floor)
+		__sync_val_compare_and_swap(tok, after, floor);
 }
 
 static __always_inline void
 credit_tokens_bounded(__s64 *tok, __u64 bytes, __u64 burst)
 {
 	__s64 ceil = (__s64)(burst ? burst : 131072ULL);
-	__s64 prev = __sync_fetch_and_add(tok, (__s64)bytes);
-	__s64 after = prev + (__s64)bytes;
+	__s64 floor = -ceil;
+	__s64 cur = *(volatile __s64 *)tok;
 
+#pragma unroll
+	for (int i = 0; i < 4; i++) {
+		__s64 base = cur < floor ? floor : cur;
+		__s64 next = base + (__s64)bytes;
+		if (next > ceil)
+			next = ceil;
+		__s64 obs = __sync_val_compare_and_swap(tok, cur, next);
+		if (obs == cur)
+			return;
+		cur = obs;
+	}
+	__s64 after = __sync_fetch_and_add(tok, (__s64)bytes) + (__s64)bytes;
 	if (after > ceil)
 		__sync_val_compare_and_swap(tok, after, ceil);
 }

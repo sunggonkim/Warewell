@@ -134,30 +134,30 @@
 ]
 % Uncontended FG-only reference line (6.86 ms)
 \addplot[dashed, black!70, line width=0.75pt, domain=2.0:75] {6.86};
-\node[font=\tiny, text=black!75, anchor=north east] at (axis cs:72,5.4) {FG-only 6.86 ms};
+\node[font=\tiny, text=black!75, anchor=north east] at (axis cs:70,5.2) {FG-only 6.86 ms};
 
 % io.max trade-off line (wiops=4 -> wiops=10) with 95% CI
 \addplot[color=cIomax, line width=0.9pt, mark=square*, mark size=2.1pt, error bars/.cd, y dir=both, y explicit]
   coordinates {(4.11,7.34) +- (0,1.20) (10.05,10.88) +- (0,6.90)};
-\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:4.11,9.0) {w4};
-\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:10.05,18.2) {w10};
+\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:4.11,9.3) {w4};
+\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:10.05,18.4) {w10};
 
 % Linux unprotected
 \addplot[only marks, mark=triangle*, mark size=2.5pt, color=cLinux, error bars/.cd, y dir=both, y explicit]
   coordinates {(57.28,29.05) +- (0,2.80)};
-\node[font=\tiny, text=cLinux, anchor=east] at (axis cs:48,29.5) {Linux};
+\node[font=\tiny, text=cLinux, anchor=east] at (axis cs:46,29.5) {Linux};
 
 % meta_ext strict-POSIX frontier (TailGuard, Auto, ElasticFair) with 95% CI
 \addplot[color=cMeta, line width=1.0pt, mark=*, mark size=2.2pt, error bars/.cd, y dir=both, y explicit]
   coordinates {(2.75,7.08) +- (0,1.05) (6.61,8.66) +- (0,1.60) (10.62,7.70) +- (0,1.15)};
-\node[font=\tiny\bfseries, text=cMeta, anchor=north] at (axis cs:2.8,5.2) {TailG};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:6.3,10.6) {Auto};
-\node[font=\tiny\bfseries, text=cElast, anchor=north] at (axis cs:11.8,5.5) {Elast};
+\node[font=\tiny\bfseries, text=cMeta, anchor=north] at (axis cs:2.9,4.8) {TailG};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:6.3,10.8) {Auto};
+\node[font=\tiny\bfseries, text=cElast, anchor=north] at (axis cs:13.0,5.2) {Elast};
 
 % meta_ext-RPO (exploratory opt-in)
 \addplot[only marks, mark=diamond*, mark size=2.8pt, color=cMetaRPO, error bars/.cd, y dir=both, y explicit]
   coordinates {(26.30,7.22) +- (0,1.10)};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:26.30,9.0) {RPO};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:26.30,9.4) {RPO};
 \end{axis}
 
 \end{tikzpicture}

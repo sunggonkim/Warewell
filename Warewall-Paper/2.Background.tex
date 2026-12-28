@@ -51,7 +51,7 @@ Fourth, rate pacing merely stretches operations over time. For open-loop workloa
 \begin{figure}[!t]
 \centering
 \includegraphics[width=0.90\columnwidth]{fig3_motivation.pdf}
-\caption{Why userspace trapping and global mount tuning fail. (a) On the same Linux 7.4.0 kernel, userspace \texttt{seccomp\_unotify} costs 6,629 to 7,612~ns P50 per call (5,944 to 6,927~ns net over 685~ns untrapped \texttt{tmpfs}) versus noise-floor static-branch bypass for \METAEXT. (b) Global \texttt{ext4} commit batching (\texttt{min\_batch\_time}) and \texttt{FastCommit} double \textit{SQLite} P99 tail latency.}
+\caption{Why userspace trapping and global mount tuning fail. (a) On the same Linux 7.4.0 kernel, userspace \texttt{seccomp\_unotify} costs 6,629 to 7,612~ns P50 per call (5,944 to 6,927~ns net over 685~ns untrapped \texttt{tmpfs}) versus noise-floor static-branch bypass for \METAEXT (marked at a 10~ns log-axis floor for the $-$32.3~ns measured delta). (b) Global \texttt{ext4} commit batching (\texttt{min\_batch\_time}) and \texttt{FastCommit} double \textit{SQLite} P99 tail latency.}
 \label{fig:motivation}
 \end{figure}
 

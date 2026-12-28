@@ -64,8 +64,9 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	debit_provisional(st, prov, burst, now);
 
 	__u64 delay_ns = 0;
-	if (st->tokens < 0) {
-		__u64 deficit = (__u64)(-st->tokens);
+	__s64 tok = *(volatile __s64 *)&st->tokens;
+	if (tok < 0) {
+		__u64 deficit = (__u64)(-tok);
 		delay_ns = (deficit * META_NS_PER_SEC) / cfg->rate_bps;
 	}
 	if (gcfg && gst && gcfg->dev_cap_bps > 0 && gst->dev_tokens < 0) {

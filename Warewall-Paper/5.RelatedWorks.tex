@@ -1,14 +1,14 @@
-\vspace{-6pt}\section{Related Work}\label{sec:related}
+\vspace{-3pt}\section{Related Work}\label{sec:related}
 
-\noindent\textbf{Extensible eBPF Subsystems.}
-Recent kernel subsystems expose policy decisions to verifier-checked eBPF via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hooks~\cite{zussman2025cacheext,linux2024schedext,zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}.
-\METAEXT extends this paradigm to multi-filesystem metadata admission and cross-context journal charging across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}.
+\noindent\textbf{Extensible eBPF Kernel Subsystems.}
+Recent OS subsystems delegate policy to verifier-checked eBPF via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hooks, including \texttt{sched\_ext}~\cite{linux2024schedext} (CPU), \texttt{cache\_ext}~\cite{zussman2025cacheext} (page cache), \texttt{bpf\_fault}~\cite{zussman2026bpffault} (page faults), and I/O dataplanes~\cite{zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}.
+\METAEXT extends this paradigm to multi-filesystem metadata admission and cross-context journal charging; unlike \texttt{bpf\_fault}'s per-VMA handlers, our \texttt{mmap} hook drops folio and VMA locks before sleeping.
+Verifier-precision frameworks like \texttt{BCF} (\textit{Prove It to the Kernel})~\cite{sun2025bcf} complement \METAEXT by strengthening safety proofs for richer policies.
 
 \noindent\textbf{Storage QoS and Interposition.}
-Block and hypervisor schedulers enforce shares and latency targets at I/O queues~\cite{gulati2009parda,gulati2010mclock,shue2012pisces,wang2012cake,valente2010bfq,huang2017flashblox,kwon2020dcstore,heo2022iocost,linux2026flushiops}.
-Split-Level I/O~\cite{yang2015split} and \texttt{SchedBlame}~\cite{li2026schedblame} track cross-layer causality, while \texttt{PAIO}~\cite{macedo2022paio}, \texttt{PADLL}~\cite{macedo2023padll}, and \texttt{seccomp\_unotify}~\cite{jia2023seccomp,matsumoto2024bypass4netns,yang2024nexpoline} shape rates in userspace.
-Block controllers act after shared commit threads erase identity (with cgroup escapes~\cite{gao2019houdini}), in-FS throttling risks lock inversion~\cite{anjali2025lockscope,jiang2024syncsync}, and userspace shapers miss \texttt{io\_uring} and \texttt{kworker}; \METAEXT decouples zero-lock admission from 4-FS charging via eBPF \texttt{struct\_ops}.
+Block schedulers enforce shares and tail latency at I/O queues~\cite{gulati2009parda,gulati2010mclock,shue2012pisces,wang2012cake,valente2010bfq,huang2017flashblox,kwon2020dcstore,heo2022iocost,linux2026flushiops}, Split-Level I/O~\cite{yang2015split} and \texttt{SchedBlame}~\cite{li2026schedblame} track cross-layer causality, and \texttt{PAIO}~\cite{macedo2022paio}, \texttt{PADLL}~\cite{macedo2023padll}, and \texttt{seccomp\_unotify}~\cite{jia2023seccomp,matsumoto2024bypass4netns,yang2024nexpoline} shape I/O in userspace.
+Block controllers miss root-cgroup commits (and cgroup escapes~\cite{gao2019houdini}), in-FS throttling risks lock inversion~\cite{anjali2025lockscope,jiang2024syncsync}, and userspace shapers incur microsecond IPC while missing \texttt{io\_uring} and \texttt{kworker}.
 
-\noindent\textbf{Journaling and Crash Consistency.}
-Prior filesystems redesign commit layouts or decouple ordering from durability~\cite{nightingale2006rethink,chidambaram2012nojournal,chidambaram2013optfs,pillai2017ccfs,won2018barrierfs,hu2018txfs,lu2014icefs,kang2015spanfs,park2017ijournaling,kim2021zjournal,bhat2021scalefs,oh2023cjfs,shirwadkar2024fastcommit,yoo2025djfs,lee2015f2fs,jeong2013sqlite,lee2015waldio,kim2017enlightening,mohan2017ioamp,mohan2018crashmonkey}.
-\METAEXT preserves existing on-disk formats across four filesystems (unlike \texttt{BarrierFS}'s ordering primitives) and offers \texttt{OptFS}-style~\cite{chidambaram2013optfs} RPO as an opt-in per-container policy.
+\noindent\textbf{Journaling, Crash Consistency, and Flash Endurance.}
+Prior filesystems redesign journal layouts~\cite{lu2014icefs,kang2015spanfs,park2017ijournaling,kim2021zjournal,bhat2021scalefs,oh2023cjfs,shirwadkar2024fastcommit,yoo2025djfs,lee2015f2fs} or decouple ordering from durability~\cite{nightingale2006rethink,chidambaram2012nojournal,chidambaram2013optfs,pillai2017ccfs,won2018barrierfs,hu2018txfs}, alongside flash write-amplification studies~\cite{jeong2013sqlite,lee2015waldio,kim2017enlightening,mohan2017ioamp,mohan2018crashmonkey}.
+\METAEXT preserves existing on-disk formats across four filesystems (unlike \texttt{BarrierFS}~\cite{won2018barrierfs}) and offers \texttt{OptFS}-style~\cite{chidambaram2013optfs} RPO strictly per opt-in container.

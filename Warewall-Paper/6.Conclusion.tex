@@ -1,4 +1,5 @@
-\vspace{-7pt}\section{Conclusion}\label{sec:conclusion}
+\vspace{-4pt}\section{Conclusion}\label{sec:conclusion}
 
-We presented \METAEXT, resolving the Shared-Metadata Isolation Trilemma with zero on-disk changes and zero SLUB bloat.
-Decoupling zero-lock pre-admission (12/12 lockdep) from 4-FS charging eliminates lock inversion (23.02$\times$), lifts 4-FS TPS 4.86$\times$, beats \texttt{blk-iocost}, \texttt{io.max} (238.4$\times$), and 4$\times$ \texttt{dm-thin} (4$\times$ DRAM), and cuts host writes 41.5\% (12.02$\times$ RPO, 1,000/1,000 crash replays; OSS).
+We presented \METAEXT, a Linux kernel extension and eBPF \texttt{struct\_ops} framework that resolves the Shared-Metadata Isolation Trilemma with zero on-disk format changes and zero slab bloat.
+By decoupling zero-lock pre-admission (12/12 full lockdep) from four-filesystem cross-context causal charging, \METAEXT eliminates policy-induced lock inversion (23.02$\times$), accelerates \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} up to 4.86$\times$, outperforms \texttt{blk-iocost}, \texttt{io.max} (238.4$\times$), and 4$\times$ \texttt{dm-thin} (4$\times$ less DRAM), and cuts open-loop host writes up to 41.5\% under strict POSIX and 12.02$\times$ under opt-in RPO (1,000/1,000 crash replays).
+All kernel patches, eBPF policies, and reproduction artifacts will be released as open source.
