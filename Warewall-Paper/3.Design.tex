@@ -203,7 +203,7 @@ Crucially, to guarantee crash-atomic single-file replacement (recovering either 
 \midrule
 \textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
 \textbf{Kernel} & Per-Verdict Bound & Delay $\le 200$~ms, instant fatal wakeup (bound $N$-thread storms via \texttt{pids.max} / serialized queue). \\
-\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} \texttt{data=ordered} + barriers; \texttt{O\_TMPFILE}/hard-links/cross-dir stay POSIX. \\
+\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} \texttt{data=ordered} with barriers; \texttt{O\_TMPFILE} and hard links stay POSIX. \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule

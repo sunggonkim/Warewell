@@ -1,5 +1,4 @@
 \vspace{-6pt}\section{Conclusion}\label{sec:conclusion}
 
 We presented \METAEXT, an extensible kernel architecture resolving the Shared-Metadata Isolation Trilemma without modifying on-disk formats.
-Decoupling zero-lock pre-admission (noise-floor bypass, 12/12 lockdep verification) from cross-context 4-FS charging enables verifier-checked eBPF \texttt{struct\_ops} policies without priority inversion (23.02$\times$ over post-entry pacing).
-Across ARM64 flash and \texttt{x86\_64} Gen4 NVMe/SATA SSDs, strict-POSIX \METAEXT accelerates four filesystems up to 4.86$\times$, outperforms \texttt{blk-iocost}, \texttt{io.max} (238.4$\times$), and 4$\times$ \texttt{dm-thin} (4$\times$ less DRAM), lowers matched-completion host writes up to 41.5\% (12.02$\times$ \METARPO, 1,000/1,000 crash PASS), and sustains 501.7k transactions over 30~min.
+Decoupling zero-lock pre-admission (noise-floor bypass, 12/12 lockdep) from cross-context 4-FS charging enables eBPF \texttt{struct\_ops} policies without lock inversion (23.02$\times$ over post-entry pacing), lifting 4-FS TPS up to 4.86$\times$, outperforming \texttt{blk-iocost}, \texttt{io.max} (238.4$\times$), and 4$\times$ \texttt{dm-thin} (4$\times$ less DRAM), and cutting open-loop host writes up to 41.5\% (12.02$\times$ \METARPO, 1,000/1,000 crash PASS).
