@@ -138,7 +138,7 @@ Tightening \texttt{io.max} from \texttt{wiops=20} (342.67$\pm$41.64~TPS) to \tex
 Under a 0-byte metadata-only \texttt{ZeroXattr} storm (\texttt{setxattr}+\texttt{fsync}), \texttt{io.max wiops=4} has \textbf{zero effect} (156.87 vs.\ 158.33~TPS unprotected, and 195.1 vs.\ 195.4~ops/s), whereas \METAEXT paces \texttt{ZeroXattr} to 20.5~ops/s and lifts \textit{SQLite} \textbf{3.03$\times$ to 475.53~TPS} (7.28~ms P99).
 
 \noindent\textbf{Policy Programmability: Pareto Frontier, \texttt{AppAware}, and \texttt{SyncShield}.}
-Across $n=5$ interleaved 20~s saturated trials (95\% CI; uncontended FG-only reference: 462.59~TPS, 6.89~ms P99), \texttt{Linux} yields 191.54$\pm$4.00~TPS (29.05~ms P99, 57.28~bg ops/s), \texttt{io.max wiops=4} yields 484.69$\pm$32.01~TPS (7.34~ms P99, 4.11~bg ops/s), and \texttt{io.max wiops=10} yields 436.31$\pm$46.99~TPS (10.88~ms P99, 10.05~bg ops/s).
+Across $n=5$ interleaved 20~s saturated trials (95\% CI; warm uncontended FG-only reference: 494.70~TPS, 6.86~ms P99, with $\pm 5\%$ microSD FTL variance), \texttt{Linux} yields 191.54$\pm$4.00~TPS (29.05~ms P99, 57.28~bg ops/s), \texttt{io.max wiops=4} yields 484.69$\pm$32.01~TPS (7.34~ms P99, 4.11~bg ops/s), and \texttt{io.max wiops=10} yields 436.31$\pm$46.99~TPS (10.88~ms P99, 10.05~bg ops/s).
 \METAEXT strict-POSIX policies (\texttt{TailGuard}: 486.66$\pm$27.92~TPS, 7.08~ms P99, 2.75~bg ops/s, and \texttt{WearBudget} POSIX: 488.84$\pm$23.42~TPS, \textbf{6.98~ms P99}, 2.75~bg ops/s) match \texttt{wiops=4} TPS with lower P99 on data-bearing \texttt{AtomicJSON}, while decisively beating \texttt{io.max} on 0-byte metadata storms, intra-container isolation, 20~Hz writes, and open-loop host writes.
 Under a 16-thread \texttt{AtomicJSON} storm (testing the 200~ms clamp), unprotected \texttt{Linux} drops to 39.33~TPS (80.91~ms P99, 539.7~bg/s); \METAEXT sustains \textbf{475.74~TPS (12.10$\times$)} and 7.69~ms P99 (29.1~bg/s), and pairing with \texttt{pids.max=2} restores exact 1-thread quota (4.47~bg/s, \textbf{502.85~TPS}, 7.36~ms P99).
 SLO-guided \METAAUTO (8~ms SLO) attains 472.45$\pm$32.34~TPS (8.66~ms P99) at \textbf{6.61~bg ops/s} (+60.8\% over \texttt{wiops=4}).
@@ -186,7 +186,7 @@ Unprotected \texttt{Linux} writes 7.714~MiB/s (65.96~ms P99), \texttt{blk-iocost
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
-\caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, Identical \METAEXT Policy; Settle Ratio is Settled/Logged Bytes, where \texttt{ext4}'s 1.007 reflects non-atomic trial-window boundary skew while per-commit \texttt{floor} is $\le 1.000$)}
+\caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, Identical \METAEXT Policy; Settle Ratio is Settled/Logged Bytes: \texttt{ext4}'s 1.007 reflects window-boundary skew while \texttt{XFS} 0.941 and \texttt{Btrfs} 0.927 reflect uncommitted in-flight CIL/CoW transactions at the 15~s cutoff)}
 \label{tab:4fs}
 \centering
 \scriptsize

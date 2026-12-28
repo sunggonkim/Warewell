@@ -88,7 +88,7 @@ Because copy-up storms amplify single-byte attribute or file writes into full fi
 Blocking an \texttt{io\_uring} submission or worker thread would stall co-running asynchronous reads sharing the same ring.
 Rather, \METAEXT intercepts metadata-generating SQEs (sync, allocation, sync/direct writes, and path opcodes, propagating container identity from ring creation for \texttt{SQPOLL} threads) and, when $\Delta t > 0$, allocates a detached timer from a dedicated slab cache (\bding{183}).
 The pointer shares a disjoint union inside the request structure, adding \textbf{0 bytes of slab bloat} (\texttt{io\_kiocb} remains 256~B).
-Returning \textsc{SkipComplete} releases the ring immediately, and upon soft timer expiry task callback marks the request admitted and resumes submission cleanly, while an atomic compare-and-swap handshake prevents use-after-free races on \texttt{ASYNC\_CANCEL} or ring teardown.
+Returning \textsc{SkipComplete} releases the ring immediately; an atomic CAS state machine (\texttt{ARMED} $\to$ \texttt{FIRING} $|$ \texttt{CANCELING} $\to$ \texttt{FREED}) coordinates soft-timer expiry (task-work resume with \texttt{REQ\_F\_META\_ADMITTED}) against \texttt{ASYNC\_CANCEL} and ring teardown with zero UAF.
 
 \noindent\textbf{Shared-Memory Page Faults.}
 Memory-mapped writers bypass \texttt{write(2)} by dirtying \texttt{MAP\_SHARED} pages.
@@ -143,7 +143,10 @@ The exact same two-callback contract extends across \texttt{XFS} (CIL insertion 
 
 \noindent\textbf{Lockless Per-Device Settlement.}
 Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs (834~KiB total map memory), paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
-Notice that Algorithm~\ref{alg:charge} separates three distinct quantities, namely physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced token-bucket debits ($\max(d_i, \text{share}_i)$, since provisional dirty debits $d_i$ are non-refundable to preserve token safety under ring overwrite, accepting bounded over-debiting when intra-transaction block merging yields $\text{phys\_bytes} < D_{\text{tx}}$).
+Algorithm~\ref{alg:charge} enforces three accounting invariants across three distinct quantities---physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced debits ($\max(d_i, \text{share}_i)$):
+(I1)~\emph{Retained-commit conservation:} for every non-overwritten entry $E$, $\sum_i \text{share}_i \in [\text{phys\_bytes}-|E|, \text{phys\_bytes}]$ ($\le 64$~B rounding);
+(I2)~\emph{Monotonic token safety:} non-refundable $d_i$ ensures zero free metadata on ring overwrite while accepting bounded over-debiting on merged commits; and
+(I3)~\emph{Disjoint checkpoint split:} \texttt{u16[4]} tags split home-WB without double-counting dirty bytes (5th+ co-dirters stay charged via dirty/commit), and generation-tagged RCU slots prevent stale commits from charging recycled cgroups.
 Sharding device state prevents saturation on one SSD from polluting admission decisions on an independent SSD, while verifier-bounded \texttt{bpf\_loop()} settlement eliminates hash-table contention and scales cleanly to 64+ concurrent cgroups (if a ring slot overflows under extreme concurrency, every participant's initial dirty debit remains intact so token safety never fails).
 
 \subsection{Programmable Policies and Write Coalescing}\label{sec:design_policies}
