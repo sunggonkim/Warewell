@@ -95,7 +95,7 @@ Finally, our 12-path \texttt{CONFIG\_PROVE\_LOCKING=y} + \texttt{CONFIG\_DEBUG\_
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.78\textwidth]{fig8_g7_policies.pdf}
-\caption{Saturated 4-tenant isolation on physical microSD flash. In (a)–(b) (45~s), \METAEXT lifts \textit{SQLite} throughput 3.05 to 3.55$\times$ and cuts P99 78.2\% to 80.6\% vs.\ Linux, \texttt{io.latency}, \texttt{blk-iocost}, and \texttt{io.max}. In (c) ($n=5$ interleaved Pareto frontier, lower-right is better), strict-POSIX \METAEXT tracks the uncontended FG-only reference (6.86~ms) while \texttt{ElasticFair} matches \texttt{io.max w10} TPS ($p=0.77$) while cutting P99 and lifting bg ops/s.}
+\caption{Saturated 4-tenant isolation on physical microSD flash. In (a)–(b) (45~s), \METAEXT lifts \textit{SQLite} throughput 3.05 to 3.55$\times$ and cuts P99 78.2\% to 80.6\% vs.\ Linux, \texttt{io.latency}, \texttt{blk-iocost}, and \texttt{io.max}. In (c) ($n=5$ interleaved Pareto frontier, lower-right is better), strict-POSIX \METAEXT tracks the uncontended FG-only reference (6.86~ms) while \texttt{ElasticFair} matches \texttt{w10} TPS ($p=0.77$) with lower P99 and higher bg/s.}
 \label{fig:g7}
 \end{figure*}
 
