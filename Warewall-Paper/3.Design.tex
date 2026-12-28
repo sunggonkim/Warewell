@@ -129,6 +129,9 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
     \EndFor
     \State Update per-device \texttt{global\_state[$dev$]} with $commit\_ns$ \& $flushes$
 \EndProcedure
+\Procedure{ChargeCheckpoint}{$dev, jh, block\_bytes$}
+    \State Split $block\_bytes$ across non-zero \texttt{jh.b\_meta\_slots[4]} (0 locks)
+\EndProcedure
 \end{algorithmic}
 \end{algorithm}
 
@@ -141,7 +144,7 @@ The exact same two-callback contract extends across \texttt{XFS} (CIL insertion 
 
 \noindent\textbf{Lockless Per-Device Settlement.}
 Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs (834~KiB total map memory), paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
-Notice that Algorithm~\ref{alg:charge} separates three distinct quantities, namely physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced token-bucket debits ($\max(d_i, \text{share}_i)$, since provisional dirty debits $d_i$ are non-refundable).
+Notice that Algorithm~\ref{alg:charge} separates three distinct quantities, namely physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced token-bucket debits ($\max(d_i, \text{share}_i)$, since provisional dirty debits $d_i$ are non-refundable to preserve token safety under ring overwrite, accepting bounded over-debiting when intra-transaction block merging yields $\text{phys\_bytes} < D_{\text{tx}}$).
 Sharding device state prevents saturation on one SSD from polluting admission decisions on an independent SSD, while verifier-bounded \texttt{bpf\_loop()} settlement eliminates hash-table contention and scales cleanly to 64+ concurrent cgroups (if a ring slot overflows under extreme concurrency, every participant's initial dirty debit remains intact so token safety never fails).
 
 \subsection{Programmable Policies and Write Coalescing}\label{sec:design_policies}
@@ -186,7 +189,7 @@ Second, when a policy returns a positive locality hint on file creation, the \te
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
 As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled.
 When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency).
-Crucially, to guarantee crash-atomic single-file replacement even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source (replacing) inode's full byte range to the active journal transaction, ensuring its data blocks persist strictly before the rename metadata commits (multi-file transactional databases remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits naturally flush co-located RPO handles early without harming atomicity).
+Crucially, to guarantee crash-atomic single-file replacement (recovering either the pre-replacement file or the complete post-replacement file, never zero-byte or partial data) even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source (replacing) inode's full byte range to the active journal transaction, ensuring its data blocks persist strictly before the rename metadata commits (multi-file databases, \texttt{O\_TMPFILE}, hard links, and cross-directory moves remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits flush co-located RPO handles early without harming atomicity).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.95}

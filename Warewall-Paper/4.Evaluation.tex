@@ -80,7 +80,7 @@ On high-rate \texttt{open+close} microbenchmarks ($5\times 50\text{k}$ trials), 
 \noindent\textbf{Cross-Context \texttt{kworker} and Checkpoint Conservation.}
 Table~\ref{tab:delalloc_ledger} verifies asynchronous attribution during a 32~MiB buffered \texttt{delalloc} write (\texttt{fsync=0}) in \texttt{cg 8096}.
 Kernel counters record 15 \texttt{kworker} re-attributions (61,440~B) and 12 checkpoint home-writeback events (49,152~B), conserving every tracked metadata block across \texttt{cg 8096} and concurrent host services with \textbf{0\% cross-tenant pollution} (only 2~B integer rounding across 274,432~B committed, where the 57-block second commit includes shared journal descriptor, revoke, and commit headers beyond the 22 tracked tenant dirty blocks).
-Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited vs.\ 3.13~MiB committed + home-WB), recording 306 \texttt{kworker} and 631 disjoint home-WB events with zero drops.
+Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited vs.\ 3.13~MiB committed + home-WB), recording 306 \texttt{kworker} and 631 disjoint home-WB events (Table~\ref{tab:delalloc}'s Settled $<$ Dirty cgroups reflect Commit~1 merging, up to 1.60$\times$ debit, and 9 uncommitted Tx~\#3 blocks).
 
 \noindent\textbf{Non-Blocking \texttt{io\_uring}, \texttt{mmap}, 64-Cgroup Scaling, and Lockdep Proof.}
 In a mixed \texttt{io\_uring} ring issuing 64 throttled \texttt{IORING\_OP\_FSYNC} SQEs (200.3~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs, reads complete at \textbf{29.6~$\mu$s P99} with zero head-of-line stalls.
@@ -139,7 +139,8 @@ Under a 0-byte metadata-only \texttt{ZeroXattr} storm (\texttt{setxattr}+\texttt
 
 \noindent\textbf{Policy Programmability: Pareto Frontier, \texttt{AppAware}, and \texttt{SyncShield}.}
 Across $n=5$ interleaved 20~s saturated trials (95\% CI), \texttt{Linux} yields 191.54$\pm$4.00~TPS (29.05~ms P99, 57.28~bg ops/s), \texttt{io.max wiops=4} yields 484.69$\pm$32.01~TPS (7.34~ms P99, 4.11~bg ops/s), and \texttt{io.max wiops=10} yields 436.31$\pm$46.99~TPS (10.88~ms P99, 10.05~bg ops/s).
-\METAEXT strict-POSIX policies (\texttt{TailGuard}: 486.66$\pm$27.92~TPS, 7.08~ms P99, 2.75~bg ops/s, and \texttt{WearBudget} POSIX: 488.84$\pm$23.42~TPS, \textbf{6.98~ms P99}, 2.75~bg ops/s) match \texttt{wiops=4} TPS with lower P99 on data-bearing \texttt{AtomicJSON}, while decisively beating \texttt{io.max} on 0-byte metadata storms, intra-container isolation, 20~Hz writes, and open-loop TBW.
+\METAEXT strict-POSIX policies (\texttt{TailGuard}: 486.66$\pm$27.92~TPS, 7.08~ms P99, 2.75~bg ops/s, and \texttt{WearBudget} POSIX: 488.84$\pm$23.42~TPS, \textbf{6.98~ms P99}, 2.75~bg ops/s) match \texttt{wiops=4} TPS with lower P99 on data-bearing \texttt{AtomicJSON}, while decisively beating \texttt{io.max} on 0-byte metadata storms, intra-container isolation, 20~Hz writes, and open-loop host writes.
+Under a 16-thread \texttt{AtomicJSON} storm (testing the 200~ms clamp), unprotected \texttt{Linux} drops to 39.33~TPS (80.91~ms P99, 539.7~bg/s); \METAEXT sustains \textbf{475.74~TPS (12.10$\times$)} and 7.69~ms P99 (29.1~bg/s), and pairing with \texttt{pids.max=2} restores exact 1-thread quota (4.47~bg/s, \textbf{502.85~TPS}, 7.36~ms P99).
 Zero-tuning \METAAUTO (8~ms SLO) attains 472.45$\pm$32.34~TPS (8.66~ms P99) at \textbf{6.61~bg ops/s} (+60.8\% over \texttt{wiops=4}).
 \texttt{ElasticFair} dominates \texttt{wiops=10} on all three metrics (\textbf{442.27$\pm$31.39~TPS}, \textbf{7.70~ms P99} [$-$29.2\%], \textbf{10.62~bg ops/s}), and \METARPO (\texttt{rpo\_ms=500}) achieves \textbf{469.21$\pm$20.57~TPS} (\textbf{7.22~ms P99}) at \textbf{26.30~bg ops/s} (\textbf{6.4$\times$ \texttt{wiops=4}}).
 Two additional policies demonstrate programmability impossible for block controllers:
@@ -221,8 +222,8 @@ Four controlled ablations isolate each design pillar:
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.74\textwidth]{fig10_tbw_soak.pdf}
-\caption{Open-loop physical flash wear (750/750 \texttt{AtomicJSON} ops) and 300~s continuous 4-tenant soak on microSD. In (a), single-threaded strict-POSIX \METAEXT writes 64.58~MiB (+5.86\%), whereas \METARPO writes 5.07~MiB (12.02$\times$ reduction). In (b) and (c), the 300~s soak lifts \textit{SQLite} TPS 3.12$\times$ while cutting cumulative flash writes 29.5\% (2.13 to 1.50~GiB).}
+\includegraphics[width=0.73\textwidth]{fig10_tbw_soak.pdf}
+\caption{Open-loop 100\% completion host writes (KiB/op, 1T and $M=4$ writers) and 300~s continuous 4-tenant soak on microSD. In (a), single-threaded strict-POSIX writes 88.2 vs.\ 83.3~KiB/op (+5.86\%), whereas $M=4$ strict-POSIX + $G_{\text{coal}}$ cuts host writes 34.6\% (49.1 to 32.1~KiB/op) and \METARPO cuts 6.62 to 12.02$\times$. In (b)–(c), the 300~s soak lifts \textit{SQLite} TPS 3.12$\times$ while cutting host writes 29.5\% (2.13 to 1.50~GiB).}
 \label{fig:tbw_soak}
 \end{figure*}
 
@@ -242,7 +243,7 @@ Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b) and (c)), unpr
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.80\textwidth]{fig11_autotailguard_trace.pdf}
+\includegraphics[width=0.75\textwidth]{fig11_autotailguard_trace.pdf}
 \caption{Zero-tuning \METAAUTO closed-loop control. (a) 1~Hz burst/idle/burst trace (12~ms SLO): P99 recovers in 1~s and TPS attains 578 in 2~s (626 peak). (b) Background throughput and (c) SQLite P99 across 8, 15, and 30~ms targets ($n=3$, mean $\pm$ SD).}
 \label{fig:autotailguard}
 \end{figure*}
@@ -264,7 +265,7 @@ Bounded-RPO ($n=5$) & 384.1 TPS (\texttt{io.max w20}) & \METARPO \textbf{415.8 T
 Slack-Reclaiming ($n=5$) & 301.9 TPS (\texttt{io.max w100}) & \texttt{ElasticFair} \textbf{332.0$\pm$2.4 TPS} & \textbf{8.02} & 113.1~bg/s, 23$\times$ tighter 95\% CI \\
 \texttt{ZeroXattr} / \texttt{AppAware} & 217.7 / 2.55 TPS (\texttt{w20}) & \METAEXT \textbf{308.4} / \texttt{AppAware} \textbf{437.2} & 7.78 / \textbf{4.43} & 1.42$\times$ / \textbf{171.4$\times$} \\
 2-SSD Sharding (1$\to$4 devs, $n=3$) & $-$50.9\% bg/s (unsharded) & Sharded \textbf{$-$2.5\% bg/s} & N/A & Crosstalk $-$50.9\% $\to$ \textbf{$-$2.5\%} \\
-4$\times$ \texttt{dm-thin} (Uncap / \texttt{w20} Cap) & 213.3 / 412.1 TPS & \METARPO \textbf{455.2} / \texttt{TailGuard} \textbf{433.1} & \textbf{4.36 / 4.48} & \textbf{2.13$\times$ TPS}, \textbf{4.00$\times$ less DRAM} \\
+4$\times$ \texttt{dm-thin} (Uncap / \texttt{w20} Cap) & 213.3 / 412.1 TPS & \METARPO \textbf{455.2} / \texttt{TailGuard} \textbf{433.1} & \textbf{4.36 / 4.48} & \textbf{2.13$\times$ TPS}, \textbf{4.00$\times$ DRAM} (64 vs.\ 256~MiB) \\
 NVMe 3-FS (\texttt{ext4 / XFS / F2FS}) & 240 / 218 / 99 TPS & \METAEXT \textbf{408 / 353 / 295 TPS} & 5.1 / 6.6 / 11.7 & \textbf{1.70 / 1.62 / 2.98$\times$} \\
 30-Min NVMe Soak ($6\times 5$~min) & 137.7 TPS ss (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 ss)} & 7.6 to 10.0 & \textbf{1.95$\times$ ss}, 3,630 cg reclaimed \\
 \bottomrule
@@ -276,10 +277,10 @@ Table~\ref{tab:x86_nvme} summarizes our \texttt{x86\_64} PM9A1 NVMe (\DIRECTIO l
 Notice that absolute single-stream \textit{SQLite} WAL throughput on PM9A1 (370.9 to 455.2~TPS, settling to 268~TPS after SLC cache saturation) is lower than native microSD (495.6 to 587.4~TPS) because loop indirection plus strict \texttt{NVMe Flush} barriers add 2.0 to 2.3~ms per sequential WAL sync relative to direct microSD writes (1.24~ms P50).
 \METAEXT bypasses \texttt{tmpfs} at 1.68M~ops/s ($-$26~ns) and scales 64 cgroups to 6,965.8~fsync/s (0 drops, 6 ring overwrites).
 Over $n=5\times 15$~s, \METAEXT attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), while zero-tuning \METAAUTO lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and Gen4 NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99, 26.0~bg/s).
-Figure~\ref{fig:autotailguard} confirms that \METAAUTO scales monotonically in mean across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s, where 15~ms and 30~ms intervals overlap near microSD commit saturation around 11 to 12~ms) and converges within 7~s from cold start while recovering P99 in 1~s and 578~TPS in 2~s (626 peak) across warm burst/idle/burst transitions.
+Figure~\ref{fig:autotailguard} confirms that \METAAUTO scales monotonically across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s; 15 and 30~ms overlap near microSD saturation) and converges within 7~s from cold start while recovering P99 in 1~s and 578~TPS in 2~s (626 peak) across warm transitions.
 \METARPO beats \texttt{io.max wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} tightens 95\% CI by 23$\times$ over \texttt{wiops=100}, and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.4$\times$}.
 In interleaved $n=3$ 2-SSD testing, saturating PM9A1 collapses unsharded 870~EVO bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas per-device sharding isolates 870~EVO within \textbf{$-$2.5$\pm$6.3\%} (steady FG drift $-$2.8\% to $-$4.3\%).
-Against 4$\times$ LVM \texttt{dm-thin} (four independent per-tenant filesystems without a shared lower layer), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM}, while strict-POSIX \METAEXT beats \texttt{io.max}-capped \texttt{dm-thin} (350~KiB/s, 20~wiops, 412.1~TPS, 6.63~ms P99) by $-$32.4\% P99 (4.48~ms) and 1.60$\times$ bg/s (NVMe accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$, while \texttt{Btrfs} with \texttt{.meta\_backing\_dev} is verified on ARM64 at 1.72$\times$).
+Against 4$\times$ LVM \texttt{dm-thin} (four separate filesystems), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM} (64.0 vs.\ 256.0~MiB), while strict-POSIX \METAEXT (\texttt{TailGuard}, 433.1~TPS) beats \texttt{io.max}-capped \texttt{dm-thin} (412.1~TPS, 6.63~ms) by $-$32.4\% P99 (4.48~ms) and 1.60$\times$ bg/s (NVMe accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$, and ARM64 \texttt{Btrfs} 1.72$\times$).
 Over a 30-min NVMe soak, \METAAUTO completes \textbf{501,686~tx} (9.7322~GiB, 1.95$\times$ steady-state TPS vs.\ unprotected 137.7~TPS) across an RCU slot rehash with 3,630 cgroups reclaimed and zero failures.
 
 \noindent\textbf{Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \METAUSER Comparison.}
