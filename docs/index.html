@@ -333,7 +333,7 @@ const LAYERS = {
     <ul>
       <li><strong>락프리 확장성:</strong> 2단계 <code>u16</code> 슬롯 배열 + 136 KiB 트랜잭션 링(256 tx × 64 CAS 참여자) + 256-슬롯 장치별 샤딩(2-SSD 간섭 -50.9% → -2.5% 해결).</li>
       <li><strong>슬롯 자동 회수 &amp; 상속:</strong> 10,000개 단명 cgroup을 3.98초 만에 누수 0건으로 회수하고, 부모 할당량 상속으로 자식 cgroup 탈출을 97.0% 차단합니다.</li>
-      <li><strong>6종 정책 제공:</strong> <code>meta_ext</code>(TailGuard), <code>meta_ext-Auto</code>(무튜닝 AIMD), <code>meta_ext-RPO</code>(WearBudget), <code>ElasticFair</code>, <code>AppAware</code>, <code>SyncShield</code>.</li>
+      <li><strong>6종 정책 제공:</strong> <code>meta_ext</code>(TailGuard), <code>meta_ext-Auto</code>(SLO-유도 AIMD), <code>meta_ext-RPO</code>(WearBudget), <code>ElasticFair</code>, <code>AppAware</code>, <code>SyncShield</code>.</li>
     </ul>`,
   p2: `<h3>Plane 2: 4대 파일시스템 교차 컨텍스트 원인 과금</h3>
     <p style="font-size:0.92rem;color:#cbd5e1;">온디스크 포맷을 전혀 바꾸지 않고, <code>ext4/jbd2</code>, <code>XFS</code>, <code>F2FS</code>, <code>Btrfs</code>의 비동기 워커까지 $O(1)$ RCU 훅으로 정확히 추적합니다.</p>
@@ -385,7 +385,7 @@ const BENCHES = {
       ["보호 없는 NVMe", 214.1, 500, "#334155", "214.1 TPS"],
       ["4× LVM dm-thin (DRAM 4배)", 213.3, 500, "#64748b", "213.3 TPS (P99 16.6 ms, 메모리 4배)"],
       ["io.max (wiops=20)", 384.1, 500, "#1e3a8a", "384.1 TPS (P99 7.79 ms)"],
-      ["meta_ext-Auto (무튜닝)", 433.1, 500, "#d97706", "433.1 TPS (P99 4.88 ms, 2.02배)"],
+      ["meta_ext-Auto (SLO-AIMD)", 433.1, 500, "#d97706", "433.1 TPS (P99 4.88 ms, 2.02배)"],
       ["meta_ext-RPO vs dm-thin", 455.2, 500, "#b83a08", "455.2 TPS (P99 4.36 ms, 2.13배, DRAM 4배 절감)"]
     ]
   },

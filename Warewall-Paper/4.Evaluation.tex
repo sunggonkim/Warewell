@@ -80,7 +80,7 @@ On native \texttt{ext4} microSD, enabling \METAEXT with zero delay sustains \tex
 \noindent\textbf{Cross-Context \texttt{kworker} and Checkpoint Conservation.}
 Table~\ref{tab:delalloc_ledger} verifies asynchronous attribution during a 32~MiB buffered \texttt{delalloc} write (\texttt{fsync=0}) in \texttt{cg 8096}.
 Kernel counters record 15 \texttt{kworker} re-attributions (61,440~B) and 12 checkpoint home-writeback events (49,152~B), conserving every tracked metadata block across \texttt{cg 8096} and concurrent host services with \textbf{0\% cross-tenant pollution} (only 2~B integer rounding across 274,432~B committed, where the 57-block second commit includes shared journal headers plus untracked kernel/filesystem housekeeping metadata blocks beyond the 22 tracked tenant dirty blocks).
-Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited vs.\ 3.13~MiB committed + home-WB), recording 306 \texttt{kworker} and 631 disjoint home-WB events (Table~\ref{tab:delalloc_ledger}'s Settled $<$ Dirty cgroups reflect Commit~1 merging, up to 1.60$\times$ debit, and 9 uncommitted Tx~\#3 blocks).
+Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited across 4,001 admissions vs.\ 2.20~MiB committed + 0.94~MiB home-WB = 3.13~MiB physical metadata in the same run; Table~\ref{tab:delalloc_ledger}'s Settled $<$ Dirty cgroups reflect Commit~1 merging, up to 1.60$\times$ debit, and 9 uncommitted Tx~\#3 blocks).
 
 \noindent\textbf{Non-Blocking \texttt{io\_uring}, \texttt{mmap}, 64-Cgroup Scaling, and Lockdep Proof.}
 In a mixed \texttt{io\_uring} ring issuing 64 throttled \texttt{IORING\_OP\_FSYNC} SQEs (200.3~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs, reads complete at \textbf{29.6~$\mu$s P99} with zero head-of-line stalls.
@@ -159,7 +159,7 @@ intra-container \texttt{AppAware} exempts database WAL inodes inside a shared cg
 Because saturated \textit{SQLite} at 578~TPS dominates host bandwidth with legitimate WAL commits, Figures~\ref{fig:4fs}(a) and (b) and Table~\ref{tab:intermittent_20hz} evaluate a realistic 20~Hz edge recorder (601 commits over 30~s) alongside 80~Hz add-ons.
 Unprotected \texttt{Linux} writes 7.714~MiB/s (65.96~ms P99), \texttt{blk-iocost} writes 8.171~MiB/s (58.52~ms P99), and \texttt{io.max} writes 2.945~MiB/s (14.90~ms P99).
 \METAEXT lowers host writes by \textbf{87.6\% (8.06$\times$) to 0.957~MiB/s} (28.70~MiB, attributing 2,146 \texttt{kworker} and 4,256 checkpoint home-WB events) and lowers P99 by \textbf{87.1\% to 8.49~ms} by pacing background add-ons to their allocated write cap (whereas matched-completion per-operation write reduction is evaluated next in \S\ref{sec:eval_tbw}).
-\METARPO achieves 0.979~MiB/s ($-$87.3\%) and 10.42~ms P99 while completing 24.7\% more background updates via 199 coalesced barriers.
+\METARPO achieves 0.979~MiB/s ($-$87.3\%) and 10.42~ms P99 while admitting 22.5\% more background syncs via 199 coalesced barriers.
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
@@ -289,4 +289,4 @@ In a live 4-container Docker~26.1.5 \texttt{overlay2} stack, unprotected \textit
 On 500-file \texttt{copy\_up} and 120-file \texttt{setattr} storms, zero-lock admission gates 500/500 and 120/120 calls, cutting rates by \textbf{96.9\%} ($-$95.5\% writes) and \textbf{97.0\%}.
 For \texttt{etcd}~3.5.16 (5/25/50~Hz Raft \texttt{Put}), \METAEXT reduces P99 by \textbf{84.0\%/44.8\%/84.5\%} (9.44/14.05/9.68~ms) and flash writes by \textbf{94.1\%/91.7\%/88.3\%}.
 On RPi~5, 4$\times$ \texttt{dm-thin} inflates DRAM page cache by \textbf{3.96$\times$} (128.37 vs.\ 32.44~MiB).
-Finally, our stock-kernel userspace baseline (\METAUSER) lifts Docker \texttt{overlay2} 2.17$\times$, reduces \texttt{etcd} writes 73.6\% to 84.5\%, and sustains 2.44$\times$ over a 2-hour 35.33~GiB soak (1.53\% CPU), yet suffers the 7.28~$\mu$s IPC cliff and cannot govern \texttt{io\_uring}, \texttt{kworker}, or multi-FS commit engines.
+Finally, our stock-kernel userspace baseline (\METAUSER) lifts Docker \texttt{overlay2} 2.16$\times$, reduces \texttt{etcd} writes 73.6\% to 84.5\%, and sustains 2.44$\times$ over a 2-hour 35.33~GiB soak (1.53\% CPU), yet suffers the 7.28~$\mu$s IPC cliff and cannot govern \texttt{io\_uring}, \texttt{kworker}, or multi-FS commit engines.

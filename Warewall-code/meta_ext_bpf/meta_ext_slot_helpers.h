@@ -83,9 +83,10 @@ get_dev_state(__u32 dev_id)
 		if (!gst)
 			continue;
 		__u32 old_dev = gst->dev_id;
-		if (old_dev != 0 && gst->last_activity_ns > 0 &&
+		if (old_dev != 0 && old_dev != 0xFFFFFFFFU && gst->last_activity_ns > 0 &&
 		    now > gst->last_activity_ns + 60000000000ULL &&
-		    __sync_bool_compare_and_swap(&gst->dev_id, old_dev, dev_id)) {
+		    __sync_bool_compare_and_swap(&gst->dev_id, old_dev, 0xFFFFFFFFU)) {
+			/* Exclusive ownership during zero-init via sentinel; publish dev_id last */
 			gst->ema_commit_ns = 0;
 			gst->last_fg_ns = 0;
 			gst->aimd_rate_bps = 0;
@@ -96,6 +97,8 @@ get_dev_state(__u32 dev_id)
 			gst->total_commit_bytes = 0;
 			gst->total_flushes = 0;
 			gst->last_activity_ns = now;
+			__sync_synchronize();
+			gst->dev_id = dev_id;
 			return gst;
 		}
 	}

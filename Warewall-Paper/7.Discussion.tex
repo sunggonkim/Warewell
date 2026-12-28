@@ -1,11 +1,11 @@
-\vspace{-4pt}\section{Discussion and Limitations}\label{sec:discussion}
+\vspace{-6pt}\section{Discussion and Limitations}\label{sec:discussion}
 
 \noindent\textbf{Strict POSIX vs.\ Bounded-RPO.}
-Open-loop tests (\S\ref{sec:eval_tbw}) define the persistence boundary: a single strict-POSIX thread cannot batch back-to-back barriers (+5.86\% writes), whereas $M=4$ writers with $G_{\text{coal}}$ cut host writes 34.6\% to 41.5\%, and exploratory opt-in \METARPO cuts 6.62 to 12.02$\times$ while pinning source inodes on \texttt{data=ordered} mounts (1,000/1,000 \texttt{dm-log-writes}~\cite{mohan2018crashmonkey} integrity replays; flush completion remains bounded by device queue latency).
+Open-loop tests (\S\ref{sec:eval_tbw}) define the persistence boundary: a single strict-POSIX thread cannot batch back-to-back barriers (+5.86\% writes), whereas $M=4$ writers with $G_{\text{coal}}$ cut host writes 34.6\% to 41.5\%, and opt-in \METARPO cuts 6.62 to 12.02$\times$ while pinning source inodes on \texttt{data=ordered} mounts (1,000/1,000 \texttt{dm-log-writes}~\cite{mohan2018crashmonkey} replays).
 
 \noindent\textbf{Lock-Safety and Multi-FS Lessons.}
 Full lockdep, atomic-sleep, and RCU testing caught four real concurrency bugs masked on production kernels (re-entrant syncs in synchronous writes and \texttt{OverlayFS} copy-up, non-RCU cgroup reads, and spinlock static-branch mutation), all fixed (12/12 passing paths, zero splats).
 Multi-device \texttt{Btrfs} resolution lifts \texttt{Btrfs} 1.72$\times$, and separating \texttt{F2FS} roll-forward from checkpoints lifts \texttt{F2FS} 4.86$\times$.
 
 \noindent\textbf{Hardware Scope and Future Extensions.}
-We validated \METAEXT on ARM64 microSD and 24-thread \texttt{x86\_64} NVMe/SATA SSDs (host block writes, not vendor NAND FTL); 128-core servers, \texttt{RocksDB}/\texttt{PostgreSQL}, \texttt{IOSQE\_IO\_LINK}, and \texttt{XFS}/\texttt{F2FS} locality remain future work.
+We validated \METAEXT on ARM64 microSD and 24-thread \texttt{x86\_64} NVMe/SATA SSDs (host writes, not vendor NAND FTL); per-cgroup serialized wait queues (when \texttt{pids.max} is unavailable), 128-core \texttt{RocksDB}/\texttt{PostgreSQL}, \texttt{IOSQE\_IO\_LINK}, and \texttt{XFS}/\texttt{F2FS} locality remain future work.
