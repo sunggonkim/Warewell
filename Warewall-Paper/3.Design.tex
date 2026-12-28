@@ -186,7 +186,7 @@ Second, when a policy returns a positive locality hint on file creation, the \te
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
 As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled.
 When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency).
-Crucially, to guarantee crash-atomic single-file replacement even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the replaced inode's full byte range to the active journal transaction, ensuring data blocks persist strictly before the rename metadata commits (multi-file transactional databases remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits naturally flush co-located RPO handles early without harming atomicity).
+Crucially, to guarantee crash-atomic single-file replacement even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source (replacing) inode's full byte range to the active journal transaction, ensuring its data blocks persist strictly before the rename metadata commits (multi-file transactional databases remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits naturally flush co-located RPO handles early without harming atomicity).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.95}
@@ -200,7 +200,7 @@ Crucially, to guarantee crash-atomic single-file replacement even under volatile
 \textbf{Plane} & \textbf{Property} & \textbf{Enforced Guarantee} \\
 \midrule
 \textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
-\textbf{Kernel} & Per-Verdict Bound & Each verdict delay clamped to $\le 200$~ms, and fatal signals wake immediately. \\
+\textbf{Kernel} & Per-Verdict Bound & Each verdict delay clamped to $\le 200$~ms (pair with \texttt{pids.max} against $N$-thread $5N$~ops/s storms), and fatal signals wake immediately. \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule
