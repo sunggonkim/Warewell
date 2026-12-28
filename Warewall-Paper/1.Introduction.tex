@@ -18,7 +18,7 @@ Third, userspace syscall interposition (\METAUSER, via \texttt{seccomp\_unotify}
 \begin{figure}[!t]
 \centering
 \includegraphics[width=0.94\columnwidth]{fig1_teaser.pdf}
-\caption{Shared-metadata interference on physical microSD flash. In (a), saturated 4-tenant \textit{SQLite} collapses under \texttt{io.latency} and \texttt{blk-iocost}. In (b), intermittent 20~Hz \textit{SQLite} suffers 7.71 (unprotected) to 8.17~MiB/s (\texttt{blk-iocost}) of unattributed flash writes that \METAEXT reduces by 87.6\%.}
+\caption{Shared-metadata interference on physical microSD flash. In (a), saturated 4-tenant \textit{SQLite} collapses under \texttt{io.latency} and \texttt{blk-iocost}, whereas strict-POSIX \METAEXT (\texttt{WearBudget}, \texttt{rpo\_ms=0}) sustains 573.6~TPS. In (b), intermittent 20~Hz \textit{SQLite} suffers 7.71 (unprotected) to 8.17~MiB/s (\texttt{blk-iocost}) of unattributed flash writes that \METAEXT reduces by 87.6\%.}
 \label{fig:teaser}
 \end{figure}
 

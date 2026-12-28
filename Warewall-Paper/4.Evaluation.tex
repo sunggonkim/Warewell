@@ -101,7 +101,7 @@ Finally, our 12-path \texttt{CONFIG\_PROVE\_LOCKING=y} + \texttt{CONFIG\_DEBUG\_
 
 \begin{table*}[!t]
 \renewcommand{\arraystretch}{0.94}
-\caption{Foreground Database and Background Add-On Breakdown Across Storage Controllers and \METAEXT Modes (45~s Saturated Run on Physical MicroSD Flash, with Background \texttt{ops/s} Computed Exactly from In-Kernel Admission Counters)}
+\caption{Foreground Database and Background Add-On Breakdown Across Storage Controllers and \METAEXT Modes (45~s Saturated Run on Physical MicroSD Flash, with Background \texttt{ops/s} Computed from In-Kernel Counters and Full App-Level Baseline \texttt{ops/s} Reported in the $n=5$ Interleaved Suite in \S\ref{sec:eval_g7})}
 \label{tab:g7_full}
 \centering
 \scriptsize
@@ -185,7 +185,7 @@ Unprotected \texttt{Linux} writes 7.714~MiB/s (65.96~ms P99), \texttt{blk-iocost
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
-\caption{4-Filesystem Generalization (\DIRECTIO Backing Image on MicroSD, $n=3\times 15$~s, Identical \METAEXT BPF Policy)}
+\caption{4-Filesystem Generalization (\DIRECTIO Backing Image on MicroSD, $n=3\times 15$~s, Identical \METAEXT BPF Policy, where Settle Ratio is Settled Over Physically Logged Bytes)}
 \label{tab:4fs}
 \centering
 \scriptsize

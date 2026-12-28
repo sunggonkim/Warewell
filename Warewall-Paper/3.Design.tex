@@ -60,14 +60,14 @@ To eliminate lock priority inversion across all modern Linux I/O interfaces, \ME
 \If{$r$ is nested inside an already-admitted top-level VFS call}
     \State \Return \textsc{Proceed} \Comment{Re-entrancy guard prevents nested sleep}
 \EndIf
-\State $\langle \Delta t, g_{\text{loc}}, \text{rpo} \rangle \gets \textsc{BPF\_Admit}(\text{cg}(r), \text{dev}(sb), \text{op}(r), \text{ino}(r))$
+\State $\langle \Delta t, g_{\text{loc}}, \text{rpo} \rangle \gets \textsc{BPF\_Admit}(\text{cg}(r), \text{dev}(sb), \text{fs}(sb), \text{op}(r), \text{ino}(r), \text{hint})$
 \State $\Delta t \gets \min(\Delta t, 200\text{ ms})$ \Comment{Kernel-enforced liveness bound}
 \If{$\Delta t = 0$}
     \State \Return \textsc{Proceed}(\text{hint}=$g_{\text{loc}}$, \text{rpo}=rpo) \Comment{Zero overhead for Prio-0 DB}
 \EndIf
 \If{$r$ is VFS syscall}
     \State If in RCU path traversal, lazily drop to ref-traversal (\texttt{ECHILD} retry if needed)
-    \State Trigger non-blocking data pre-flush, then sleep $\Delta t$ (\texttt{TASK\_KILLABLE})
+    \State Trigger non-blocking data pre-flush, then sleep $\Delta t$ (\texttt{TASK\_KILLABLE}), and return \textsc{Proceed}(\text{hint}=$g_{\text{loc}}$, \text{rpo}=rpo)
 \ElsIf{$r$ is \texttt{io\_uring} SQE}
     \State Allocate detached soft-\texttt{hrtimer}($\Delta t$) and return \textsc{SkipComplete}
     \State \textit{On expiry:} mark $r$ admitted and resume via task callback (0 ring stall)
@@ -122,6 +122,7 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
 \EndProcedure
 \Procedure{ChargeCommit}{$dev, tx, phys\_bytes, flushes, commit\_ns$}
     \State $E \gets \text{ring}[\text{hash}(dev, tx)]$, \ $D_{\text{tx}} \gets \sum_{i \in E} d_i$
+    \If{$D_{\text{tx}} = 0$} \Return \EndIf \Comment{Guard against housekeeping commits or ring overwrite}
     \For{\textbf{each} participant $(s_i, d_i) \in E$ (bounded \texttt{bpf\_loop})}
         \State $\text{share}_i \gets \lfloor phys\_bytes \times d_i / D_{\text{tx}} \rfloor$
         \State Debit residual $\max(0, \text{share}_i - d_i)$ from tenant $s_i$
@@ -166,7 +167,7 @@ Separating mechanism from policy allows operators to load and atomically hot-swa
 \midrule
 \textbf{\METAEXT} (\texttt{TailGuard}) & 107 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
 \textbf{\METAAUTO} (\texttt{AutoTail}) & 148 & Zero-tuning closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
-\textbf{\METARPO} (\texttt{WearBudget}) & 131 & Per-tenant TBW buckets with strict-POSIX $G_{\text{coal}}$ locality and opt-in bounded-RPO ordered flush coalescing. \\
+\textbf{\texttt{WearBudget}} (\METAEXT / \METARPO) & 131 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
 \texttt{ElasticFair} & 100 & Work-conserving fair share expanding active tenant rate when background token slack exceeds 50\%. \\
 \texttt{AppAware} & 107 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
