@@ -8,4 +8,4 @@ Full lockdep, atomic-sleep, and RCU testing caught four real concurrency bugs ma
 Multi-device \texttt{Btrfs} resolution lifts \texttt{Btrfs} 1.72$\times$, and separating \texttt{F2FS} roll-forward from checkpoints lifts \texttt{F2FS} 4.86$\times$.
 
 \noindent\textbf{Hardware Scope and Future Extensions.}
-We validated \METAEXT on ARM64 microSD and 24-thread \texttt{x86\_64} PCIe Gen4 NVMe/SATA SSDs (reporting host block writes rather than vendor NAND FTL telemetry); 128-core servers, \texttt{RocksDB}/\texttt{PostgreSQL} mixes, \texttt{IOSQE\_IO\_LINK} deferral, and \texttt{XFS}/\texttt{F2FS} locality remain future work.
+We validated \METAEXT on ARM64 microSD and 24-thread \texttt{x86\_64} NVMe/SATA SSDs (host block writes, not vendor NAND FTL); 128-core servers, \texttt{RocksDB}/\texttt{PostgreSQL}, \texttt{IOSQE\_IO\_LINK}, and \texttt{XFS}/\texttt{F2FS} locality remain future work.
