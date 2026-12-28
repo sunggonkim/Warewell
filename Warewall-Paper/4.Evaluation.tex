@@ -49,8 +49,8 @@ We compare \METAEXT (default strict-POSIX \texttt{TailGuard}, SLO-guided \METAAU
 \subsection{Overhead, Causal Accuracy, and Lock Safety}\label{sec:eval_micro}
 
 \noindent\textbf{Noise-Floor Bypass and Enabled-No-Delay Overhead.}
-Across $5\times 50\text{k}$ \texttt{open(O\_CREAT)}+\texttt{write}+\texttt{rename}+\texttt{unlink} cycles on \texttt{tmpfs}, throughput is 89,952.9 vs.\ 89,799.6~ops/s (0.17\% delta); \texttt{open+close} shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call} vs.\ 7,280~ns \METAUSER).
-On native block-backed \texttt{ext4} microSD, enabling \METAEXT with zero delay sustains \textbf{515.51~TPS} (1.32~ms P50, 7.10~ms P99) vs.\ 494.70~TPS (1.35~ms P50, 6.86~ms P99) stock---confirming zero measurable throughput loss on unthrottled paths.
+Across $5\times 50\text{k}$ \texttt{tmpfs} cycles, throughput is 89,952.9 vs.\ 89,799.6~ops/s (0.17\%); \texttt{open+close} shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call} vs.\ 7,280~ns \METAUSER).
+On native \texttt{ext4} microSD, enabling \METAEXT with zero delay sustains \textbf{515.51~TPS} (1.32/7.10~ms P50/P99) vs.\ 494.70~TPS (1.35/6.86~ms) stock.
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
@@ -230,8 +230,8 @@ Four controlled ablations isolate each design pillar:
 \noindent\textbf{Open-Loop 100\% Completion TBW.}
 Figure~\ref{fig:tbw_soak}(a) evaluates 750 open-loop \texttt{AtomicJSON} updates at 25~Hz (100\% completion required).
 Unprotected \texttt{Linux} writes \textbf{61.008~MiB} (83.30~KiB/op, 62.30~ms P99).
-On a single sequential thread (750/750 ops, 61.01~MiB / 83.30~KiB/op baseline), strict POSIX forbids deferring commits past \texttt{fsync()} return, so strict-POSIX \METAEXT writes \textbf{64.582~MiB} (+5.86\%), whereas opt-in \METARPO (\texttt{rpo\_ms=1000}) writes \textbf{5.07~MiB} (6.93~KiB/op, \textbf{12.02$\times$ reduction}).
-With $M=4$ concurrent open-loop writers (600/600 ops, 49.07~KiB/op baseline, post-run \texttt{sync} drained), strict-POSIX \METAEXT with $G_{\text{coal}}$ locality steering reduces host writes by \textbf{34.6\%} (32.09~KiB/op, 600/600 steered; 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) lowers host writes \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers coalesced; 2.69$\times$ on NVMe).
+On 1T (750/750 ops, 61.01~MiB / 83.30~KiB/op baseline), strict POSIX writes \textbf{64.582~MiB} (+5.86\%), whereas opt-in \METARPO (\texttt{rpo\_ms=1000}) writes \textbf{5.07~MiB} (6.93~KiB/op, \textbf{12.02$\times$}).
+With $M=4$ writers (600/600 ops, 49.07~KiB/op baseline, post-run \texttt{sync} drained), strict-POSIX \METAEXT + $G_{\text{coal}}$ cuts host writes \textbf{34.6\%} (32.09~KiB/op, 600/600 steered; 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) cuts \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers; 2.69$\times$ on NVMe).
 
 \noindent\textbf{Adversarial \texttt{dm-log-writes} Crash Verification.}
 Under \METARPO (\texttt{rpo\_ms=500}, 55 coalesced barriers, 30 epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}), \textbf{1,000/1,000} FIFO and adversarial volatile-cache-reordering crash replays pass \texttt{e2fsck -fn} and full read-only mount JSON verification with \textbf{0 zero-byte or corrupt files}.
