@@ -60,7 +60,7 @@ Split-Level I/O~\cite{yang2015split} & Cross-Layer Cause Tracking & \checkmark &
 
 Prior systems address individual dimensions of this problem, as summarized in Table~\ref{tab:intro_comp}.
 Block-layer schedulers~\cite{heo2022iocost,valente2010bfq,gulati2010mclock} account for buffered data writeback ($\triangle$ in CCA) while leaving shared journal and checkpoint commits in the root cgroup.
-Split-Level I/O~\cite{yang2015split} tracks cross-layer causality inside \texttt{ext4}, yet schedules requests within kernel submission paths rather than providing lock-free pre-admission or open-loop write reduction.
+Split-Level I/O~\cite{yang2015split} tracks cross-layer causality inside \texttt{ext4} and \texttt{XFS}, yet schedules requests within kernel submission paths rather than providing lock-free pre-admission or open-loop write reduction.
 Userspace frameworks~\cite{macedo2022paio,macedo2023padll} and \METAUSER shape requests without seeing \texttt{io\_uring} rings or kernel writeback ($\triangle$ in CCA and ZLP).
 Scalable journaling filesystems~\cite{park2017ijournaling,kim2021zjournal,lu2014icefs,shirwadkar2024fastcommit} alter on-disk formats for a single filesystem without programmable per-tenant quotas, while \texttt{OptFS}~\cite{chidambaram2013optfs} relaxes durability globally rather than per container.
 Extensible eBPF subsystems such as \texttt{cache\_ext}~\cite{zussman2025cacheext} and \texttt{sched\_ext}~\cite{linux2024schedext} prove the value of \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} for page eviction and CPU scheduling, yet leave storage metadata isolation unaddressed.

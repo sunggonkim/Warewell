@@ -79,7 +79,7 @@ On high-rate \texttt{open+close} microbenchmarks ($5\times 50\text{k}$ trials), 
 
 \noindent\textbf{Cross-Context \texttt{kworker} and Checkpoint Conservation.}
 Table~\ref{tab:delalloc_ledger} verifies asynchronous attribution during a 32~MiB buffered \texttt{delalloc} write (\texttt{fsync=0}) in \texttt{cg 8096}.
-Kernel counters record 15 \texttt{kworker} re-attributions (61,440~B) and 12 checkpoint home-writeback events (49,152~B), conserving every tracked metadata block across \texttt{cg 8096} and concurrent host services with \textbf{0\% cross-tenant pollution} (only 2~B integer rounding across 274,432~B committed, where the 57-block second commit includes shared journal descriptor, revoke, and commit headers beyond the 22 tracked tenant dirty blocks).
+Kernel counters record 15 \texttt{kworker} re-attributions (61,440~B) and 12 checkpoint home-writeback events (49,152~B), conserving every tracked metadata block across \texttt{cg 8096} and concurrent host services with \textbf{0\% cross-tenant pollution} (only 2~B integer rounding across 274,432~B committed, where the 57-block second commit includes shared journal headers plus untracked kernel/filesystem housekeeping metadata blocks beyond the 22 tracked tenant dirty blocks).
 Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited vs.\ 3.13~MiB committed + home-WB), recording 306 \texttt{kworker} and 631 disjoint home-WB events (Table~\ref{tab:delalloc_ledger}'s Settled $<$ Dirty cgroups reflect Commit~1 merging, up to 1.60$\times$ debit, and 9 uncommitted Tx~\#3 blocks).
 
 \noindent\textbf{Non-Blocking \texttt{io\_uring}, \texttt{mmap}, 64-Cgroup Scaling, and Lockdep Proof.}
@@ -260,12 +260,12 @@ Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b) and (c)), unpr
 \textbf{Gen4 NVMe Experiment} & \textbf{Competitor} & \textbf{\METAEXT Mode \& Result} & \textbf{P99 (ms)} & \textbf{Key Gain} \\
 \midrule
 \texttt{tmpfs} Bypass / 64-cg Scale & 1.61M ops/s & \textbf{1.68M ops/s / 7.0k fsync/s} & N/A & $-$26~ns, 0 drops (6 ovw) \\
-Saturated SQLite ($n=5$) & 214.1 TPS (\texttt{Linux}) & \METAEXT 370.9 / \METAAUTO \textbf{433.1} & 5.99 / \textbf{4.88} & \textbf{2.02$\times$}, 31.0 / 26.0~bg/s \\
+Saturated SQLite ($n=5$) & 214.1 TPS (\texttt{Linux}) & \METAEXT 370.9 / \METAAUTO \textbf{433.1} & 5.99 / \textbf{4.88} & \textbf{1.73 / 2.02$\times$}, 31.0 / 26.0~bg/s \\
 Bounded-RPO ($n=5$) & 384.1 TPS (\texttt{io.max w20}) & \METARPO \textbf{415.8 TPS} & \textbf{5.36} & \textbf{161.3}~bg/s (7.91$\times$), $-$31.2\% P99 \\
 Slack-Reclaiming ($n=5$) & 301.9 TPS (\texttt{io.max w100}) & \texttt{ElasticFair} \textbf{332.0$\pm$2.4 TPS} & \textbf{8.02} & 113.1~bg/s, 23$\times$ tighter 95\% CI \\
 \texttt{ZeroXattr} / \texttt{AppAware} & 217.7 / 2.55 TPS (\texttt{w20}) & \METAEXT \textbf{308.4} / \texttt{AppAware} \textbf{437.2} & 7.78 / \textbf{4.43} & 1.42$\times$ / \textbf{171.4$\times$} \\
 2-SSD Sharding (1$\to$4 devs, $n=3$) & $-$50.9\% bg/s (unsharded) & Sharded \textbf{$-$2.5\% bg/s} & N/A & Crosstalk $-$50.9\% $\to$ \textbf{$-$2.5\%} \\
-4$\times$ \texttt{dm-thin} (Uncap / \texttt{w20} Cap) & 213.3 / 412.1 TPS & \METARPO \textbf{455.2} / \texttt{TailGuard} \textbf{433.1} & \textbf{4.36 / 4.48} & \textbf{2.13$\times$ TPS}, \textbf{4.00$\times$ DRAM} (64 vs.\ 256~MiB) \\
+4$\times$ \texttt{dm-thin} (Uncap / \texttt{w20} Cap) & 213.3 / 412.1 TPS & \METARPO \textbf{455.2} / \texttt{TailGuard} \textbf{433.1} & \textbf{4.36 / 4.48} & \textbf{2.13$\times$ / $-$32.4\% P99}, 4$\times$ DRAM \\
 NVMe 3-FS (\texttt{ext4 / XFS / F2FS}) & 240 / 218 / 99 TPS & \METAEXT \textbf{408 / 353 / 295 TPS} & 5.1 / 6.6 / 11.7 & \textbf{1.70 / 1.62 / 2.98$\times$} \\
 30-Min NVMe Soak ($6\times 5$~min) & 137.7 TPS ss (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 ss)} & 7.6 to 10.0 & \textbf{1.95$\times$ ss}, 3,630 cg reclaimed \\
 \bottomrule
