@@ -95,7 +95,7 @@ Finally, our 12-path \texttt{CONFIG\_PROVE\_LOCKING=y} + \texttt{CONFIG\_DEBUG\_
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.78\textwidth]{fig8_g7_policies.pdf}
-\caption{Saturated 4-tenant isolation on physical microSD flash. In (a)–(b) (45~s), \METAEXT lifts \textit{SQLite} throughput 3.05 to 3.55$\times$ and cuts P99 78.2\% to 80.6\% vs.\ Linux, \texttt{io.latency}, \texttt{blk-iocost}, and \texttt{io.max}. In (c) ($n=5$ interleaved Pareto frontier, lower-right is better), strict-POSIX \METAEXT tracks the uncontended FG-only reference (6.89~ms) while \texttt{ElasticFair} strictly dominates \texttt{io.max w10} on both axes.}
+\caption{Saturated 4-tenant isolation on physical microSD flash. In (a)–(b) (45~s), \METAEXT lifts \textit{SQLite} throughput 3.05 to 3.55$\times$ and cuts P99 78.2\% to 80.6\% vs.\ Linux, \texttt{io.latency}, \texttt{blk-iocost}, and \texttt{io.max}. In (c) ($n=5$ interleaved Pareto frontier, lower-right is better), strict-POSIX \METAEXT tracks the uncontended FG-only reference (6.86~ms) while \texttt{ElasticFair} strictly dominates \texttt{io.max w10} on both axes.}
 \label{fig:g7}
 \end{figure*}
 
@@ -234,7 +234,7 @@ On 1T (750/750 ops, 61.01~MiB / 83.30~KiB/op baseline), strict POSIX writes \tex
 With $M=4$ writers on microSD (600/600 ops, 49.07~KiB/op baseline, post-run \texttt{sync} drained), strict-POSIX \METAEXT + $G_{\text{coal}}$ cuts host writes \textbf{34.6\%} (32.09~KiB/op, 600/600 steered; 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) cuts \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers; 2.69$\times$ on NVMe, where the earlier pre-$G_{\text{coal}}$ NVMe run had 0 steered and +2.56\% strict-POSIX delta).
 
 \noindent\textbf{Adversarial \texttt{dm-log-writes} Crash Verification.}
-Under \METARPO (\texttt{rpo\_ms=500}, 55 coalesced barriers, 30 epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}), \textbf{1,000/1,000} FIFO and adversarial volatile-cache-reordering crash replays pass \texttt{e2fsck -fn} and full read-only mount JSON verification with \textbf{0 zero-byte or corrupt files}.
+Under \METARPO (\texttt{rpo\_ms=500}, 55 coalesced barriers, 30 epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}), \textbf{1,000/1,000} FIFO and volatile-cache-reordering replays pass journal recovery (\texttt{e2fsck -p}, 888 journal replays), \texttt{e2fsck -fn} (0 errors), and read-only mount JSON checks (\textbf{0 zero-byte/corrupt files}).
 
 \noindent\textbf{300~s Continuous Multi-Tenant Soak.}
 Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b)–(c)), unprotected \texttt{Linux} completes 56,483 tx (\textbf{188.28~TPS}, 19.08~ms P99, 2.126~GiB).
@@ -277,10 +277,10 @@ NVMe 3-FS (\texttt{ext4 / XFS / F2FS}) & 240 / 218 / 99 TPS & \METAEXT \textbf{4
 Table~\ref{tab:x86_nvme} summarizes our \texttt{x86\_64} PM9A1 NVMe (\DIRECTIO loop-mounted \texttt{ext4} preserving host OS data) and native 870~EVO SATA evaluation.
 Notice that absolute single-stream \textit{SQLite} WAL throughput on PM9A1 (370.9 to 455.2~TPS, settling to 268~TPS after SLC cache saturation) is lower than native microSD (495.6 to 587.4~TPS) because loop indirection plus strict \texttt{NVMe Flush} barriers add 2.0 to 2.3~ms per sequential WAL sync relative to direct microSD writes (1.24~ms P50).
 \METAEXT bypasses \texttt{tmpfs} at 1.68M~ops/s ($-$26~ns) and scales 64 cgroups to 6,965.8~fsync/s (0 drops, 6 ring overwrites).
-Over $n=5\times 15$~s, \METAEXT attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), while SLO-guided \METAAUTO lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and Gen4 NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99, 26.0~bg/s).
+Over $n=5\times 15$~s, \METAEXT attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), while SLO-guided \METAAUTO lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and Gen4 NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99 vs.\ \texttt{w20} 7.79~ms, $p=0.0063$; 26.0~bg/s).
 Figure~\ref{fig:autotailguard} confirms that \METAAUTO scales monotonically across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s; 15 and 30~ms overlap near microSD saturation) and converges within 7~s from cold start while recovering P99 in 1~s and 578~TPS in 2~s (626 peak) across warm transitions.
 \METARPO beats \texttt{io.max wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} tightens 95\% CI by 23$\times$ over \texttt{wiops=100}, and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.4$\times$}.
-In interleaved $n=3$ 2-SSD testing, saturating PM9A1 collapses unsharded 870~EVO bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas per-device sharding isolates 870~EVO within \textbf{$-$2.5$\pm$6.3\%} (steady FG drift $-$2.8\% to $-$4.3\%).
+In interleaved $n=3$ 2-SSD testing, saturating PM9A1 collapses unsharded 870~EVO bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas per-device sharding isolates 870~EVO within \textbf{$-$2.5$\pm$6.3\%} (Trial~1 SLC cache transition $-$42.2\%, steady-state Trials~2–3 FG drift $-$2.8\% to $-$4.3\%).
 Against 4$\times$ LVM \texttt{dm-thin} (four separate filesystems), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM} (64.0 vs.\ 256.0~MiB), while strict-POSIX \METAEXT (\texttt{TailGuard}, 433.1~TPS) beats \texttt{io.max}-capped \texttt{dm-thin} (412.1~TPS, 6.63~ms) by $-$32.4\% P99 (4.48~ms) and 1.60$\times$ bg/s (NVMe accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$; pre-\texttt{.meta\_backing\_dev} NVMe \texttt{Btrfs} was 1.01$\times$, after which the fix was verified on ARM64 \texttt{Btrfs} at 1.72$\times$).
 Over a 30-min NVMe soak, \METAAUTO completes \textbf{501,686~tx} (9.7322~GiB, 1.95$\times$ steady-state TPS vs.\ unprotected 137.7~TPS) across an RCU slot rehash with 3,630 cgroups reclaimed and zero failures.
 
