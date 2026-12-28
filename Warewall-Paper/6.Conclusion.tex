@@ -1,4 +1,4 @@
-\section{Conclusion}\label{sec:conclusion}
+\vspace{-4pt}\section{Conclusion}\label{sec:conclusion}
 
 We presented \METAEXT, an extensible kernel architecture that resolves the Shared-Metadata Isolation Trilemma across containerized filesystems without modifying on-disk formats.
 Decoupling zero-lock pre-admission (noise-floor \texttt{tmpfs} static-branch bypass, 12/12 full lockdep verification with zero splats) from cross-context 4-FS charging enables verifier-checked eBPF \texttt{struct\_ops} policies without lock priority inversion (23.02$\times$ over post-entry pacing).
