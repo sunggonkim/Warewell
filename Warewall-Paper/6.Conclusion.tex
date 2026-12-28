@@ -1,4 +1,4 @@
 \vspace{-6pt}\section{Conclusion}\label{sec:conclusion}
 
 We presented \METAEXT, resolving the Shared-Metadata Isolation Trilemma with zero on-disk changes and zero SLUB bloat.
-Decoupling zero-lock pre-admission (12/12 lockdep) from 4-FS causal charging eliminates lock inversion (23.02$\times$), lifts 4-FS TPS up to 4.86$\times$, beats \texttt{blk-iocost}, \texttt{io.max} (238.4$\times$), and 4$\times$ \texttt{dm-thin} (4$\times$ DRAM), and cuts open-loop host writes 41.5\% under strict POSIX and 12.02$\times$ under opt-in RPO (1k/1k crash PASS; OSS).
+Decoupling zero-lock pre-admission (12/12 full lockdep) from 4-FS causal charging eliminates lock inversion (23.02$\times$), lifts 4-FS TPS up to 4.86$\times$, outperforms \texttt{blk-iocost}, \texttt{io.max} (238.4$\times$), and 4$\times$ \texttt{dm-thin} (4$\times$ DRAM), and cuts open-loop host writes up to 41.5\% under strict POSIX and 12.02$\times$ under opt-in RPO (1,000/1,000 crash replays; open source).

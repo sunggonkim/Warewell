@@ -49,7 +49,7 @@ We compare \METAEXT (default strict-POSIX \texttt{TailGuard}, SLO-guided \METAAU
 \subsection{Overhead, Causal Accuracy, and Lock Safety}\label{sec:eval_micro}
 
 \noindent\textbf{Noise-Floor Bypass and Enabled-No-Delay Overhead.}
-Across $5\times 50\text{k}$ \texttt{tmpfs} cycles, throughput is 89,952.9 vs.\ 89,799.6~ops/s (0.17\%); \texttt{open+close} shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call} vs.\ 7,280~ns \METAUSER).
+Across $5\times 50\text{k}$ \texttt{tmpfs} cycles, throughput is 89,952.9 vs.\ 89,799.6~ops/s (0.17\%); \texttt{open+close} shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call} vs.\ 6,629~ns \METAUSER).
 On native \texttt{ext4} microSD, enabling \METAEXT with zero delay sustains \textbf{515.51~TPS} (1.32/7.10~ms P50/P99) vs.\ 494.70~TPS (1.35/6.86~ms) stock.
 
 \begin{table}[!t]
@@ -268,18 +268,19 @@ Slack-Reclaiming ($n=5$) & 301.9 TPS (\texttt{io.max w100}) & \texttt{ElasticFai
 2-SSD Sharding (1$\to$4 devs, $n=3$) & $-$50.9\% bg/s (unsharded) & Sharded \textbf{$-$2.5\% bg/s} & N/A & Crosstalk $-$50.9\% $\to$ \textbf{$-$2.5\%} \\
 4$\times$ \texttt{dm-thin} (Uncap / \texttt{w20} Cap) & 213.3 / 412.1 TPS & \METARPO \textbf{455.2} / \texttt{TailGuard} \textbf{433.1} & \textbf{4.36 / 4.48} & \textbf{2.13$\times$ / $-$32.4\% P99}, 4$\times$ DRAM \\
 NVMe 3-FS (\texttt{ext4 / XFS / F2FS}) & 240 / 218 / 99 TPS & \METAEXT \textbf{408 / 353 / 295 TPS} & 5.1 / 6.6 / 11.7 & \textbf{1.70 / 1.62 / 2.98$\times$} \\
-30-Min NVMe Soak ($6\times 5$~min) & 137.7 TPS ss (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 ss)} & 7.6 to 10.0 & \textbf{1.95$\times$ ss}, 3,630 cg reclaimed \\
+30-Min NVMe Soak ($6\times 5$~min) & 137.7 steady TPS (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 steady)} & 7.6 to 10.0 & \textbf{1.95$\times$ steady}, 3,630 cg reclaimed \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\noindent\textbf{Bare-Metal \texttt{x86\_64} PCIe Gen4 NVMe, 2-SSD Sharding, and \texttt{dm-thin}.}
-Table~\ref{tab:x86_nvme} summarizes our \texttt{x86\_64} PM9A1 NVMe (\DIRECTIO loop-mounted \texttt{ext4} preserving host OS data) and native 870~EVO SATA evaluation.
-Notice that absolute single-stream \textit{SQLite} WAL throughput on PM9A1 (370.9 to 455.2~TPS, settling to 268~TPS after SLC cache saturation) is lower than native microSD (495.6 to 587.4~TPS) because loop indirection plus strict \texttt{NVMe Flush} barriers add 2.0 to 2.3~ms per sequential WAL sync relative to direct microSD writes (1.24~ms P50).
+\noindent\textbf{Bare-Metal \texttt{x86\_64} NVMe and SLO Scaling.}
+Table~\ref{tab:x86_nvme} summarizes our \texttt{x86\_64} PM9A1 NVMe (\DIRECTIO loop \texttt{ext4} preserving host OS data) and native 870~EVO SATA evaluation.
+Single-stream \textit{SQLite} throughput on PM9A1 (370.9--455.2~TPS, 268~TPS post-SLC) is lower than native microSD (495.6--587.4~TPS) because loop indirection plus \texttt{NVMe Flush} add 2.0--2.3~ms per sequential WAL sync vs.\ direct microSD (1.24~ms P50).
 \METAEXT bypasses \texttt{tmpfs} at 1.68M~ops/s ($-$26~ns) and scales 64 cgroups to 6,965.8~fsync/s (0 drops, 6 ring overwrites).
 Over $n=5\times 15$~s, \METAEXT attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), while SLO-guided \METAAUTO lifts microSD \textbf{3.53$\times$} (8.87~ms P99, 21.0~bg/s) and Gen4 NVMe \textbf{2.02$\times$} (433.1~TPS, 4.88~ms P99 vs.\ \texttt{w20} 7.79~ms, $p=0.0063$; 26.0~bg/s).
-Figure~\ref{fig:autotailguard} confirms that \METAAUTO scales monotonically across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s; 15 and 30~ms overlap near microSD saturation) and converges within 7~s from cold start while recovering P99 in 1~s and 578~TPS in 2~s (626 peak) across warm transitions.
-\METARPO beats \texttt{io.max wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} tightens 95\% CI by 23$\times$ over \texttt{wiops=100}, and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.4$\times$}.
+Figure~\ref{fig:autotailguard} confirms \METAAUTO scales monotonically across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s; 15/30~ms overlap near saturation), converges in 7~s from cold start, and recovers P99 in 1~s (578~TPS in 2~s, 626 peak) across warm transitions.
+\METARPO beats \texttt{io.max w20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} tightens 95\% CI 23$\times$ over \texttt{w100}, and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{w20} by \textbf{1.42$\times$}/\textbf{171.4$\times$}.
+\noindent\textbf{2-SSD Sharding, 4$\times$ \texttt{dm-thin}, and 30-Min Soak.}
 In interleaved $n=3$ 2-SSD testing, saturating PM9A1 collapses unsharded 870~EVO bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas per-device sharding isolates 870~EVO within \textbf{$-$2.5$\pm$6.3\%} (Trial~1 SLC cache transition $-$42.2\%, steady-state Trials~2–3 FG drift $-$2.8\% to $-$4.3\%).
 Against 4$\times$ LVM \texttt{dm-thin} (four separate filesystems), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM} (64.0 vs.\ 256.0~MiB), while strict-POSIX \METAEXT (\texttt{TailGuard}, 433.1~TPS) beats \texttt{io.max}-capped \texttt{dm-thin} (412.1~TPS, 6.63~ms) by $-$32.4\% P99 (4.48~ms) and 1.60$\times$ bg/s (NVMe accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$; pre-\texttt{.meta\_backing\_dev} NVMe \texttt{Btrfs} was 1.01$\times$, after which the fix was verified on ARM64 \texttt{Btrfs} at 1.72$\times$).
 Over a 30-min NVMe soak, \METAAUTO completes \textbf{501,686~tx} (9.7322~GiB, 1.95$\times$ steady-state TPS vs.\ unprotected 137.7~TPS) across an RCU slot rehash with 3,630 cgroups reclaimed and zero failures.
@@ -289,4 +290,4 @@ In a live 4-container Docker~26.1.5 \texttt{overlay2} stack, unprotected \textit
 On 500-file \texttt{copy\_up} and 120-file \texttt{setattr} storms, zero-lock admission gates 500/500 and 120/120 calls, cutting rates by \textbf{96.9\%} ($-$95.5\% writes) and \textbf{97.0\%}.
 For \texttt{etcd}~3.5.16 (5/25/50~Hz Raft \texttt{Put}), \METAEXT reduces P99 by \textbf{84.0\%/44.8\%/84.5\%} (9.44/14.05/9.68~ms) and flash writes by \textbf{94.1\%/91.7\%/88.3\%}.
 On RPi~5, 4$\times$ \texttt{dm-thin} inflates DRAM page cache by \textbf{3.96$\times$} (128.37 vs.\ 32.44~MiB).
-Finally, our stock-kernel userspace baseline (\METAUSER) lifts Docker \texttt{overlay2} 2.16$\times$, reduces \texttt{etcd} writes 73.6\% to 84.5\%, and sustains 2.44$\times$ over a 2-hour 35.33~GiB soak (1.53\% CPU), yet suffers the 7.28~$\mu$s IPC cliff and cannot govern \texttt{io\_uring}, \texttt{kworker}, or multi-FS commit engines.
+Finally, our stock-kernel userspace baseline (\METAUSER) lifts Docker \texttt{overlay2} 2.16$\times$, reduces \texttt{etcd} writes 73.6\% to 84.5\%, and sustains 2.44$\times$ over a 2-hour 35.33~GiB soak (1.53\% CPU), yet suffers the 6.63~$\mu$s IPC cliff and cannot govern \texttt{io\_uring}, \texttt{kworker}, or multi-FS commit engines.

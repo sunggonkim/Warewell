@@ -147,11 +147,18 @@ static __always_inline void
 debit_tokens_bounded(__s64 *tok, __u64 bytes, __u64 burst)
 {
 	__s64 floor = -(__s64)(burst ? burst : 131072ULL);
-	__s64 prev = __sync_fetch_and_add(tok, -(__s64)bytes);
-	__s64 after = prev - (__s64)bytes;
+	__s64 cur = *tok;
 
-	if (after < floor)
-		__sync_val_compare_and_swap(tok, after, floor);
+#pragma unroll
+	for (int i = 0; i < 4; i++) {
+		__s64 next = cur - (__s64)bytes;
+		if (next < floor)
+			next = floor;
+		__s64 obs = __sync_val_compare_and_swap(tok, cur, next);
+		if (obs == cur)
+			return;
+		cur = obs;
+	}
 }
 
 static __always_inline void

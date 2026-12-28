@@ -26,7 +26,7 @@
     yticklabel style={font=\scriptsize},
     xtick={1,2,3,4,5},
     xticklabels={\texttt{Linux},\texttt{iocost},\texttt{io.max},\textbf{\texttt{meta}},\textbf{RPO}},
-    xticklabel style={font=\scriptsize, rotate=20, anchor=east},
+    xticklabel style={font=\scriptsize, rotate=38, anchor=east},
     enlarge x limits=0.16,
     ymajorgrids=true,
     grid style={dashed, gray!40},
@@ -61,7 +61,7 @@
     yticklabel style={font=\scriptsize},
     xtick={1,2,3,4,5},
     xticklabels={\texttt{Linux},\texttt{iocost},\texttt{io.max},\textbf{\texttt{meta}},\textbf{RPO}},
-    xticklabel style={font=\scriptsize, rotate=20, anchor=east},
+    xticklabel style={font=\scriptsize, rotate=38, anchor=east},
     enlarge x limits=0.16,
     ymajorgrids=true,
     grid style={dashed, gray!40},
@@ -89,7 +89,7 @@
     width=5.8cm, height=3.65cm,
     ybar=3pt,
     bar width=7.5pt,
-    ymin=0, ymax=245,
+    ymin=0, ymax=305,
     ytick={0,80,160,240},
     ylabel={SQLite TPS ($\uparrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
@@ -101,14 +101,14 @@
     ymajorgrids=true,
     grid style={dashed, gray!40},
     axis line style={draw=black!65, line width=0.65pt},
-    title={(c) 4-FS Generalization ($n=3$)},
+    title={(c) 4-FS Generalization ($n=3$, $\pm$SD)},
     title style={font=\scriptsize\bfseries, yshift=9pt},
     legend style={at={(0.5,1.01)}, anchor=south, legend columns=2, font=\scriptsize, draw=none, fill=none},
     nodes near coords,
-    nodes near coords style={font=\tiny, anchor=south, /pgf/number format/fixed, /pgf/number format/fixed zerofill, /pgf/number format/precision=1},
+    nodes near coords style={font=\tiny, anchor=south, yshift=14pt, /pgf/number format/fixed, /pgf/number format/fixed zerofill, /pgf/number format/precision=1},
 ]
-\addplot[fill=cLinux, draw=black!85] coordinates {(ext4,71.9) (XFS,111.9) (F2FS,33.6) (Btrfs,28.5)};
-\addplot[fill=cMeta, draw=black!85] coordinates {(ext4,175.8) (XFS,173.1) (F2FS,163.1) (Btrfs,49.0)};
+\addplot[fill=cLinux, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(ext4,71.9) +- (0,6.1) (XFS,111.9) +- (0,8.5) (F2FS,33.6) +- (0,3.4) (Btrfs,28.5) +- (0,1.1)};
+\addplot[fill=cMeta, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(ext4,175.8) +- (0,8.4) (XFS,173.1) +- (0,9.8) (F2FS,163.1) +- (0,5.6) (Btrfs,49.0) +- (0,3.5)};
 \legend{\texttt{Linux}, \textbf{\texttt{meta\_ext}}}
 \end{axis}
 \end{tikzpicture}
