@@ -255,7 +255,8 @@ Strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) completes 181,836
 \label{tab:x86_nvme}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lllll@{}}
 \toprule
 \textbf{Gen4 NVMe Experiment} & \textbf{Competitor} & \textbf{\METAEXT Mode \& Result} & \textbf{P99 (ms)} & \textbf{Key Gain} \\
@@ -270,7 +271,8 @@ Slack-Reclaiming ($n=5$) & 301.9 TPS (\texttt{io.max w100}) & \texttt{ElasticFai
 NVMe 3-FS (\texttt{ext4 / XFS / F2FS}) & 240 / 218 / 99 TPS & \METAEXT \textbf{408 / 353 / 295 TPS} & 5.1 / 6.6 / 11.7 & \textbf{1.70 / 1.62 / 2.98$\times$} \\
 30-Min NVMe Soak ($6\times 5$~min) & 137.7 TPS ss (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 ss)} & 7.6 to 10.0 & \textbf{1.95$\times$ ss}, 3,630 cg reclaimed \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \noindent\textbf{Bare-Metal \texttt{x86\_64} PCIe Gen4 NVMe, 2-SSD Sharding, and \texttt{dm-thin}.}
@@ -281,7 +283,7 @@ Over $n=5\times 15$~s, \METAEXT attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), whil
 Figure~\ref{fig:autotailguard} confirms that \METAAUTO scales monotonically across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s; 15 and 30~ms overlap near microSD saturation) and converges within 7~s from cold start while recovering P99 in 1~s and 578~TPS in 2~s (626 peak) across warm transitions.
 \METARPO beats \texttt{io.max wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} tightens 95\% CI by 23$\times$ over \texttt{wiops=100}, and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.4$\times$}.
 In interleaved $n=3$ 2-SSD testing, saturating PM9A1 collapses unsharded 870~EVO bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas per-device sharding isolates 870~EVO within \textbf{$-$2.5$\pm$6.3\%} (steady FG drift $-$2.8\% to $-$4.3\%).
-Against 4$\times$ LVM \texttt{dm-thin} (four separate filesystems), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM} (64.0 vs.\ 256.0~MiB), while strict-POSIX \METAEXT (\texttt{TailGuard}, 433.1~TPS) beats \texttt{io.max}-capped \texttt{dm-thin} (412.1~TPS, 6.63~ms) by $-$32.4\% P99 (4.48~ms) and 1.60$\times$ bg/s (NVMe accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$, and ARM64 \texttt{Btrfs} 1.72$\times$).
+Against 4$\times$ LVM \texttt{dm-thin} (four separate filesystems), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM} (64.0 vs.\ 256.0~MiB), while strict-POSIX \METAEXT (\texttt{TailGuard}, 433.1~TPS) beats \texttt{io.max}-capped \texttt{dm-thin} (412.1~TPS, 6.63~ms) by $-$32.4\% P99 (4.48~ms) and 1.60$\times$ bg/s (NVMe accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$; pre-\texttt{.meta\_backing\_dev} NVMe \texttt{Btrfs} was 1.01$\times$, after which the fix was verified on ARM64 \texttt{Btrfs} at 1.72$\times$).
 Over a 30-min NVMe soak, \METAAUTO completes \textbf{501,686~tx} (9.7322~GiB, 1.95$\times$ steady-state TPS vs.\ unprotected 137.7~TPS) across an RCU slot rehash with 3,630 cgroups reclaimed and zero failures.
 
 \noindent\textbf{Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \METAUSER Comparison.}
