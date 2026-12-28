@@ -88,7 +88,7 @@ Because copy-up storms amplify single-byte attribute or file writes into full fi
 Blocking an \texttt{io\_uring} submission or worker thread would stall co-running asynchronous reads sharing the same ring.
 Rather, \METAEXT intercepts metadata-generating SQEs (sync, allocation, sync/direct writes, and path opcodes, propagating container identity from ring creation for \texttt{SQPOLL} threads) and, when $\Delta t > 0$, allocates a detached timer from a dedicated slab cache (\bding{183}).
 The pointer shares a disjoint union inside the request structure, adding \textbf{0 bytes of slab bloat} (\texttt{io\_kiocb} remains 256~B).
-Returning \textsc{SkipComplete} releases the ring immediately; an atomic CAS state machine (\texttt{ARMED} $\to$ \texttt{FIRING} $|$ \texttt{CANCELING} $\to$ \texttt{FREED}) coordinates soft-timer expiry (task-work resume with \texttt{REQ\_F\_META\_ADMITTED}) against \texttt{ASYNC\_CANCEL} and ring teardown with zero UAF.
+Returning \textsc{SkipComplete} releases the ring immediately; an atomic CAS state machine (\texttt{META\_TMR\_ARMED} $\to$ \texttt{FIRED} $|$ \texttt{CANCELING}, followed by lock-free cancel/free) coordinates soft-timer expiry (task-work resume with \texttt{REQ\_F\_META\_ADMITTED}) against \texttt{ASYNC\_CANCEL} and ring teardown with zero UAF.
 
 \noindent\textbf{Shared-Memory Page Faults.}
 Memory-mapped writers bypass \texttt{write(2)} by dirtying \texttt{MAP\_SHARED} pages.
@@ -206,7 +206,7 @@ Crucially, to guarantee crash-atomic single-file replacement (recovering either 
 \midrule
 \textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
 \textbf{Kernel} & Per-Verdict Bound & Delay $\le 200$~ms, instant fatal wakeup (bound $N$-thread storms via \texttt{pids.max} / serialized queue). \\
-\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} \texttt{data=ordered} + barriers (policy scope: single-file replacement; multi-file/links stay POSIX). \\
+\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} \texttt{data=ordered}, barriers, and \texttt{!FAST\_COMMIT} (opt-in policy scope: single-file replace). \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule
@@ -236,7 +236,7 @@ Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{
 \texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 262 \\
 \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (1), \texttt{F2FS} (5), \texttt{Btrfs} (7) adapters & 186 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 43 modified files (0\% slab bloat)} & \textbf{2,340} \\
+\textbf{Kernel Total} & \textbf{2 new + 43 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,340} \\
 BPF \& Control CLI & Lockless helpers (674), 6 policies (694), \texttt{libbpf} CLI (330) & 1,698 \\
 \bottomrule
 \end{tabularx}

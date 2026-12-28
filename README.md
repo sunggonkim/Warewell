@@ -160,7 +160,7 @@ Warewell/
 │   └── scripts/                       # 자동화 벤치마크, Lockdep, dm-log-writes 검증 스크립트
 ├── Warewall-Paper/                    # SOSP '27 LaTeX 논문 소스 및 TikZ 그림
 ├── results/                           # ARM64 & x86_64 실측 JSON 원본 로그
-└── REPRODUCE_V51.md                   # 전체 아티팩트 재현 매뉴얼
+└── Warewall-code/scripts/                   # 전체 아티팩트 재현 매뉴얼
 ```
 
 ### 빠른 실행 방법
@@ -183,4 +183,4 @@ sudo ./meta_ext_ctl update meta_ext_wearbudget.bpf.o
 cat /sys/kernel/meta_ext/stats
 ```
 
-전체 실험 재현 방법(12-경로 `CONFIG_PROVE_LOCKING=y` 검증 및 1,000회 `dm-log-writes` 크래시 리플레이 포함)은 [`REPRODUCE_V51.md`](REPRODUCE_V51.md)를 참고하세요.
+전체 실험 재현 방법(12-경로 `CONFIG_PROVE_LOCKING=y` 검증 및 1,000회 `dm-log-writes` 크래시 리플레이 포함)은 [`Warewall-code/scripts/`](Warewall-code/scripts/)를 참고하세요.

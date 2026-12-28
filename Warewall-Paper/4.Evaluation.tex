@@ -223,7 +223,7 @@ Four controlled ablations isolate each design pillar:
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.73\textwidth]{fig10_tbw_soak.pdf}
-\caption{Open-loop 100\% completion host writes (KiB/op, 1T and $M=4$ writers) and 300~s continuous 4-tenant soak on microSD. In (a), single-threaded strict-POSIX writes 88.2 vs.\ 83.3~KiB/op (+5.86\%), whereas $M=4$ strict-POSIX + $G_{\text{coal}}$ cuts host writes 34.6\% (49.1 to 32.1~KiB/op) and \METARPO cuts 6.62 to 12.02$\times$. In (b)–(c), strict-POSIX \METAEXT lifts 300~s TPS 3.22$\times$ (606.1) with $-$26.4\% host writes (1.57~GiB), and \METARPO lifts 3.12$\times$ with $-$29.5\% writes (1.50~GiB).}
+\caption{Open-loop 100\% completion host writes (KiB/op, 1T and $M=4$ writers) and 300~s continuous 4-tenant soak on microSD. In (a), single-threaded strict-POSIX writes 88.2 vs.\ 83.3~KiB/op (+5.86\%), whereas $M=4$ strict-POSIX + $G_{\text{coal}}$ cuts host writes 34.6\% (49.1 to 32.1~KiB/op) and \METARPO cuts 6.62 to 12.02$\times$. In (b)–(c), strict-POSIX \METAEXT lifts 300~s TPS 3.22$\times$ (606.1) with $-$26.4\% host writes (1.56~GiB), and \METARPO lifts 3.12$\times$ with $-$29.5\% writes (1.50~GiB).}
 \label{fig:tbw_soak}
 \end{figure*}
 
@@ -238,7 +238,7 @@ Under \METARPO (\texttt{rpo\_ms=500}, 55 coalesced barriers, 30 epochs on \textt
 
 \noindent\textbf{300~s Continuous Multi-Tenant Soak.}
 Over a 300~s 4-tenant microSD soak (Figures~\ref{fig:tbw_soak}(b)–(c)), unprotected \texttt{Linux} completes 56,483 tx (\textbf{188.28~TPS}, 19.08~ms P99, 2.126~GiB).
-Strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) completes 181,836 tx (\textbf{606.12~TPS, 3.22$\times$}, \textbf{5.60~ms P99, $-$70.7\%}) while cutting host writes \textbf{26.4\%} to 1.565~GiB; opt-in \METARPO completes 176,212 tx (\textbf{587.37~TPS, 3.12$\times$}, 5.81~ms P99) plus 14,056 background ops (46.86~ops/s) at 1.498~GiB ($-$29.5\%).
+Strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) completes 181,836 tx (\textbf{606.12~TPS, 3.22$\times$}, \textbf{5.60~ms P99, $-$70.7\%}, $\approx$7.6~bg ops/s, 0.03\% participant drops) while cutting host writes \textbf{26.4\%} to 1.565~GiB; opt-in \METARPO completes 176,212 tx (\textbf{587.37~TPS, 3.12$\times$}, 5.81~ms P99) plus 14,056 background ops (46.85~ops/s) at 1.498~GiB ($-$29.5\%).
 
 \subsection{Bare-Metal \texttt{x86\_64} NVMe, Containers, and \METAUSER}\label{sec:eval_user}
 
