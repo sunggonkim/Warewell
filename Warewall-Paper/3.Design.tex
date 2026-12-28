@@ -34,7 +34,7 @@ Between admission and charging sits a minimal four-callback \texttt{BPF\_MAP\_TY
 
 \noindent\textbf{Safety and Privilege Model.}
 Consistent with \texttt{sched\_ext}~\cite{linux2024schedext} and \texttt{cache\_ext}~\cite{zussman2025cacheext}, loading or atomically hot-swapping a policy requires \texttt{CAP\_BPF} (or a delegated \texttt{BPF\_TOKEN}), and unprivileged containers receive \texttt{-EPERM}.
-The BPF verifier guarantees bounded execution and memory safety on read-only contexts, while the kernel unconditionally clamps every returned \texttt{delay\_ns} to $\le 200$~ms and wakes sleeping tasks immediately on fatal signals (\texttt{TASK\_KILLABLE}).
+The BPF verifier guarantees bounded execution and memory safety on read-only contexts, while the kernel unconditionally clamps each individual verdict's \texttt{delay\_ns} to $\le 200$~ms (bounding per-request stall, not aggregate multi-thread admission) and wakes sleeping tasks immediately on fatal signals (\texttt{TASK\_KILLABLE}).
 
 \subsection{Lock-Free Pre-Admission}\label{sec:design_preadmit}
 
@@ -93,7 +93,7 @@ Returning \textsc{SkipComplete} releases the ring immediately, and upon soft tim
 \noindent\textbf{Shared-Memory Page Faults.}
 Memory-mapped writers bypass \texttt{write(2)} by dirtying \texttt{MAP\_SHARED} pages.
 \METAEXT intercepts shared write faults after unlocking the folio and prior to marking the page writable (\bding{184}).
-When a delay is required and retries are permitted (supporting both per-VMA locks and \texttt{mmap\_lock}), \METAEXT sets a single-retry guard on the task, releases the folio and fault lock, sleeps in the zero-lock zone, and returns \textsc{FaultRetry} so the kernel re-enters the fault cleanly without double-sleeping.
+When a delay is required and retries are permitted (supporting both per-VMA locks and \texttt{mmap\_lock}), \METAEXT sets a single-retry guard on the task, releases the folio reference and fault lock, sleeps in the zero-lock zone, and returns \textsc{FaultRetry} so the kernel re-enters the fault cleanly without double-sleeping.
 
 \subsection{Cross-Context Causal Charging}\label{sec:design_charge}
 
@@ -140,7 +140,8 @@ When up to four containers co-dirty a shared bitmap or inode-table block, checkp
 The exact same two-callback contract extends across \texttt{XFS} (CIL insertion and write chains), \texttt{F2FS} (node updates, roll-forward \texttt{fsync}, checkpoints, and GC tagged separately), and \texttt{Btrfs} (delayed tree references, tree-log fast paths, ordered I/O completion, and a scalar backing-device hook for multi-device volumes).
 
 \noindent\textbf{Lockless Per-Device Settlement.}
-Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs, paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
+Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs (834~KiB total map memory), paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
+Notice that Algorithm~\ref{alg:charge} separates three distinct quantities: physically logged commit bytes (\texttt{phys\_bytes}), proportional settlement shares ($\text{share}_i$), and enforced token-bucket debits ($\max(d_i, \text{share}_i)$, since provisional dirty debits $d_i$ are non-refundable).
 Sharding device state prevents saturation on one SSD from polluting admission decisions on an independent SSD, while verifier-bounded \texttt{bpf\_loop()} settlement eliminates hash-table contention and scales cleanly to 64+ concurrent cgroups (if a ring slot overflows under extreme concurrency, every participant's initial dirty debit remains intact so token safety never fails).
 
 \subsection{Programmable Policies and Write Coalescing}\label{sec:design_policies}
@@ -184,7 +185,7 @@ Second, when a policy returns a positive locality hint on file creation, the \te
 \noindent\textbf{Opt-In Bounded-RPO Ordered Flush Coalescing (\METARPO).}
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
 As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled.
-When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog ensures pending updates flush once \texttt{rpo\_ms} elapses.
+When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency).
 Crucially, to guarantee crash-atomic single-file replacement even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the replaced inode's full byte range to the active journal transaction, ensuring data blocks persist strictly before the rename metadata commits (multi-file transactional databases remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits naturally flush co-located RPO handles early without harming atomicity).
 
 \begin{table}[!t]
@@ -198,13 +199,13 @@ Crucially, to guarantee crash-atomic single-file replacement even under volatile
 \toprule
 \textbf{Plane} & \textbf{Property} & \textbf{Enforced Guarantee} \\
 \midrule
-\textbf{Kernel} & Zero-Lock Sleep & All delays execute prior to VFS write, inode, journal, and ring locks. \\
-\textbf{Kernel} & Bounded Liveness & Verdict delay clamped to $\le 200$~ms, and fatal signals wake immediately. \\
+\textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
+\textbf{Kernel} & Per-Verdict Bound & Each verdict delay clamped to $\le 200$~ms, and fatal signals wake immediately. \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule
 \textbf{Policy} & Strict-POSIX (\METAEXT) & Zero RPO loss (\texttt{rpo\_ms=0}) with full \texttt{fsync} barriers preserved. \\
-\textbf{Policy} & Bounded-RPO (\METARPO) & Opt-in per cgroup yielding crash-atomic files with $\le \texttt{rpo\_ms}$ rollback. \\
+\textbf{Policy} & Bounded-RPO (\METARPO) & Narrower opt-in \texttt{ext4} contract yielding crash-atomic replacement with watchdog-initiated flush after \texttt{rpo\_ms}. \\
 \bottomrule
 \end{tabularx}
 \end{table}
