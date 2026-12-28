@@ -186,7 +186,7 @@ Unprotected \texttt{Linux} writes 7.714~MiB/s (65.96~ms P99), \texttt{blk-iocost
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
-\caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, Identical \METAEXT Policy; Settle Ratio is Settled/Logged Bytes: \texttt{ext4}'s 1.007 reflects window-boundary skew while \texttt{XFS} 0.941 and \texttt{Btrfs} 0.927 reflect uncommitted in-flight CIL/CoW transactions at the 15~s cutoff)}
+\caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, Identical \METAEXT Policy; Settle Ratio = Settled/Logged Bytes: \texttt{ext4} 1.007 = window skew; \texttt{XFS} 0.941 / \texttt{Btrfs} 0.927 = uncommitted CIL/CoW at 15~s cutoff)}
 \label{tab:4fs}
 \centering
 \scriptsize
