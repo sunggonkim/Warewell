@@ -151,7 +151,7 @@ Sharding device state prevents saturation on one SSD from polluting admission de
 \begin{figure}[!t]
 \centering
 \includegraphics[width=0.94\columnwidth]{fig7_coalesce_modes.pdf}
-\caption{Two-tier physical flash wear reduction in \METAEXT. (a) Strict-POSIX \METAEXT steers concurrent background allocations into a shared coalesce block group ($G_{\text{coal}}$), reducing bitmap/inode-table scatter. (b) Opt-in \METARPO decouples data ordering from barrier frequency while pinning renamed inodes for crash atomicity.}
+\caption{Two-tier host-write reduction in \METAEXT. (a) Strict-POSIX \METAEXT steers concurrent background allocations into a shared coalesce block group ($G_{\text{coal}}$), reducing bitmap/inode-table scatter. (b) Opt-in \METARPO decouples data ordering from barrier frequency while pinning source (replacing) inodes for crash atomicity.}
 \label{fig:coalesce}
 \end{figure}
 
@@ -169,7 +169,7 @@ Separating mechanism from policy allows operators to load and atomically hot-swa
 \textbf{Policy} & \textbf{LOC} & \textbf{Isolation \& Persistence Strategy} \\
 \midrule
 \textbf{\METAEXT} (\texttt{TailGuard}) & 107 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
-\textbf{\METAAUTO} (\texttt{AutoTail}) & 148 & Zero-tuning closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
+\textbf{\METAAUTO} (\texttt{AutoTail}) & 148 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} (POSIX/RPO) & 131 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
 \texttt{ElasticFair} & 100 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
 \texttt{AppAware} & 107 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\

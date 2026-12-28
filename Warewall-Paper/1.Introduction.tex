@@ -10,7 +10,7 @@ Crash-consistent application idioms, such as atomic file replacement (\texttt{op
 When multiple containers share a filesystem, a noisy neighbor issuing metadata-heavy updates saturates the shared journal and flash queue, collapsing foreground database throughput and accelerating flash wear-out.
 Therefore, multi-tenant storage isolation on a shared filesystem requires attributing shared metadata costs to the originating container, pacing noisy tenants without stalling compliant databases, and reducing redundant commit amplification.
 
-Existing storage layers cannot satisfy these requirements because of a structural conflict we term the \emph{Shared-Metadata Isolation Trilemma}. No single layer in the OS storage stack simultaneously possesses tenant identity, exact physical metadata cost, and lock-free preemption capability.
+Existing storage layers cannot satisfy these requirements because of a structural conflict we term the \emph{Shared-Metadata Isolation Trilemma}. No single layer in the OS storage stack simultaneously possesses tenant identity, downstream physical metadata cost, and lock-free preemption capability.
 First, block-layer \texttt{cgroup v2} controllers (\texttt{io.max}, \texttt{io.latency}, \texttt{BFQ}~\cite{valente2010bfq}, and \texttt{blk-iocost}~\cite{heo2022iocost,linux2026flushiops}) act where physical I/Os are visible, \emph{after} shared kernel threads (\texttt{ext4/jbd2}, \texttt{XFS} log workers, \texttt{F2FS} checkpoints, \texttt{Btrfs} transaction committers, and delayed-allocation flushers) have erased the originating container's identity~\cite{yang2015split}.
 Second, throttling shared commit threads or delaying callers after they enter the filesystem causes severe priority inversion, because delayed tasks retain superblock write counters, directory locks, or active journal handles that block compliant databases~\cite{anjali2025lockscope,jiang2024syncsync}.
 Third, userspace syscall interposition (\METAUSER, via \texttt{seccomp\_unotify}~\cite{linux2026seccomp,jia2023seccomp} or library-level shaping~\cite{macedo2022paio}) delays callers before kernel locks, yet incurs 7.28 to 10.42~$\mu$s IPC round-trips on every trapped call, misses native \texttt{io\_uring} submission rings~\cite{axboe2019iouring} and asynchronous kernel writeback, and cannot lower cumulative TBW when open-loop workloads must complete all offered updates.
@@ -67,8 +67,8 @@ Extensible eBPF subsystems such as \texttt{cache\_ext}~\cite{zussman2025cacheext
 
 In this paper, we present \METAEXT, an extensible kernel architecture that resolves the Shared-Metadata Isolation Trilemma without altering on-disk filesystem formats.
 Our core insight is to \textbf{decouple \emph{where} admission delay is enforced from \emph{where} physical metadata cost is charged}, bridging the two planes through verifier-checked eBPF \texttt{struct\_ops} policies.
-Enforcing delays strictly before VFS superblock write counters, directory locks, \texttt{OverlayFS} copy-up locks, and \texttt{io\_uring} ring locks eliminates priority inversion and avoids userspace IPC.
-Propagating tenant identity across synchronous handles, asynchronous writeback workers, and checkpoint home-location writes supplies exact physical cost feedback to programmable policies.
+Enforcing delays strictly before VFS superblock write counters, directory locks, \texttt{OverlayFS} copy-up locks, and \texttt{io\_uring} ring locks avoids policy-induced lock priority inversion on instrumented paths and avoids userspace IPC (already-admitted requests can still contend for shared commits).
+Propagating tenant identity across synchronous handles, asynchronous writeback workers, and checkpoint home-location writes supplies proportional commit-cost feedback to programmable policies.
 
 This paper makes four contributions:
 \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\topsep}{2pt}
