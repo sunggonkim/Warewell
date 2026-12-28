@@ -78,7 +78,7 @@ To eliminate lock priority inversion across all modern Linux I/O interfaces, \ME
 \end{algorithm}
 
 \noindent\textbf{VFS Syscalls and Stacked \texttt{OverlayFS}.}
-Across 28 zero-lock VFS entry points (covering \texttt{fsync}, \texttt{sync\_file\_range}, \texttt{open}, \texttt{unlink}, \texttt{rename}, \texttt{truncate}, \texttt{fallocate}, \texttt{xattr}, and synchronous \texttt{write}/\texttt{writev}), \METAEXT invokes Algorithm~\ref{alg:preadmit} strictly before acquiring superblock write protection or directory locks.
+Across 28 zero-lock VFS entry points (covering \texttt{fsync}, \texttt{sync\_file\_range}, \texttt{open}, \texttt{unlink}, \texttt{rename}, \texttt{truncate}, \texttt{fallocate}, \texttt{xattr}, and synchronous \texttt{write}/\texttt{writev}), \METAEXT invokes Algorithm~\ref{alg:preadmit} strictly before acquiring superblock write protection or directory locks (plain buffered \texttt{write()} is charged asynchronously via \texttt{kworker} writeback in \S\ref{sec:design_charge}, draining the tenant's bucket to pace subsequent admissions).
 For path lookups running under RCU, \METAEXT queries the sleep-free BPF policy first and exits RCU traversal lazily only when $\Delta t > 0$, preserving multicore lookup scalability for unthrottled workloads.
 When a sync request is delayed, \METAEXT initiates a non-blocking data pre-flush before sleeping (\bding{182}) so dirty data pages flush to storage in parallel with admission pacing.
 For stacked container filesystems (\texttt{OverlayFS}), whose virtual superblock has no direct block device, a filesystem callback resolves the underlying upper-layer device safely (returning empty for read-only overlays).
@@ -121,13 +121,12 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
     \State Debit $bytes$ immediately from tenant $s$'s token bucket
 \EndProcedure
 \Procedure{ChargeCommit}{$dev, tx, phys\_bytes, flushes, commit\_ns$}
-    \State $E \gets \text{ring}[\text{hash}(dev, tx)]$, \ $D_{\text{tx}} \gets \sum_{i \in E} d_i$
-    \If{$D_{\text{tx}} = 0$} \Return \EndIf \Comment{Guard against housekeeping commits or ring overwrite}
+    \State $E \gets \text{ring}[\text{hash}(dev, tx)]$; \textbf{if} $E.\text{tag} \neq (dev, tx)$ \textbf{then} \Return
+    \State $D_{\text{tx}} \gets \sum_{i \in E} d_i$; \textbf{if} $D_{\text{tx}} = 0$ \textbf{then} \Return \Comment{Skip housekeeping / overwrite}
     \For{\textbf{each} participant $(s_i, d_i) \in E$ (bounded \texttt{bpf\_loop})}
-        \State $\text{share}_i \gets \lfloor phys\_bytes \times d_i / D_{\text{tx}} \rfloor$
-        \State Debit residual $\max(0, \text{share}_i - d_i)$ from tenant $s_i$
+        \State $\text{share}_i \gets \lfloor phys\_bytes \times d_i / D_{\text{tx}} \rfloor$; debit $\max(0, \text{share}_i - d_i)$
     \EndFor
-    \State Update per-device \texttt{global\_state[$dev$]} with $commit\_ns$ \& $flushes$
+    \State Reset $E$; update \texttt{global\_state[$dev$]} with $commit\_ns$ \& $flushes$
 \EndProcedure
 \Procedure{ChargeCheckpoint}{$dev, jh, block\_bytes$}
     \State Split $block\_bytes$ across non-zero \texttt{jh.b\_meta\_slots[4]} (0 locks)
@@ -203,7 +202,8 @@ Crucially, to guarantee crash-atomic single-file replacement (recovering either 
 \textbf{Plane} & \textbf{Property} & \textbf{Enforced Guarantee} \\
 \midrule
 \textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
-\textbf{Kernel} & Per-Verdict Bound & Each verdict delay clamped to $\le 200$~ms (pair with \texttt{pids.max} against $N$-thread $5N$~ops/s storms), and fatal signals wake immediately. \\
+\textbf{Kernel} & Per-Verdict Bound & Delay $\le 200$~ms, instant fatal wakeup (bound $N$-thread storms via \texttt{pids.max} / serialized queue). \\
+\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} \texttt{data=ordered} + barriers; \texttt{O\_TMPFILE}/hard-links/cross-dir stay POSIX. \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule

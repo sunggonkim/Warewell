@@ -7,8 +7,8 @@ With concurrent writers ($M=4$), strict-POSIX \METAEXT with $G_{\text{coal}}$ lo
 Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, \METARPO requires no custom disk primitives; pinning source (replacing) inodes to the active journal transaction on ordered-data mounts yields 1,000/1,000 clean \texttt{dm-log-writes}~\cite{mohan2018crashmonkey} replays while remaining strictly opt-in per container cgroup.
 
 \noindent\textbf{Lock-Safety and Multi-FS Lessons.}
-Verifying under full lockdep, atomic-sleep, and RCU debugging caught four subtle concurrency bugs masked on production kernels (re-entrant sync calls inside synchronous writes and \texttt{OverlayFS} copy-up, non-RCU cgroup reads, and static-branch mutation under spinlocks), all eliminated with 12/12 passing paths and zero splats.
-Across filesystems, resolving multi-device \texttt{Btrfs} backing devices cleanly lifts \texttt{Btrfs} 1.72$\times$, while separating \texttt{F2FS} roll-forward sequences from checkpoint epochs lifts \texttt{F2FS} 4.86$\times$.
+Full lockdep, atomic-sleep, and RCU testing caught four real concurrency bugs masked on production kernels (re-entrant syncs in synchronous writes and \texttt{OverlayFS} copy-up, non-RCU cgroup reads, and spinlock static-branch mutation), all fixed (12/12 passing paths, zero splats).
+Multi-device \texttt{Btrfs} resolution lifts \texttt{Btrfs} 1.72$\times$, and separating \texttt{F2FS} roll-forward from checkpoints lifts \texttt{F2FS} 4.86$\times$.
 
 \noindent\textbf{Hardware Scope and Future Extensions.}
 We validated \METAEXT on ARM64 microSD and 24-thread \texttt{x86\_64} PCIe Gen4 NVMe/SATA SSDs (reporting host block writes rather than vendor NAND FTL telemetry); 128-core servers, \texttt{RocksDB}/\texttt{PostgreSQL} mixes, \texttt{IOSQE\_IO\_LINK} deferral, and \texttt{XFS}/\texttt{F2FS} locality remain future work.

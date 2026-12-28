@@ -80,7 +80,7 @@ On high-rate \texttt{open+close} microbenchmarks ($5\times 50\text{k}$ trials), 
 \noindent\textbf{Cross-Context \texttt{kworker} and Checkpoint Conservation.}
 Table~\ref{tab:delalloc_ledger} verifies asynchronous attribution during a 32~MiB buffered \texttt{delalloc} write (\texttt{fsync=0}) in \texttt{cg 8096}.
 Kernel counters record 15 \texttt{kworker} re-attributions (61,440~B) and 12 checkpoint home-writeback events (49,152~B), conserving every tracked metadata block across \texttt{cg 8096} and concurrent host services with \textbf{0\% cross-tenant pollution} (only 2~B integer rounding across 274,432~B committed, where the 57-block second commit includes shared journal descriptor, revoke, and commit headers beyond the 22 tracked tenant dirty blocks).
-Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited vs.\ 3.13~MiB committed + home-WB), recording 306 \texttt{kworker} and 631 disjoint home-WB events (Table~\ref{tab:delalloc}'s Settled $<$ Dirty cgroups reflect Commit~1 merging, up to 1.60$\times$ debit, and 9 uncommitted Tx~\#3 blocks).
+Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the 4,000-file \texttt{delalloc} debit-to-physical-metadata ratio to \textbf{1.273$\times$} (3.99~MiB debited vs.\ 3.13~MiB committed + home-WB), recording 306 \texttt{kworker} and 631 disjoint home-WB events (Table~\ref{tab:delalloc_ledger}'s Settled $<$ Dirty cgroups reflect Commit~1 merging, up to 1.60$\times$ debit, and 9 uncommitted Tx~\#3 blocks).
 
 \noindent\textbf{Non-Blocking \texttt{io\_uring}, \texttt{mmap}, 64-Cgroup Scaling, and Lockdep Proof.}
 In a mixed \texttt{io\_uring} ring issuing 64 throttled \texttt{IORING\_OP\_FSYNC} SQEs (200.3~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs, reads complete at \textbf{29.6~$\mu$s P99} with zero head-of-line stalls.
@@ -186,7 +186,7 @@ Unprotected \texttt{Linux} writes 7.714~MiB/s (65.96~ms P99), \texttt{blk-iocost
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
-\caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, Identical \METAEXT Policy, where Settle Ratio is Settled/Logged Bytes)}
+\caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, Identical \METAEXT Policy; Settle Ratio is Settled/Logged Bytes, where \texttt{ext4}'s 1.007 reflects non-atomic trial-window boundary skew while per-commit \texttt{floor} is $\le 1.000$)}
 \label{tab:4fs}
 \centering
 \scriptsize
@@ -231,7 +231,7 @@ Four controlled ablations isolate each design pillar:
 Figure~\ref{fig:tbw_soak}(a) evaluates 750 open-loop \texttt{AtomicJSON} updates at 25~Hz (100\% completion required).
 Unprotected \texttt{Linux} writes \textbf{61.008~MiB} (83.30~KiB/op, 62.30~ms P99).
 On a single sequential thread, strict POSIX forbids deferring commits past \texttt{fsync()} return, so strict-POSIX \METAEXT writes \textbf{64.582~MiB} (+5.86\%).
-With $M=4$ concurrent open-loop writers (600/600 ops), strict-POSIX \METAEXT with $G_{\text{coal}}$ locality steering reduces physical TBW by \textbf{34.6\%} (49.07 to 32.09~KiB/op, 600/600 steered, 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) lowers TBW \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers coalesced, 2.69$\times$ on NVMe) and \textbf{12.02$\times$} (5.07~MiB) at 1~s RPO.
+With $M=4$ concurrent open-loop writers (600/600 ops), strict-POSIX \METAEXT with $G_{\text{coal}}$ locality steering reduces host writes by \textbf{34.6\%} (49.07 to 32.09~KiB/op, 600/600 steered, 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) lowers host writes \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers coalesced, 2.69$\times$ on NVMe) and \textbf{12.02$\times$} (5.07~MiB) at 1~s RPO.
 
 \noindent\textbf{Adversarial \texttt{dm-log-writes} Crash Verification.}
 Under \METARPO (\texttt{rpo\_ms=500}, 55 coalesced barriers, 30 epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}), \textbf{1,000/1,000} FIFO and adversarial volatile-cache-reordering crash replays pass \texttt{e2fsck -fn} and full read-only mount JSON verification with \textbf{0 zero-byte or corrupt files}.

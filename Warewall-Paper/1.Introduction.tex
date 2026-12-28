@@ -3,7 +3,7 @@
 Managed edge gateways, industrial controllers, and dense container hosts consolidate diverse services onto a single shared flash partition~\cite{homeassistant2025recorder,nhtsa2021tesla,satou2021overlayfs}.
 These environments run latency-sensitive transactional stores, including \textit{SQLite} write-ahead logging (WAL)~\cite{jeong2013sqlite,sqlite2026wal} and \texttt{etcd} Raft consensus, alongside third-party telemetry add-ons, configuration writers, and message spools~\cite{zhang2019mobileflash,sandisk2024endurance}.
 To contain resource contention without stranding disk capacity or duplicating base-image page caches across static partitions, container runtimes isolate each service in its own mount namespace and \texttt{cgroup v2} hierarchy~\cite{linux2026cgroupv2,heo2022iocost}.
-Operators rely on kernel I/O controllers to protect foreground tail latency and bound physical flash wear (total bytes written, TBW) across co-running containers~\cite{huang2017flashblox,kwon2020dcstore}.
+Operators rely on kernel I/O controllers to protect foreground tail latency and bound host flash writes (total bytes written, TBW) across co-running containers~\cite{huang2017flashblox,kwon2020dcstore}.
 
 However, logical container boundaries collapse inside the shared filesystem metadata commit engine.
 Crash-consistent application idioms, such as atomic file replacement (\texttt{open}, \texttt{write}, \texttt{fsync}, \texttt{rename}, and directory \texttt{fsync})~\cite{pillai2017ccfs,nightingale2006rethink} and small-file queue spooling, amplify sub-kilobyte logical updates into tens of kilobytes of journal descriptors, allocation bitmaps, directory blocks, and device cache flushes~\cite{lee2015waldio,mohan2017ioamp}.
