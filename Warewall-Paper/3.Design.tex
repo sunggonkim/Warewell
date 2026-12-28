@@ -145,7 +145,7 @@ The exact same two-callback contract extends across \texttt{XFS} (CIL insertion 
 Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs (834~KiB total map memory), paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
 Algorithm~\ref{alg:charge} enforces three invariants across \texttt{phys\_bytes}, $\text{share}_i$, and enforced debits $\max(d_i, \text{share}_i)$:
 (I1)~\emph{Conservation:} $\sum_i \text{share}_i \in [\text{phys\_bytes}-|E|, \text{phys\_bytes}]$ ($\le 64$~B rounding on retained $E$);
-(I2)~\emph{Token safety:} non-refundable $d_i$ prevents free metadata on overwrite (accepting bounded merge over-debiting);
+(I2)~\emph{Token safety:} non-refundable $d_i$ prevents free metadata on overwrite (empirically 1.273 to 1.60$\times$ on merged commits);
 (I3)~\emph{Disjoint home-WB:} \texttt{u16[4]} splits checkpoint writes without double-counting dirty bytes, and generation-tagged RCU slots isolate recycled cgroups.
 Per-device sharding prevents cross-SSD interference, while bounded \texttt{bpf\_loop()} scales cleanly to 64+ cgroups.
 
