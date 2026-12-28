@@ -255,8 +255,7 @@ Strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) completes 181,836
 \label{tab:x86_nvme}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{4pt}
-\resizebox{\textwidth}{!}{%
+\setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{@{}lllll@{}}
 \toprule
 \textbf{Gen4 NVMe Experiment} & \textbf{Competitor} & \textbf{\METAEXT Mode \& Result} & \textbf{P99 (ms)} & \textbf{Key Gain} \\
@@ -271,8 +270,7 @@ Slack-Reclaiming ($n=5$) & 301.9 TPS (\texttt{io.max w100}) & \texttt{ElasticFai
 NVMe 3-FS (\texttt{ext4 / XFS / F2FS}) & 240 / 218 / 99 TPS & \METAEXT \textbf{408 / 353 / 295 TPS} & 5.1 / 6.6 / 11.7 & \textbf{1.70 / 1.62 / 2.98$\times$} \\
 30-Min NVMe Soak ($6\times 5$~min) & 137.7 TPS ss (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 ss)} & 7.6 to 10.0 & \textbf{1.95$\times$ ss}, 3,630 cg reclaimed \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
 \end{table*}
 
 \noindent\textbf{Bare-Metal \texttt{x86\_64} PCIe Gen4 NVMe, 2-SSD Sharding, and \texttt{dm-thin}.}
