@@ -19,18 +19,20 @@
 \usepackage{makecell}
 \usepackage{colortbl}
 \usepackage{comment}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
 \graphicspath{{Figures/}}
 
 \setlength{\emergencystretch}{1em}
 
 \usepackage{titlesec}
-\titlespacing{\subsection}{0pt}{1.5pt}{0.8pt}
-\titlespacing{\section}{0pt}{3pt}{1pt}
-\setlength{\textfloatsep}{2.5pt plus 1pt minus 1pt}
-\setlength{\floatsep}{2.5pt plus 1pt minus 1pt}
-\setlength{\intextsep}{2.5pt plus 1pt minus 1pt}
-\setlength{\dbltextfloatsep}{2.5pt plus 1pt minus 1pt}
-\setlength{\dblfloatsep}{2.5pt plus 1pt minus 1pt}
+\titlespacing{\subsection}{0pt}{2pt}{1pt}
+\titlespacing{\section}{0pt}{3.5pt}{1.2pt}
+\setlength{\textfloatsep}{3pt plus 1pt minus 1pt}
+\setlength{\floatsep}{3pt plus 1pt minus 1pt}
+\setlength{\intextsep}{3pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{3pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{3pt plus 1pt minus 1pt}
 \captionsetup{font=small, skip=2pt}
 
 \makeatletter
@@ -67,46 +69,33 @@
 \definecolor{dingblue}{HTML}{E05A1E}
 \newcommand{\bding}[1]{\textcolor{dingblue}{\ding{#1}}}
 \newcommand{\METAEXT}{\texttt{meta\_ext}\xspace}
-\newcommand{\METAUSER}{\texttt{meta\_ext-user}\xspace}
+\newcommand{\METARPO}{\texttt{meta\_ext-RPO}\xspace}
+\newcommand{\METAAUTO}{\texttt{meta\_ext-Auto}\xspace}
+\newcommand{\METAUSER}{\texttt{Userspace}\xspace}
 \newcommand{\DIRECTIO}{\texttt{-\hspace{0pt}-direct-io=on}\xspace}
 \newcommand{\CILPUSH}{\texttt{xlog\_cil\_\allowbreak push\_work}\xspace}
 \newcommand{\EXTENDIO}{\texttt{ext4\_end\_io\_\allowbreak rsv\_work}\xspace}
-\newcommand{\METAQOSABI}{%
-{\scriptsize\ttfamily\noindent
-\begin{tabular}{@{}l@{}}
-\hline
-struct meta\_admit\_ctx \{\\
-\ \ u64 cgroup\_id; u32 dev\_id, fs\_magic, op\_class, flags;\\
-\ \ u64 ino, hint\_bytes; u16 cgroup\_slot; u16 \_pad[3];\\
-\};\\
-struct meta\_qos\_ops \{ /* BPF\_MAP\_TYPE\_STRUCT\_OPS */\\
-\ \ u64 \ (*admit)(const struct meta\_admit\_ctx *ctx);\\
-\ \ void (*charge\_dirty)(u64 cg, u32 d, u64 tx, u64 B, u32 sf);\\
-\ \ void (*charge\_commit)(u32 d, u64 tx, u64 p, u32 fk, u64 ns);\\
-\ \ void (*slot\_release)(u16 slot);\\
-\ \ int \ (*init)(void); void (*exit)(void); char name[16];\\
-\};\\
-\hline
-\end{tabular}\par\vspace{2pt}}%
-}
 
 \begin{document}
 
 \date{}
-\title{\METAEXT: Extensible Cross-Context Storage Metadata Isolation and Pre-Lock Coalescing in Linux}
+\title{\METAEXT: Extensible Cross-Context Storage Metadata Isolation and Pre-Lock Coalescing}
 \author{Anonymous Author(s)}
 \maketitle
 
 \begin{abstract}
-Containerized edge gateways and multi-tenant hosts routinely co-locate latency-critical databases alongside telemetry add-ons, message spools, and loggers on a shared Linux filesystem.
-Although containers run inside isolated namespaces and \texttt{cgroup v2} hierarchies, crash-consistent metadata updates converge inside shared kernel commit paths, including the \texttt{ext4/jbd2} journal thread, \texttt{XFS} CIL workers, \texttt{F2FS} checkpoints, \texttt{Btrfs} CoW transactions, and \texttt{kworker} delayed-allocation writeback.
-Because these shared contexts execute outside the originating container's cgroup to prevent lock priority inversion, block-layer I/O controllers fail to isolate metadata interference or bound flash wear.
-On Linux~7.4, \texttt{cgroup v2 io.latency} with \texttt{blk-wbt} and upstream \texttt{blk-iocost} with \texttt{flushiops} leave co-located \textit{SQLite} throughput collapsed at 168.9 and 167.2~TPS (vs.\ 162.7~TPS unprotected) while leaking 7.66 to 8.17~MiB/s to flash, and \texttt{ext4} mount-level commit tuning amplifies P99 tail latency by 2.1 to 2.2$\times$.
+Containerized edge gateways and multi-tenant servers routinely co-locate latency-critical databases alongside telemetry add-ons, message spools, and loggers on a shared filesystem.
+Although containers execute inside isolated namespaces and \texttt{cgroup v2} hierarchies, crash-consistent metadata updates converge inside shared kernel commit engines---including journaling threads, log pushers, checkpoint writers, and delayed-allocation flushers.
+Because these shared contexts execute in the root cgroup to avoid lock priority inversion, existing block-layer I/O controllers fail to isolate metadata interference or bound flash wear.
+On physical flash, \texttt{io.latency} and Meta's production \texttt{blk-iocost} (with flush accounting) leave co-located \textit{SQLite} throughput collapsed at 168.9 and 167.2~TPS (vs.\ 162.7~TPS unprotected) while leaking 7.66 to 8.17~MiB/s to flash, and mount-level journal tuning (\texttt{FastCommit}, commit batching) doubles P99 tail latency.
 
-We present \METAEXT, a 2,340-LOC Linux~7.4 kernel extension that decouples pre-lock metadata admission from cross-context causal charging through programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} policies.
-At 28 zero-lock VFS, \texttt{OverlayFS} (\texttt{ovl\_open} and \texttt{ovl\_setattr}), \texttt{io\_uring}, and shared-memory fault entry sites, \METAEXT enforces admission delays with zero filesystem locks acquired (verified 12/12 PASS under \texttt{CONFIG\_PROVE\_LOCKING=y}, \texttt{CONFIG\_DEBUG\_\allowbreak ATOMIC\_SLEEP=y}, and \texttt{CONFIG\_PROVE\_RCU=y} with 0 \texttt{dmesg} splats and 0 violations) and bypasses non-block mounts (\texttt{tmpfs}, \texttt{procfs}) at noise-floor overhead ($<$10~ns; $-$32.3~ns delta at 451k~ops/s).
-Across \texttt{ext4/jbd2}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}, \METAEXT propagates cgroup identity via a 0\%-slab-bloat 128~B \texttt{journal\_head} slot array, FIFO-RCU reclaimable \texttt{u16} cgroup slots (10,000/10,000 ephemeral cgroups reclaimed in 3.98~s, 0 leaks) with ancestor inheritance ($-$97.0\% child escape), provisional token reconciliation, and hardware \texttt{commit\_ns} feedback into six \texttt{CAP\_BPF}-verified atomic policies (\texttt{TailGuard}, zero-tuning \texttt{AutoTailGuard}, \texttt{WearBudget}, \texttt{ElasticFair}, intra-container \texttt{AppAware-CompactionShield}, and \texttt{SyncShield}).
-On physical microSD flash running Linux~7.4.0-\METAEXT, \METAEXT matches \texttt{io.max wiops=4} on saturated write-heavy \texttt{AtomicJSON} (488.8~TPS, 6.98~ms P99) while matching \texttt{io.max wiops=10} via \texttt{ElasticFair} (442.3 vs.\ 436.3~TPS, 7.70 vs.\ 10.88~ms P99, 10.62 vs.\ 10.05~bg ops/s) and \texttt{WearBudget} Tier~B (469.2~TPS, 7.22~ms P99, 26.30~bg ops/s, 6.4$\times$ \texttt{wiops=4}), beats \texttt{io.max wiops=4} by 3.03$\times$ on 0-byte \texttt{ZeroXattr} and 238.4$\times$ intra-container (534.1~TPS, 2.84$\times$ vs.\ unprotected), defends \textit{SQLite} 3.00$\times$ against \texttt{sync(2)} and 4.16$\times$ against \texttt{syncfs(2)} DoS, accelerates all four filesystems---\texttt{ext4} (2.45$\times$), \texttt{XFS} (1.55$\times$), \texttt{F2FS} (4.86$\times$), and \texttt{Btrfs} (1.72$\times$ via \texttt{.meta\_backing\_dev}), proves 23.02$\times$ TPS over post-entry \texttt{jbd2} pacing and 6.88$\times$ over provisional-only pacing, and passes 1,000/1,000 full-mount adversarial \texttt{dm-log-writes} crash replays. On a bare-metal 24-thread \texttt{x86\_64} Intel i9-12900K server with Samsung PM9A1 PCIe Gen4 NVMe and 870 EVO SATA SSDs, \METAEXT maintains $<$10~ns \texttt{tmpfs} bypass at 1.68M~ops/s, lifts Gen4 NVMe \textit{SQLite} 2.02$\times$ (4.88~ms P99, 26.0~bg ops/s) via zero-tuning \texttt{AutoTailGuard} and 171.5$\times$ intra-container vs.\ \texttt{io.max wiops=20}, eliminates $-$50.9\% cross-SSD background crosstalk via 256-slot per-device sharding ($-$2.5\% drift, $n=3$), beats 4$\times$ LVM \texttt{dm-thin} by 2.13$\times$ TPS ($-$73.7\% P99, $-$55.6\% writes, 4.00$\times$ less DRAM) at matched background throughput ($-$32.4\% P99 vs.\ \texttt{io.max}-capped \texttt{dm-thin}), and sustains 501.7k transactions (9.73~GiB, 1.95$\times$ steady-state TPS) over a 30-min NVMe soak.
+We present \METAEXT, an extensible kernel architecture that resolves this \emph{Shared-Metadata Isolation Trilemma} by decoupling \emph{zero-lock pre-admission} from \emph{cross-context causal charging} through verifier-checked eBPF \texttt{struct\_ops} policies.
+Before any filesystem lock is acquired across VFS, \texttt{OverlayFS}, \texttt{io\_uring}, and \texttt{mmap} write faults, \METAEXT queries the active policy, bypassing pseudo-filesystems (\texttt{tmpfs}, \texttt{procfs}) in $<$10~ns and pacing throttled requests without holding superblock, inode, or journal locks (verified 12/12 PASS under full lockdep and RCU debugging with zero violations).
+Downstream, lightweight adapters across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} propagate container identity across synchronous handles, asynchronous writeback workers, and checkpoint home-location writes with zero slab bloat, settling physical commit bytes proportionally across tenants.
+This clean separation enables programmable policies---ranging from strict-POSIX isolation (\METAEXT) and zero-tuning closed-loop SLO control (\METAAUTO) to opt-in bounded-RPO flush coalescing (\METARPO), work-conserving fairness, intra-container compaction shielding, and global-flush DoS defense.
+
+Evaluated across both ARM64 edge flash and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe and SATA SSDs, \METAEXT lifts saturated \textit{SQLite} throughput 3.05 to 3.55$\times$ (3.85$\times$ in Docker \texttt{overlay2}), cuts 20~Hz flash writes by 87.6\%, accelerates all four filesystems (\texttt{ext4} 2.45$\times$, \texttt{XFS} 1.55$\times$, \texttt{F2FS} 4.86$\times$, \texttt{Btrfs} 1.72$\times$), beats \texttt{io.max} by 3.03$\times$ on metadata-only storms and up to 238.4$\times$ intra-container, defends against \texttt{sync}/\texttt{syncfs} DoS up to 4.16$\times$, and outperforms 4$\times$ LVM \texttt{dm-thin} by 2.13$\times$ TPS with 4.00$\times$ less DRAM.
+For open-loop workloads, \METAEXT reduces physical flash wear by 34.6\%--41.5\% under strict POSIX and up to 12.02$\times$ under \METARPO, passing 1,000/1,000 adversarial crash replays with zero corruption.
 \end{abstract}
 
 \input{1.Introduction}

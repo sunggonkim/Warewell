@@ -1,82 +1,86 @@
 \documentclass[tikz,border=5pt]{standalone}
-\usepackage{mathptmx}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
 \usepackage{pifont}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usetikzlibrary{arrows.meta,positioning}
 
-\definecolor{bandgray}{HTML}{F3F4F6}
-\definecolor{bordergray}{HTML}{6B7280}
+\definecolor{bandgray}{HTML}{F8FAFC}
+\definecolor{bordergray}{HTML}{94A3B8}
 \definecolor{metaorange}{HTML}{E05A1E}
-\definecolor{metapeach}{HTML}{FBE4D8}
-\definecolor{metatan}{HTML}{F5B895}
-\definecolor{privblue}{HTML}{D6E4F5}
-\definecolor{deepblue}{HTML}{1B365D}
-\definecolor{fsbg}{HTML}{E8F3EC}
-\definecolor{fsborder}{HTML}{2E6B47}
+\definecolor{metapeach}{HTML}{FFF1EB}
+\definecolor{metatan}{HTML}{FDE2D4}
+\definecolor{privblue}{HTML}{DBEAFE}
+\definecolor{deepblue}{HTML}{1E3A8A}
+\definecolor{fsbg}{HTML}{ECFDF5}
+\definecolor{fsborder}{HTML}{059669}
 
-\newcommand{\stepnum}[1]{\tikz[baseline=(char.base)]{\node[shape=circle,fill=black,text=white,inner sep=1.1pt,font=\scriptsize\bfseries] (char) {#1};}}
+\newcommand{\stepnum}[1]{\tikz[baseline=(char.base)]{\node[shape=circle,fill=metaorange,text=white,inner sep=1.2pt,font=\scriptsize\bfseries] (char) {#1};}}
 
 \begin{document}
 \begin{tikzpicture}[
   font=\footnotesize,
-  band/.style={draw=bordergray, fill=bandgray, rounded corners=2pt, line width=0.65pt},
-  box/.style={draw=black!80, fill=white, rounded corners=1.5pt, align=center, inner sep=3.5pt, line width=0.6pt},
-  mbox/.style={box, fill=metapeach, draw=metaorange!90!black, line width=0.8pt},
-  fbox/.style={box, fill=fsbg, draw=fsborder, line width=0.65pt},
-  oarr/.style={-{Stealth[length=4.5pt]}, line width=1.1pt, draw=metaorange!95!black},
+  band/.style={draw=bordergray, fill=bandgray, rounded corners=3pt, line width=0.65pt},
+  box/.style={draw=black!65, fill=white, rounded corners=2pt, align=center, inner sep=4pt, line width=0.6pt},
+  mbox/.style={box, fill=metapeach, draw=metaorange, line width=0.85pt},
+  fbox/.style={box, fill=fsbg, draw=fsborder, line width=0.7pt},
+  oarr/.style={-{Stealth[length=4.5pt]}, line width=1.15pt, draw=metaorange},
   barr/.style={-{Stealth[length=4.5pt]}, line width=1.0pt, draw=deepblue}
 ]
 
-% ===== Band 1: Isolated Container Tenants (Userspace) =====
-\draw[band] (0, 5.25) rectangle (16.4, 6.75);
-\node[font=\small\bfseries, anchor=north west] at (0.2, 6.68) {Isolated Container Processes (\texttt{cgroup v2})};
+% ===== Band 1: Container Tenants (Running Example) =====
+\draw[band] (0, 5.75) rectangle (16.4, 7.35);
+\node[font=\footnotesize\bfseries, text=black!75, anchor=north west] at (0.2, 7.27) {Container Tenants (\texttt{cgroup v2}) \normalfont\scriptsize--- Running Example: Priority-0 DB vs.\ Noisy Add-on};
 
-\node[box, fill=privblue, minimum width=3.2cm] (t0) at (2.8, 5.82) {\textbf{Priority-0 DB Tenant}\\\scriptsize \textit{SQLite} WAL / \texttt{etcd} Raft};
-\node[box, fill=privblue, minimum width=3.4cm] (t1) at (6.6, 5.82) {\textbf{Background Tenants}\\\scriptsize \texttt{AtomicJSON} / \texttt{MQTTSpool}};
-\node[box, fill=privblue, minimum width=3.2cm] (t2) at (10.4, 5.82) {\textbf{Async Ring / \texttt{mmap}}\\\scriptsize \texttt{io\_uring} SQEs / \texttt{MAP\_SHARED}};
-\node[box, fill=white, minimum width=2.9cm] (t3) at (14.2, 5.82) {\textbf{Pseudo-FS Calls}\\\scriptsize \texttt{tmpfs} / \texttt{procfs} / pipes};
+\node[box, fill=privblue, draw=deepblue!70, minimum width=3.4cm] (t0) at (2.2, 6.38) {\textbf{Priority-0 DB}\\\scriptsize \textit{SQLite} 4 KiB WAL $\to$ 0 delay};
+\node[box, fill=privblue, draw=deepblue!70, minimum width=3.7cm] (t1) at (6.25, 6.38) {\textbf{Background Add-on}\\\scriptsize 1 KiB JSON $\to$ 40 KiB Journal};
+\node[box, fill=privblue, draw=deepblue!70, minimum width=3.3cm] (t2) at (10.25, 6.38) {\textbf{Async Ring / \texttt{mmap}}\\\scriptsize \texttt{io\_uring} SQEs / Shared VM};
+\node[box, fill=white, draw=black!50, minimum width=3.2cm] (t3) at (14.25, 6.38) {\textbf{Pseudo-FS Calls}\\\scriptsize \texttt{tmpfs} / \texttt{procfs} / pipes};
 
-% ===== Band 2: Kernel Pre-Lock Admission Plane =====
-\draw[band, fill=metapeach!35] (0, 3.60) rectangle (16.4, 4.85);
-\node[mbox, minimum width=11.6cm] (admit) at (5.98, 4.22) {\textbf{Pre-Lock Admission Plane (\texttt{meta\_ext\_pre\_admit}, Zero Filesystem Locks Held)}\\
-\scriptsize VFS Entry (before \texttt{mnt\_want\_write}) $\cdot$ \texttt{io\_uring} (detached soft-\texttt{hrtimer} + \texttt{io\_tw}) $\cdot$ \texttt{mmap} (\texttt{VM\_FAULT\_RETRY})};
+% ===== Band 2: Plane 1 - Pre-Lock Admission =====
+\draw[band, fill=metapeach!65, draw=metaorange!75] (0, 4.00) rectangle (16.4, 5.35);
+\node[mbox, fill=white, minimum width=11.5cm] (admit) at (5.95, 4.68) {\textbf{Plane 1: Zero-Lock Pre-Admission} (Executed Before Any Filesystem or Journal Lock)\\
+\scriptsize VFS / \texttt{OverlayFS} Entry (Killable Sleep) $\;\cdot\;$ \texttt{io\_uring} (Detached Soft-Timer) $\;\cdot\;$ \texttt{mmap} (Lock-Free Fault Retry)};
 
-\node[box, fill=white, draw=deepblue, line width=0.75pt, minimum width=3.9cm] (bypass) at (14.22, 4.22) {\textbf{In-Register Fast Bypass}\\\scriptsize \texttt{!meta\_ext\_backing\_dev(sb)} ($<$10 ns)};
+\node[box, fill=white, draw=deepblue, line width=0.8pt, minimum width=3.95cm] (bypass) at (14.20, 4.68) {\textbf{In-Register Fast Bypass}\\\scriptsize Non-block mounts ($<$10 ns)};
 
-% ===== Band 3: Programmable BPF struct_ops Plane =====
-\node[mbox, fill=metatan!55, minimum width=16.0cm] (bpf) at (8.2, 2.55) {\textbf{Programmable \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} Policy Layer (\texttt{struct meta\_qos\_ops}, \texttt{CAP\_BPF} Verifier-Checked)}\\
-\scriptsize \texttt{admit(mctx)} $\to$ packed 64-bit \texttt{(delay\_ns, locality\_hint, rpo\_suppress)} \quad|\quad \texttt{charge\_dirty(cgid, tx, bytes, flags)} \quad|\quad \texttt{charge\_commit(dev, tx, phys, ns)} $\cdot$ \texttt{slot\_release(slot)}\\
-\scriptsize 6 Policies: \textbf{\texttt{TailGuard}} $\cdot$ \textbf{\texttt{AutoTailGuard}} $\cdot$ \textbf{\texttt{WearBudget}} (Tier A/B) $\cdot$ \textbf{\texttt{ElasticFair}} $\cdot$ \textbf{\texttt{AppAware}} $\cdot$ \textbf{\texttt{SyncShield}}};
+% ===== Band 3: Plane 3 - Programmable BPF struct_ops =====
+\node[mbox, fill=metatan!75, minimum width=16.0cm] (bpf) at (8.2, 2.86) {\textbf{Plane 3: Programmable eBPF \texttt{struct\_ops} Policy Engine} (\texttt{CAP\_BPF} Verifier-Checked, Live Hot-Swap)\\
+\scriptsize 4-Callback Contract: \texttt{admit()} $\to$ (delay, locality, RPO) \;\textbar\; \texttt{charge\_dirty()} \;\textbar\; \texttt{charge\_commit()} \;\textbar\; \texttt{slot\_release()}\\
+\scriptsize Policies: \textbf{\texttt{meta\_ext}} (Strict POSIX) $\cdot$ \textbf{\texttt{meta\_ext-Auto}} (Zero-Tuning SLO) $\cdot$ \textbf{\texttt{meta\_ext-RPO}} (Bounded-RPO) $\cdot$ \texttt{ElasticFair} $\cdot$ \texttt{AppAware} $\cdot$ \texttt{SyncShield}};
 
-% ===== Band 4: 4-Filesystem Cross-Context Causal Charging Plane =====
-\draw[band] (0, 0.72) rectangle (16.4, 1.82);
-\node[fbox, minimum width=3.65cm] (fs1) at (2.12, 1.27) {\textbf{\texttt{ext4 / jbd2}}\\\scriptsize \texttt{wbc\_cgid} $\cdot$ \texttt{b\_meta\_slots[4]}};
-\node[fbox, minimum width=3.65cm] (fs2) at (6.18, 1.27) {\textbf{\texttt{XFS}}\\\scriptsize CIL \texttt{lv\_bytes} $\cdot$ \texttt{xlog\_cil\_write}};
-\node[fbox, minimum width=3.65cm] (fs3) at (10.22, 1.27) {\textbf{\texttt{F2FS}}\\\scriptsize \texttt{set\_node\_addr} $\cdot$ \texttt{write\_checkpoint}};
-\node[fbox, minimum width=3.65cm] (fs4) at (14.25, 1.27) {\textbf{\texttt{Btrfs}}\\\scriptsize \texttt{delayed\_tree\_ref} $\cdot$ \texttt{commit\_trans}};
+% ===== Band 4: Plane 2 - 4-FS Cross-Context Causal Charging =====
+\draw[band] (0, 0.72) rectangle (16.4, 2.12);
+\node[font=\scriptsize\bfseries, text=fsborder, anchor=north west] at (0.2, 2.06) {Plane 2: Cross-Context Causal Charging (Non-Blocking $O(1)$ RCU Hooks Across Four Filesystems)};
+\node[fbox, minimum width=3.65cm] (fs1) at (2.12, 1.24) {\textbf{\texttt{ext4 / jbd2}}\\\scriptsize Sync, \texttt{kworker}, Checkpoint};
+\node[fbox, minimum width=3.65cm] (fs2) at (6.18, 1.24) {\textbf{\texttt{XFS}}\\\scriptsize CIL Insert \& Log Write};
+\node[fbox, minimum width=3.65cm] (fs3) at (10.22, 1.24) {\textbf{\texttt{F2FS}}\\\scriptsize Node, Roll-Forward, CP, GC};
+\node[fbox, minimum width=3.65cm] (fs4) at (14.25, 1.24) {\textbf{\texttt{Btrfs}}\\\scriptsize Delayed Refs, Tree-Log, CoW};
 
-% ===== Band 5: Hardware Storage + Bottom Legend =====
-\node[box, fill=gray!18, minimum width=16.0cm] (flash) at (8.2, 0.12) {\textbf{Shared Flash Storage} (ARM64 microSD / \texttt{x86\_64} PCIe Gen4 NVMe / SATA SSD) $\cdot$ Linux 7.4.0-\texttt{meta\_ext} (2,340 LOC)};
+% ===== Band 5: Hardware Storage + Legend =====
+\node[box, fill=gray!15, draw=black!50, minimum width=16.0cm] (flash) at (8.2, 0.14) {\textbf{Shared Flash Storage} (ARM64 Edge microSD $\;\cdot\;$ \texttt{x86\_64} PCIe Gen4 NVMe \& SATA SSD)};
 
-\node[anchor=center, font=\footnotesize] at (8.2, -0.45) {\stepnum{1}~Admit Query \hspace{12pt} \stepnum{2}~Pre-Lock Sleep / Soft-\texttt{hrtimer} Punt \hspace{12pt} \stepnum{3}~Causal Dirty Charge \hspace{12pt} \stepnum{4}~Commit / Checkpoint Settle};
+\node[anchor=center, font=\footnotesize] at (8.2, -0.45) {\stepnum{1}~Policy Query \hspace{14pt} \stepnum{2}~Zero-Lock Delay / Timer Deferral \hspace{14pt} \stepnum{3}~Cross-Context Dirty Charge \hspace{14pt} \stepnum{4}~Proportional Commit Settlement};
 
-% ===== Arrows & Circled Step Numbers =====
+% ===== Arrows =====
 \draw[barr] (t0.south) -- (t0.south |- admit.north);
 \draw[oarr] (t1.south) -- (t1.south |- admit.north);
 \draw[oarr] (t2.south) -- (t2.south |- admit.north);
 \draw[barr] (t3.south) -- (bypass.north);
 
 \draw[oarr] ([xshift=-2.3cm]admit.south) -- node[left, xshift=-2pt] {\stepnum{1}} ([xshift=-2.3cm]admit.south |- bpf.north);
-\draw[oarr] ([xshift=1.8cm]bpf.north) -- node[right, xshift=2pt] {\stepnum{2} \scriptsize \texttt{TASK\_KILLABLE hrtimer}} ([xshift=1.8cm]bpf.north |- admit.south);
+\draw[oarr] ([xshift=1.8cm]bpf.north) -- node[right, xshift=2pt] {\stepnum{2} \scriptsize $\Delta t \le 200$ ms} ([xshift=1.8cm]bpf.north |- admit.south);
 
-\draw[oarr] ([xshift=-0.5cm]fs1.north) -- node[left, xshift=-1pt] {\stepnum{3}} ([xshift=-0.5cm]fs1.north |- bpf.south);
-\draw[barr] ([xshift=0.7cm]fs1.north) -- node[right, xshift=1pt] {\stepnum{4}} ([xshift=0.7cm]fs1.north |- bpf.south);
-\draw[oarr] (fs2.north) -- (fs2.north |- bpf.south);
-\draw[oarr] (fs3.north) -- (fs3.north |- bpf.south);
-\draw[oarr] (fs4.north) -- (fs4.north |- bpf.south);
+\draw[oarr] ([xshift=-0.5cm]fs1.north) -- node[left, xshift=-1pt, yshift=5pt] {\stepnum{3}} ([xshift=-0.5cm]fs1.north |- bpf.south);
+\draw[barr] ([xshift=0.7cm]fs1.north) -- node[right, xshift=1pt, yshift=5pt] {\stepnum{4}} ([xshift=0.7cm]fs1.north |- bpf.south);
+\draw[oarr] (fs2.north |- 0,2.12) -- (fs2.north |- bpf.south);
+\draw[oarr] (fs3.north |- 0,2.12) -- (fs3.north |- bpf.south);
+\draw[oarr] (fs4.north |- 0,2.12) -- (fs4.north |- bpf.south);
 
 \draw[barr] (fs1.south) -- (fs1.south |- flash.north);
 \draw[barr] (fs2.south) -- (fs2.south |- flash.north);
+\draw[barr] (fs3.south) -- (fs3.south |- flash.north);
+\draw[barr] (fs4.south) -- (fs4.south |- flash.north);
 
 \end{tikzpicture}
 \end{document}

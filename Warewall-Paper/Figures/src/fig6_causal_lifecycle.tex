@@ -1,52 +1,56 @@
 \documentclass[tikz,border=4pt]{standalone}
-\usepackage{mathptmx}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
 \usepackage{amsmath}
 \usepackage{pifont}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
 
-\definecolor{bandgray}{HTML}{F3F4F6}
-\definecolor{bordergray}{HTML}{6B7280}
+\definecolor{bandgray}{HTML}{F8FAFC}
+\definecolor{bordergray}{HTML}{94A3B8}
 \definecolor{metaorange}{HTML}{E05A1E}
-\definecolor{metapeach}{HTML}{FBE4D8}
-\definecolor{privblue}{HTML}{D6E4F5}
-\definecolor{fsbg}{HTML}{E8F3EC}
+\definecolor{metapeach}{HTML}{FFF1EB}
+\definecolor{privblue}{HTML}{DBEAFE}
+\definecolor{deepblue}{HTML}{1E3A8A}
+\definecolor{fsbg}{HTML}{ECFDF5}
+\definecolor{fsborder}{HTML}{059669}
 
 \begin{document}
 \begin{tikzpicture}[
   font=\scriptsize,
-  band/.style={draw=bordergray, fill=bandgray, rounded corners=1.5pt, line width=0.55pt},
-  nd/.style={draw=black!80, fill=white, rounded corners=1.2pt, align=center, inner sep=2.5pt, line width=0.55pt},
-  arr/.style={-{Stealth[length=3.8pt]}, line width=0.7pt, draw=black!80},
-  oarr/.style={-{Stealth[length=3.8pt]}, line width=0.8pt, draw=metaorange!90!black}
+  band/.style={draw=bordergray, fill=bandgray, rounded corners=2.5pt, line width=0.6pt},
+  nd/.style={draw=black!65, fill=white, rounded corners=2pt, align=center, inner sep=3pt, line width=0.55pt},
+  arr/.style={-{Stealth[length=4pt]}, line width=0.75pt, draw=black!75},
+  oarr/.style={-{Stealth[length=4pt]}, line width=0.9pt, draw=metaorange}
 ]
 
-% Lane 1: Synchronous + kworker Dirtying
-\draw[band] (0, 3.05) rectangle (8.8, 4.35);
-\node[anchor=north west, font=\scriptsize\bfseries] at (0.14, 4.28) {Dirty Contexts (Tenant Syscall \& \texttt{kworker} Writeback)};
+% Lane 1: Dirtying Contexts
+\draw[band] (0, 3.40) rectangle (8.85, 4.78);
+\node[anchor=north west, font=\scriptsize\bfseries, text=black!80] at (0.14, 4.72) {1. Dirtying Contexts (Tenant Syscall \& Async \texttt{kworker})};
 
-\node[nd, fill=privblue, minimum width=4.05cm] (d1) at (2.22, 3.52) {\ding{182} Sync Handle: \texttt{cgid = 8780}\\(\texttt{dirty = 12 KiB} $\to$ \texttt{jh->b\_meta\_slots[4]})};
-\node[nd, fill=privblue, minimum width=4.05cm] (d2) at (6.58, 3.52) {\ding{183} \texttt{kworker}: \texttt{wbc->wb->blkcg}\\(\texttt{meta\_ext\_wbc\_cgid} $\to$ \texttt{4 KiB})};
+\node[nd, fill=privblue, draw=deepblue!70, minimum width=4.05cm] (d1) at (2.22, 3.92) {\ding{182} \textbf{Tenant A (Sync):} 12 KiB\\Tags buffer with \texttt{u16} slot (0\% bloat)};
+\node[nd, fill=privblue, draw=deepblue!70, minimum width=4.05cm] (d2) at (6.62, 3.92) {\ding{183} \textbf{Tenant A (\texttt{kworker}):} 4 KiB\\Propagates writeback cgroup ID};
 
-% Lane 2: BPF tx_ring_map [tx_seq & 255]
-\draw[band, fill=metapeach!45] (0, 1.52) rectangle (8.8, 2.82);
-\node[anchor=north west, font=\scriptsize\bfseries, text=metaorange!85!black] at (0.14, 2.75) {BPF \texttt{tx\_ring\_map[hash(dev,tx) \& 255]} \& Token Settlement};
+% Lane 2: Lockless BPF Transaction Ring
+\draw[band, fill=metapeach, draw=metaorange!75] (0, 1.66) rectangle (8.85, 3.06);
+\node[anchor=north west, font=\scriptsize\bfseries, text=metaorange] at (0.14, 3.00) {2. Lockless BPF Transaction Ring (136 KiB, Per-Device Sharded)};
 
-\node[nd, fill=metapeach, draw=metaorange, minimum width=4.05cm] (r1) at (2.22, 1.98) {\texttt{tx \#1042}: \texttt{D\_tx = 32 KiB}\\\texttt{cg 8780: 16K} $|$ \texttt{cg 8723: 16K}};
-\node[nd, fill=white, draw=metaorange, minimum width=4.05cm] (r2) at (6.58, 1.98) {Share $= \texttt{phys} \times \frac{16\text{K}}{32\text{K}} = \texttt{20 KiB}$\\Deduct residual \texttt{4 KiB} from tokens};
+\node[nd, fill=white, draw=metaorange, minimum width=4.05cm] (r1) at (2.22, 2.16) {\textbf{Tx \#1042:} $D_{\text{tx}} = 32\text{ KiB}$\\Tenant A: 16 KiB $\;\vert\;$ Tenant B: 16 KiB};
+\node[nd, fill=white, draw=metaorange, minimum width=4.05cm] (r2) at (6.62, 2.16) {\textbf{Proportional Share:} $40 \times \frac{16}{32} = 20\text{ KiB}$\\Debit residual \textbf{4 KiB} from each bucket};
 
-% Lane 3: Async Commit & Checkpoint Home-WB
-\draw[band] (0, 0.0) rectangle (8.8, 1.28);
-\node[anchor=north west, font=\scriptsize\bfseries] at (0.14, 1.21) {Shared Commit \& Clean-Buffer Checkpoint Workers (Root Context)};
+% Lane 3: Shared Commit & Checkpoint Workers
+\draw[band, fill=fsbg!60, draw=fsborder!70] (0, 0.0) rectangle (8.85, 1.38);
+\node[anchor=north west, font=\scriptsize\bfseries, text=fsborder] at (0.14, 1.32) {3. Shared Commit \& Checkpoint Workers (Root Context)};
 
-\node[nd, fill=fsbg, minimum width=4.05cm] (c1) at (2.22, 0.46) {\ding{184} \texttt{jbd2} Commit (\texttt{phys = 40 KiB})\\(+8 KiB descriptor/commit hdr)};
-\node[nd, fill=fsbg, minimum width=4.05cm] (c2) at (6.58, 0.46) {\ding{185} \texttt{remove\_checkpoint(jh)}\\Charges \texttt{jh->b\_meta\_slots[4]} (\texttt{HOME\_WB})};
+\node[nd, fill=white, draw=fsborder, minimum width=4.05cm] (c1) at (2.22, 0.50) {\ding{184} \textbf{Journal Commit:} 40 KiB phys\\(32 KiB data + 8 KiB headers)};
+\node[nd, fill=white, draw=fsborder, minimum width=4.05cm] (c2) at (6.62, 0.50) {\ding{185} \textbf{Checkpoint Home-WB:}\\Splits block across co-dirtying slots};
 
-\draw[oarr] (d1.south) -- (d1.south |- r1.north);
-\draw[oarr] (d2.south) -- (r1.north east);
-\draw[oarr] (c1.north) -- (r1.south);
+% Clean orthogonal arrows avoiding all lane title text
+\draw[oarr] (d1.south) -- (2.22, 3.23) -- (2.22, 2.54);
+\draw[oarr] (d2.south) -- (6.62, 3.23) -- (3.85, 3.23) -- (3.85, 2.54);
+\draw[oarr] (c1.north) -- (2.22, 1.52) -- (2.22, 1.78);
 \draw[oarr] (r1.east) -- (r2.west);
-\draw[arr] (c2.north) -- (r2.south);
+\draw[arr, draw=fsborder] (c2.north) -- (6.62, 1.52) -- (6.62, 1.78);
 
 \end{tikzpicture}
 \end{document}

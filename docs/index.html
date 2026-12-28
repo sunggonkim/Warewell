@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>meta_ext — Interactive Kernel Storage Isolation Visualizer</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card2: #273549;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --orange: #e05a1e;
+    --orange-light: #fb923c;
+    --blue: #3b82f6;
+    --green: #10b981;
+    --red: #ef4444;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #431407 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 28px 24px 20px;
+    text-align: center;
+  }
+  header h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.5px; }
+  header h1 span { color: var(--orange-light); }
+  header p { color: var(--muted); max-width: 780px; margin: 8px auto 0; font-size: 0.98rem; }
+  .tabs {
+    display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
+    background: #0b1220; padding: 14px 16px; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .tab-btn {
+    background: var(--card); color: var(--muted); border: 1px solid var(--border);
+    padding: 9px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.92rem;
+    transition: all 0.2s;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--orange-light); }
+  .tab-btn.active { background: var(--orange); color: white; border-color: var(--orange); }
+  main { max-width: 1120px; margin: 26px auto; padding: 0 20px 60px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1.25rem; margin-bottom: 8px; color: #fff; }
+  .card p.sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 820px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+  .mode-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .mode-btn {
+    padding: 8px 14px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--card2); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.86rem;
+    transition: 0.15s;
+  }
+  .mode-btn:hover { border-color: var(--orange-light); }
+  .mode-btn.active { background: var(--orange); border-color: var(--orange); color: #fff; }
+
+  .metric-box {
+    background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 14px; text-align: center;
+  }
+  .metric-val { font-size: 1.65rem; font-weight: 800; margin: 4px 0; }
+  .metric-lbl { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .good { color: var(--green); }
+  .warn { color: #f59e0b; }
+  .bad { color: var(--red); }
+
+  .flow-viz {
+    background: #0b1220; border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px; margin-top: 14px;
+  }
+  .lane {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 14px; margin-bottom: 10px; gap: 12px;
+  }
+  .lane-title { font-weight: 700; min-width: 170px; font-size: 0.9rem; }
+  .bar-track { flex: 1; height: 14px; background: #0f172a; border-radius: 7px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 7px; transition: width 0.45s ease, background 0.3s; }
+  .lane-tag { font-size: 0.82rem; font-weight: 700; min-width: 115px; text-align: right; }
+
+  .arch-layer {
+    background: var(--card2); border: 2px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 12px; cursor: pointer; transition: 0.2s;
+  }
+  .arch-layer:hover, .arch-layer.selected { border-color: var(--orange-light); background: #2d3d56; }
+  .arch-layer h3 { font-size: 1.02rem; display: flex; justify-content: space-between; align-items: center; }
+  .badge {
+    font-size: 0.72rem; padding: 3px 8px; border-radius: 99px; font-weight: 700;
+    background: rgba(224,90,30,0.2); color: var(--orange-light); border: 1px solid var(--orange);
+  }
+  .badge.green { background: rgba(16,185,129,0.18); color: #34d399; border-color: #10b981; }
+  .badge.blue { background: rgba(59,130,246,0.18); color: #93c5fd; border-color: #3b82f6; }
+
+  .detail-pane {
+    background: #0b1220; border: 1px solid var(--orange); border-radius: 10px; padding: 18px;
+  }
+  .detail-pane h3 { color: var(--orange-light); margin-bottom: 8px; }
+  .detail-pane code {
+    background: #1e293b; padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; color: #fbbf24;
+  }
+  .detail-pane ul { margin: 10px 0 0 18px; color: #cbd5e1; font-size: 0.92rem; }
+  .detail-pane li { margin-bottom: 6px; }
+
+  .chart-row { display: flex; align-items: center; gap: 12px; margin-bottom: 11px; }
+  .chart-lbl { width: 175px; font-size: 0.88rem; font-weight: 600; text-align: right; color: #e2e8f0; }
+  .chart-bar-wrap { flex: 1; background: #0f172a; border-radius: 6px; height: 24px; overflow: hidden; position: relative; }
+  .chart-bar {
+    height: 100%; border-radius: 6px; transition: width 0.5s ease;
+    display: flex; align-items: center; padding-left: 10px; font-size: 0.8rem; font-weight: 700; color: #fff;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>meta_ext</span> Interactive Kernel Visualizer</h1>
+  <p>Explore the <strong>Shared-Metadata Isolation Trilemma</strong>, inspect how <code>meta_ext</code> decouples zero-lock pre-admission from 4-FS causal charging, and browse real ARM64 &amp; x86_64 NVMe benchmarks.</p>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('sim', this)">1. Live Trilemma Simulator</button>
+  <button class="tab-btn" onclick="showTab('arch', this)">2. Clickable 3-Plane Architecture</button>
+  <button class="tab-btn" onclick="showTab('bench', this)">3. Real Benchmark Explorer</button>
+</div>
+
+<main>
+  <!-- TAB 1: LIVE TRILEMMA SIMULATOR -->
+  <div id="tab-sim" class="panel active">
+    <div class="card">
+      <h2>Interactive Shared-Metadata Isolation Simulator</h2>
+      <p class="sub">Pick a Linux storage isolation mechanism below to see what happens when a <strong>Priority-0 SQLite Database</strong> shares a flash SSD with two noisy background add-ons (<code>AtomicJSON</code> + <code>MQTTSpool</code>).</p>
+
+      <div class="mode-btns" id="sim-modes">
+        <button class="mode-btn active" onclick="setSim('linux', this)">Stock Linux (Unprotected)</button>
+        <button class="mode-btn" onclick="setSim('iocost', this)">blk-iocost + flushiops</button>
+        <button class="mode-btn" onclick="setSim('iomax', this)">io.max (350K + 20 wiops)</button>
+        <button class="mode-btn" onclick="setSim('postlock', this)">Post-Entry Lock Pacing</button>
+        <button class="mode-btn" onclick="setSim('userspace', this)">Userspace (seccomp)</button>
+        <button class="mode-btn" onclick="setSim('meta', this)">meta_ext (Strict POSIX)</button>
+        <button class="mode-btn" onclick="setSim('rpo', this)">meta_ext-RPO (Bounded-RPO)</button>
+      </div>
+
+      <div class="grid-4">
+        <div class="metric-box"><div class="metric-lbl">SQLite Throughput</div><div id="m-tps" class="metric-val bad">162.7 TPS</div></div>
+        <div class="metric-box"><div class="metric-lbl">SQLite P99 Latency</div><div id="m-p99" class="metric-val bad">32.5 ms</div></div>
+        <div class="metric-box"><div class="metric-lbl">20 Hz Flash Writes</div><div id="m-write" class="metric-val bad">7.71 MiB/s</div></div>
+        <div class="metric-box"><div class="metric-lbl">tmpfs Overhead</div><div id="m-tmpfs" class="metric-val good">0 ns</div></div>
+      </div>
+
+      <div class="flow-viz">
+        <div class="lane">
+          <div class="lane-title">Priority-0 SQLite WAL</div>
+          <div class="bar-track"><div id="bar-db" class="bar-fill" style="width:28%;background:var(--red);"></div></div>
+          <div id="tag-db" class="lane-tag bad">Collapsed (28%)</div>
+        </div>
+        <div class="lane">
+          <div class="lane-title">Shared Journal (jbd2)</div>
+          <div class="bar-track"><div id="bar-jbd" class="bar-fill" style="width:95%;background:var(--red);"></div></div>
+          <div id="tag-jbd" class="lane-tag bad">Root Flood!</div>
+        </div>
+        <div class="lane">
+          <div class="lane-title">Lock Priority Inversion</div>
+          <div class="bar-track"><div id="bar-lck" class="bar-fill" style="width:15%;background:var(--green);"></div></div>
+          <div id="tag-lck" class="lane-tag good">None</div>
+        </div>
+        <div class="lane">
+          <div class="lane-title">Background Progress</div>
+          <div class="bar-track"><div id="bar-bg" class="bar-fill" style="width:100%;background:#64748b;"></div></div>
+          <div id="tag-bg" class="lane-tag">Uncapped Storm</div>
+        </div>
+        <div id="sim-explain" style="margin-top:14px;padding:12px 14px;background:#1e293b;border-left:4px solid var(--red);border-radius:6px;font-size:0.93rem;">
+          <strong>What went wrong:</strong> Both noisy add-ons flood the shared <code>jbd2</code> journal with small atomic renames and <code>fsync()</code> calls. SQLite waits behind dozens of background barriers, collapsing throughput to 162.7 TPS and burning 7.71 MiB/s of flash wear.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: CLICKABLE 3-PLANE ARCHITECTURE -->
+  <div id="tab-arch" class="panel">
+    <div class="grid-2">
+      <div>
+        <div class="arch-layer selected" onclick="selectLayer('p1', this)">
+          <h3>Plane 1: Zero-Lock Pre-Admission <span class="badge">660 LOC</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">VFS (28 sites), OverlayFS copy-up, io_uring detached soft-timer, mmap fault retry, &lt;10 ns tmpfs bypass.</p>
+        </div>
+        <div class="arch-layer" onclick="selectLayer('p3', this)">
+          <h3>Plane 3: Programmable eBPF struct_ops <span class="badge blue">1,232 + 1,698 LOC</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">4-callback ABI, 6 hot-swappable policies, 136 KiB lockless tx ring, 256-slot per-device sharding.</p>
+        </div>
+        <div class="arch-layer" onclick="selectLayer('p2', this)">
+          <h3>Plane 2: 4-FS Cross-Context Causal Charging <span class="badge green">448 LOC</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">ext4/jbd2 (0% slab bloat 128 B tag), XFS CIL, F2FS roll-forward/CP/GC, Btrfs tree-log + kworker delalloc.</p>
+        </div>
+        <div class="arch-layer" onclick="selectLayer('wear', this)">
+          <h3>Two-Tier Physical Flash Wear Reduction <span class="badge">POSIX &amp; RPO</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">Strict-POSIX G_coal block-group locality (-34.6% to -41.5%) + Opt-in bounded-RPO ordered flush coalescing (12.0x).</p>
+        </div>
+      </div>
+
+      <div class="detail-pane" id="arch-detail">
+        <h3>Plane 1: Zero-Lock Pre-Admission</h3>
+        <p style="font-size:0.92rem;color:#cbd5e1;">Enforces all admission delays <strong>strictly before</strong> acquiring superblock write counters, directory mutexes, folio locks, journal handles, or <code>io_uring</code> ring locks.</p>
+        <ul>
+          <li><strong>Fast Bypass (&lt;10 ns):</strong> Checks <code>static_branch</code> + <code>meta_ext_backing_dev(sb)</code> so <code>tmpfs</code>, <code>procfs</code>, and pipes never invoke BPF.</li>
+          <li><strong>OverlayFS Safe:</strong> Resolves upper-layer device safely (NULL-safe for RO overlays) and gates <code>copy_up</code> at 0-lock <code>ovl_open</code> / <code>setattr</code> (-96.9% storm).</li>
+          <li><strong>Non-Blocking io_uring:</strong> Uses a detached <code>kmem_cache</code> soft-<code>hrtimer</code> inside a disjoint union (<code>io_kiocb</code> stays 256 B, 0% bloat), keeping co-running reads at <strong>29.6 µs P99</strong>.</li>
+          <li><strong>Verified Safe:</strong> <strong>12/12 PASS</strong> under <code>CONFIG_PROVE_LOCKING=y + CONFIG_DEBUG_ATOMIC_SLEEP=y + CONFIG_PROVE_RCU=y</code> with 0 splats!</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: REAL BENCHMARK EXPLORER -->
+  <div id="tab-bench" class="panel">
+    <div class="card">
+      <h2>Real Hardware Benchmark Explorer (ARM64 microSD &amp; x86_64 PCIe Gen4 NVMe)</h2>
+      <p class="sub">All numbers below are directly from our verified bare-metal JSON result logs.</p>
+      <div class="mode-btns" id="bench-modes">
+        <button class="mode-btn active" onclick="setBench('sat', this)">ARM64 Saturated SQLite</button>
+        <button class="mode-btn" onclick="setBench('4fs', this)">4-Filesystem Speedup</button>
+        <button class="mode-btn" onclick="setBench('nvme', this)">x86_64 Gen4 NVMe &amp; dm-thin</button>
+        <button class="mode-btn" onclick="setBench('tbw', this)">Open-Loop Flash Wear (KiB/op)</button>
+        <button class="mode-btn" onclick="setBench('ablation', this)">Causal Ablations &amp; Special Policies</button>
+      </div>
+      <div id="bench-chart" style="margin-top:16px;"></div>
+      <div id="bench-note" style="margin-top:14px;color:var(--muted);font-size:0.9rem;"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+const SIM = {
+  linux: {
+    tps: ["162.7 TPS", "bad"], p99: ["32.5 ms", "bad"], wr: ["7.71 MiB/s", "bad"], tmp: ["0 ns", "good"],
+    db: [28, "var(--red)", "Collapsed (28%)"], jbd: [95, "var(--red)", "Root Flood!"],
+    lck: [10, "var(--green)", "None"], bg: [100, "#64748b", "Uncapped Storm"],
+    border: "var(--red)",
+    text: "<strong>What went wrong:</strong> Both noisy add-ons flood the shared <code>jbd2</code> journal with small atomic renames and <code>fsync()</code> calls. SQLite waits behind dozens of background barriers, collapsing throughput to 162.7 TPS and burning 7.71 MiB/s of flash wear."
+  },
+  iocost: {
+    tps: ["167.2 TPS", "bad"], p99: ["19.5 ms", "bad"], wr: ["8.17 MiB/s", "bad"], tmp: ["0 ns", "good"],
+    db: [29, "var(--red)", "Still Collapsed!"], jbd: [96, "var(--red)", "Blind to Root jbd2"],
+    lck: [10, "var(--green)", "None"], bg: [98, "#3b82f6", "Evades Quota"],
+    border: "var(--red)",
+    text: "<strong>Horn 1 (Block-Layer Blindness):</strong> Even with upstream <code>flushiops</code> calibrated, shared <code>jbd2</code> commits and barriers execute in the <strong>root cgroup</strong>. <code>blk-iocost</code> cannot see which container caused them, leaking 8.17 MiB/s."
+  },
+  iomax: {
+    tps: ["397.6 TPS", "warn"], p99: ["11.5 ms", "warn"], wr: ["2.95 MiB/s", "warn"], tmp: ["0 ns", "good"],
+    db: [68, "#f59e0b", "Partial (68%)"], jbd: [58, "#f59e0b", "Metadata Leaks"],
+    lck: [10, "var(--green)", "None"], bg: [25, "#1e3a8a", "Data-Page Capped"],
+    border: "#f59e0b",
+    text: "<strong>Partial Relief Only:</strong> <code>io.max</code> slows down data pages, but has <strong>zero effect</strong> on 0-byte metadata storms (<code>ZeroXattr</code>: 156.9 TPS) and crushes intra-container DBs (2.24 TPS) when WAL and compaction share a cgroup."
+  },
+  postlock: {
+    tps: ["20.1 TPS", "bad"], p99: ["105.1 ms", "bad"], wr: ["3.10 MiB/s", "warn"], tmp: ["0 ns", "good"],
+    db: [4, "var(--red)", "FROZEN (23x worse!)"], jbd: [100, "var(--red)", "Transaction Blocked"],
+    lck: [100, "var(--red)", "SEVERE INVERSION!"], bg: [8, "var(--red)", "Holds Open Handle"],
+    border: "var(--red)",
+    text: "<strong>Horn 2 (Lock Priority Inversion):</strong> Delaying a noisy add-on for 15 ms <em>after</em> it enters a <code>jbd2</code> transaction handle prevents <code>jbd2</code> from closing the transaction — freezing Priority-0 SQLite at 20.1 TPS (105.1 ms P99)!"
+  },
+  userspace: {
+    tps: ["~410 TPS", "warn"], p99: ["10.8 ms", "warn"], wr: ["1.80 MiB/s", "warn"], tmp: ["7,280 ns!", "bad"],
+    db: [71, "#f59e0b", "OK on Slow SD"], jbd: [35, "#7c3aed", "Misses io_uring/kw"],
+    lck: [10, "var(--green)", "None"], bg: [20, "#7c3aed", "IPC Bottlenecked"],
+    border: "#7c3aed",
+    text: "<strong>Horn 3 (Userspace IPC Cliff):</strong> <code>seccomp_unotify</code> avoids kernel locks, but traps every syscall into userspace (7,280–10,420 ns RTT), crushing <code>tmpfs</code> and fast NVMe, while completely missing <code>io_uring</code> rings and <code>kworker</code> delayed allocation."
+  },
+  meta: {
+    tps: ["573.6 TPS", "good"], p99: ["6.86 ms", "good"], wr: ["0.96 MiB/s", "good"], tmp: ["<10 ns", "good"],
+    db: [99, "var(--green)", "3.53x Full Speed!"], jbd: [22, "var(--green)", "Clean & Attributed"],
+    lck: [0, "var(--green)", "0 Locks Held"], bg: [30, "var(--orange)", "Paced + G_coal"],
+    border: "var(--green)",
+    text: "<strong>meta_ext (Strict POSIX):</strong> Priority-0 SQLite bypasses with 0 delay (573.6 TPS, 6.86 ms P99). Background add-ons wait <em>outside</em> all locks, every <code>jbd2</code> &amp; <code>kworker</code> byte is charged causally, and 20 Hz flash writes drop <strong>87.6%</strong> (to 0.96 MiB/s)!"
+  },
+  rpo: {
+    tps: ["577.8 TPS", "good"], p99: ["6.31 ms", "good"], wr: ["0.98 MiB/s", "good"], tmp: ["<10 ns", "good"],
+    db: [100, "var(--green)", "3.55x Peak Speed!"], jbd: [12, "var(--green)", "12x Fewer Barriers"],
+    lck: [0, "var(--green)", "0 Locks Held"], bg: [85, "var(--orange)", "41.4 ops/s (8.5x!)"],
+    border: "var(--orange)",
+    text: "<strong>meta_ext-RPO (Opt-In Bounded-RPO):</strong> Decouples data ordering from barrier frequency for opted-in add-ons while pinning renamed inodes for crash atomicity (1,000/1,000 <code>dm-log-writes</code> PASS). Achieves <strong>577.8 TPS</strong> AND <strong>41.4 bg ops/s</strong> (refuting starvation) with up to <strong>12.0x</strong> less open-loop TBW!"
+  }
+};
+
+function setSim(k, btn) {
+  document.querySelectorAll('#sim-modes .mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const d = SIM[k];
+  const setM = (id, arr) => { const el = document.getElementById(id); el.textContent = arr[0]; el.className = 'metric-val ' + arr[1]; };
+  setM('m-tps', d.tps); setM('m-p99', d.p99); setM('m-write', d.wr); setM('m-tmpfs', d.tmp);
+  const setB = (bid, tid, arr) => {
+    const b = document.getElementById(bid); b.style.width = arr[0] + '%'; b.style.background = arr[1];
+    const t = document.getElementById(tid); t.textContent = arr[2];
+  };
+  setB('bar-db', 'tag-db', d.db); setB('bar-jbd', 'tag-jbd', d.jbd);
+  setB('bar-lck', 'tag-lck', d.lck); setB('bar-bg', 'tag-bg', d.bg);
+  const ex = document.getElementById('sim-explain');
+  ex.style.borderLeftColor = d.border;
+  ex.innerHTML = d.text;
+}
+
+const LAYERS = {
+  p1: `<h3>Plane 1: Zero-Lock Pre-Admission</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">Enforces all admission delays <strong>strictly before</strong> acquiring superblock write counters, directory mutexes, folio locks, journal handles, or <code>io_uring</code> ring locks.</p>
+    <ul>
+      <li><strong>Fast Bypass (&lt;10 ns):</strong> Checks <code>static_branch</code> + <code>meta_ext_backing_dev(sb)</code> so <code>tmpfs</code>, <code>procfs</code>, and pipes never invoke BPF.</li>
+      <li><strong>OverlayFS Safe:</strong> Resolves upper-layer device safely (NULL-safe for RO overlays) and gates <code>copy_up</code> at 0-lock <code>ovl_open</code> / <code>setattr</code> (-96.9% storm).</li>
+      <li><strong>Non-Blocking io_uring:</strong> Detached <code>kmem_cache</code> soft-<code>hrtimer</code> inside a disjoint union (<code>io_kiocb</code> stays 256 B, 0% bloat), keeping co-running reads at <strong>29.6 µs P99</strong>.</li>
+      <li><strong>Verified Safe:</strong> <strong>12/12 PASS</strong> under <code>CONFIG_PROVE_LOCKING=y + CONFIG_DEBUG_ATOMIC_SLEEP=y + CONFIG_PROVE_RCU=y</code> with 0 splats!</li>
+    </ul>`,
+  p3: `<h3>Plane 3: Programmable eBPF struct_ops Policy Engine</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">Exposes a minimal 4-callback interface (<code>admit</code>, <code>charge_dirty</code>, <code>charge_commit</code>, <code>slot_release</code>) with atomic <code>BPF_LINK_UPDATE</code> hot-swap.</p>
+    <ul>
+      <li><strong>Lockless Scaling:</strong> 2-level <code>u16</code> slot arrays + 136 KiB transaction ring (256 tx × 64 CAS participants) + 256-slot per-device sharding (eliminates -50.9% 2-SSD crosstalk down to -2.5%).</li>
+      <li><strong>Reclaimable Slots + Inheritance:</strong> 10,000/10,000 ephemeral cgroups reclaimed in 3.98 s (0 leaks); ancestor inheritance stops child-cgroup escape by 97.0%.</li>
+      <li><strong>6 Policies Included:</strong> <code>meta_ext</code> (TailGuard), <code>meta_ext-Auto</code> (zero-tuning AIMD), <code>meta_ext-RPO</code> (WearBudget), <code>ElasticFair</code>, <code>AppAware</code>, and <code>SyncShield</code>.</li>
+    </ul>`,
+  p2: `<h3>Plane 2: 4-Filesystem Cross-Context Causal Charging</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">Lightweight, non-blocking O(1) RCU hooks across <code>ext4/jbd2</code>, <code>XFS</code>, <code>F2FS</code>, and <code>Btrfs</code> propagate container identity across async workers without altering on-disk formats.</p>
+    <ul>
+      <li><strong>0% Slab Bloat:</strong> Stores <code>u16 b_meta_slots[4]</code> (8 B) inside <code>struct journal_head</code> (stays 128 B!), splitting shared bitmap/inode-table checkpoint writes across up to 4 co-dirtying tenants.</li>
+      <li><strong>kworker Delayed Allocation:</strong> Propagates <code>wbc->wb->blkcg</code> into <code>ext4_do_writepages</code>, <code>ext4_iomap_writepages</code>, and <code>ext4_end_io_rsv_work</code> (0% cross-tenant pollution).</li>
+      <li><strong>4-FS Generality:</strong> Identical BPF binary lifts SQLite <strong>2.45x</strong> on ext4, <strong>1.55x</strong> on XFS, <strong>4.86x</strong> on F2FS, and <strong>1.72x</strong> on Btrfs.</li>
+    </ul>`,
+  wear: `<h3>Two-Tier Physical Flash Wear (TBW) Reduction</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">Solves the open-loop TBW paradox where rate pacing alone still flushes 100% of offered updates.</p>
+    <ul>
+      <li><strong>Strict-POSIX G_coal Locality:</strong> Steers concurrent background allocations in <code>ialloc.c</code> / <code>mballoc.c</code> into a shared coalesce block group, cutting physical TBW by <strong>34.6%–41.5%</strong> with 0-RPO durability.</li>
+      <li><strong>Opt-In Bounded-RPO (meta_ext-RPO):</strong> Adapts OptFS ordering-durability decoupling per cgroup on <code>data=ordered</code> mounts, pinning renamed inodes via <code>jbd2_journal_inode_ranged_write</code>.</li>
+      <li><strong>Crash-Safety Proof:</strong> <strong>6.62x–12.02x</strong> physical TBW reduction with <strong>1,000/1,000</strong> adversarial <code>dm-log-writes</code> crash replays passing <code>e2fsck -fn</code> and JSON integrity checks.</li>
+    </ul>`
+};
+
+function selectLayer(k, el) {
+  document.querySelectorAll('.arch-layer').forEach(x => x.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('arch-detail').innerHTML = LAYERS[k];
+}
+
+const BENCHES = {
+  sat: {
+    note: "45 s saturated 4-tenant SQLite WAL + AtomicJSON + MQTTSpool on physical microSD flash (higher TPS is better).",
+    rows: [
+      ["Linux (Unprotected)", 162.7, 600, "#334155", "162.7 TPS (32.5 ms P99)"],
+      ["io.latency + blk-wbt", 168.9, 600, "#60a5fa", "168.9 TPS (20.3 ms P99)"],
+      ["blk-iocost + flushiops", 167.2, 600, "#3b82f6", "167.2 TPS (19.5 ms P99)"],
+      ["io.max (350K + 20 wiops)", 397.6, 600, "#1e3a8a", "397.6 TPS (11.5 ms P99)"],
+      ["meta_ext (TailGuard)", 495.6, 600, "#e05a1e", "495.6 TPS (6.96 ms P99, 3.05x)"],
+      ["meta_ext (Wear POSIX)", 573.6, 600, "#f59e0b", "573.6 TPS (6.86 ms P99, 3.53x)"],
+      ["meta_ext-RPO (1 s)", 577.8, 600, "#b83a08", "577.8 TPS (6.31 ms P99, 41.4 bg/s!)"]
+    ]
+  },
+  "4fs": {
+    note: "Identical meta_ext TailGuard eBPF binary across 4 filesystems (n=3 x 15 s, O_DIRECT flash image).",
+    rows: [
+      ["ext4 (Unprot -> meta_ext)", 175.8, 200, "#e05a1e", "71.9 -> 175.8 TPS (2.45x)"],
+      ["XFS (Unprot -> meta_ext)", 173.1, 200, "#0d9488", "111.9 -> 173.1 TPS (1.55x)"],
+      ["F2FS (Unprot -> meta_ext)", 163.1, 200, "#3b82f6", "33.6 -> 163.1 TPS (4.86x!)"],
+      ["Btrfs (Unprot -> meta_ext)", 49.0, 200, "#8b5cf6", "28.5 -> 49.0 TPS (1.72x)"]
+    ]
+  },
+  nvme: {
+    note: "Bare-metal 24-thread x86_64 Intel i9-12900K + Samsung PM9A1 PCIe Gen4 NVMe.",
+    rows: [
+      ["Unprotected NVMe", 214.1, 500, "#334155", "214.1 TPS"],
+      ["4x LVM dm-thin (4x DRAM)", 213.3, 500, "#64748b", "213.3 TPS (16.6 ms P99, 4x RAM)"],
+      ["io.max (wiops=20)", 384.1, 500, "#1e3a8a", "384.1 TPS (7.79 ms P99)"],
+      ["meta_ext-Auto (Zero-Tune)", 433.1, 500, "#d97706", "433.1 TPS (4.88 ms P99, 2.02x)"],
+      ["meta_ext-RPO vs dm-thin", 455.2, 500, "#b83a08", "455.2 TPS (4.36 ms, 2.13x, 4x less DRAM)"]
+    ]
+  },
+  tbw: {
+    note: "Open-loop 100% completion physical flash written per operation (LOWER KiB/op is better!).",
+    rows: [
+      ["Linux (M=4 writers)", 49.07, 90, "#334155", "49.07 KiB/op"],
+      ["meta_ext Strict POSIX (G_coal)", 32.09, 90, "#e05a1e", "32.09 KiB/op (-34.6%, 600/600 steered)"],
+      ["meta_ext-RPO (500 ms, M=4)", 7.41, 90, "#b83a08", "7.41 KiB/op (6.62x cut!)"],
+      ["Linux (1T 25 Hz)", 83.30, 90, "#334155", "83.30 KiB/op"],
+      ["meta_ext-RPO (1 s, 1T)", 6.92, 90, "#10b981", "6.92 KiB/op (12.02x cut, 1,000/1,000 crash PASS)"]
+    ]
+  },
+  ablation: {
+    note: "Controlled causal ablations and programmable policies impossible for block-layer controllers.",
+    rows: [
+      ["Post-Entry Lock Pacing", 20.1, 560, "#dc2626", "20.1 TPS (105.1 ms P99 - Lock Stall!)"],
+      ["meta_ext 0-Lock Admit", 463.0, 560, "#e05a1e", "463.0 TPS (23.02x over post-entry!)"],
+      ["Provisional-Only (delalloc)", 28.3, 560, "#dc2626", "28.3 TPS (blind to kworker)"],
+      ["meta_ext Cross-Context", 195.0, 560, "#0d9488", "195.0 TPS (6.88x gain!)"],
+      ["Intra-Container (io.max w4)", 2.24, 560, "#334155", "2.24 TPS (crushed!)"],
+      ["AppAware Policy", 534.1, 560, "#10b981", "534.1 TPS (238.4x vs io.max!)"],
+      ["SyncShield (syncfs DoS)", 404.2, 560, "#3b82f6", "404.2 TPS (4.16x vs 97.1 unprot)"]
+    ]
+  }
+};
+
+function setBench(k, btn) {
+  document.querySelectorAll('#bench-modes .mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const d = BENCHES[k];
+  document.getElementById('bench-note').textContent = d.note;
+  document.getElementById('bench-chart').innerHTML = d.rows.map(r => {
+    const pct = Math.max(8, Math.min(100, (r[1] / r[2]) * 100));
+    return `<div class="chart-row">
+      <div class="chart-lbl">${r[0]}</div>
+      <div class="chart-bar-wrap"><div class="chart-bar" style="width:${pct}%;background:${r[3]};">${r[4]}</div></div>
+    </div>`;
+  }).join('');
+}
+setBench('sat', document.querySelector('#bench-modes .mode-btn'));
+</script>
+</body>
+</html>

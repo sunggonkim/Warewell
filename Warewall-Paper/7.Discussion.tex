@@ -1,18 +1,15 @@
-\vspace{-6pt}
 \section{Discussion and Limitations}\label{sec:discussion}
 
-\textbf{Strict POSIX vs.\ Bounded-RPO.}
-Our open-loop experiments (\S\ref{sec:eval_tbw}) delineate the physical persistence boundary.
-On a single sequential thread, strict POSIX durability forbids deferring a journal commit past \texttt{fsync()} return, so Tier~A cannot batch back-to-back barriers (+5.86\% TBW).
-With concurrent writers ($M=4$, 600 ops), Tier~A with \texttt{G\_coal} reduces physical TBW by 34.6\% (41.5\% in Ablation~C), while opt-in Tier~B bounded-RPO \texttt{osync} lowers TBW by 6.62 to 12.02$\times$.
-Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, Tier~B needs no custom disk primitives, pinning renamed inodes via \texttt{jbd2\_journal\_inode\_ranged\_write} under \texttt{data=ordered} + \texttt{BARRIER} for 1,000/1,000 clean \texttt{dm-log-writes}~\cite{mohan2018crashmonkey} replays.
-Tier~B remains strictly opt-in per cgroup (\texttt{META\_CFG\_F\_RPO\_OPTIN}).
+\noindent\textbf{Strict POSIX vs.\ Bounded-RPO.}
+Our open-loop results (\S\ref{sec:eval_tbw}) delineate the fundamental persistence boundary.
+On a single sequential thread, strict POSIX durability forbids deferring a commit past \texttt{fsync()} return, so strict-POSIX \METAEXT cannot batch back-to-back barriers (+5.86\% TBW).
+With concurrent writers ($M=4$), strict-POSIX \METAEXT with $G_{\text{coal}}$ locality cuts physical TBW by 34.6\%--41.5\%, while opt-in \METARPO lowers TBW by 6.62--12.02$\times$.
+Unlike \texttt{OptFS}~\cite{chidambaram2013optfs}, \METARPO requires no custom disk primitives: pinning renamed inodes to the active journal transaction on ordered-data mounts yields 1,000/1,000 clean \texttt{dm-log-writes}~\cite{mohan2018crashmonkey} replays while remaining strictly opt-in per container cgroup.
 
-\textbf{Kernel Locking and 4-FS Lessons.}
-Testing under \texttt{CONFIG\_PROVE\_\allowbreak LOCKING=y}, \texttt{CONFIG\_DEBUG\_\allowbreak ATOMIC\_SLEEP=y}, and \texttt{CONFIG\_PROVE\_\allowbreak RCU=y} caught four concurrency bugs masked by production builds, including \texttt{pwritev2} re-entering \texttt{vfs\_fsync\_range()} under \texttt{sb\_writers}, non-RCU \texttt{task\_dfl\_cgroup()} reads, \texttt{static\_branch\_disable()} under a spinlock, and \texttt{ovl\_copy\_up\_file()} calling \texttt{vfs\_fsync()} under \texttt{inode\_lock}.
-All four fixes (plus atomic \texttt{io\_uring} timer registration, RCU double-buffered slot rehashing, and quiesce-safe \texttt{ext4} RPO locking) pass 12/12 paths on \texttt{v4.7} with 0 splats.
-On \texttt{Btrfs}, implementing \texttt{.meta\_backing\_dev} lifts TPS 1.72$\times$, while separating \texttt{F2FS} roll-forward \texttt{meta\_rf\_seq} from checkpoint epochs lifts TPS 4.86$\times$.
+\noindent\textbf{Lock-Safety and Multi-FS Lessons.}
+Verifying under full lockdep, atomic-sleep, and RCU debugging caught four subtle concurrency bugs masked on production kernels---re-entrant sync calls inside synchronous writes and \texttt{OverlayFS} copy-up, non-RCU cgroup reads, and static-branch mutation under spinlocks---all eliminated with 12/12 passing paths and zero splats.
+Across filesystems, resolving multi-device \texttt{Btrfs} backing devices cleanly lifts \texttt{Btrfs} 1.72$\times$, while separating \texttt{F2FS} roll-forward sequences from checkpoint epochs lifts \texttt{F2FS} 4.86$\times$.
 
-\textbf{Hardware Scope.}
-We validated the identical Linux~7.4.0-\METAEXT kernel on both ARM64 microSD (RPi~5) and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe + SATA SSD (2-SSD sharding, native LVM \texttt{dm-thin}, 4-FS, and 30-min soak).
-Extending evaluation to multi-socket 128-core servers and multi-day (24-hour+) enterprise FTL steady-state soaks remains future research.
+\noindent\textbf{Hardware Scope.}
+We validated \METAEXT on both ARM64 microSD and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe and SATA SSDs (including 2-SSD sharding, LVM \texttt{dm-thin}, 4-FS, and 30-min NVMe soak).
+Evaluating multi-socket 128-core servers and multi-day enterprise FTL steady-state soaks remains future work.
