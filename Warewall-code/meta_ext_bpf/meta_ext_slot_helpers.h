@@ -159,6 +159,8 @@ debit_tokens_bounded(__s64 *tok, __u64 bytes, __u64 burst)
 			return;
 		cur = obs;
 	}
+	/* Fallback under extreme contention: never silently drop debit */
+	__sync_fetch_and_add(tok, -(__s64)bytes);
 }
 
 static __always_inline void

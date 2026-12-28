@@ -60,7 +60,7 @@ Figure~\ref{fig:motivation} quantifies why neither userspace interposition nor g
 \noindent\textbf{The Userspace IPC Cliff.}
 Figure~\ref{fig:motivation}(a) compares per-call fast-path overhead on ARM64 edge hardware.
 Trapping a \texttt{tmpfs} \texttt{fdatasync} through \texttt{seccomp\_unotify} on Linux 7.4.0 costs 6,629~ns at P50 (5,944~ns net over 685~ns untrapped), rising to 7,612~ns when resolving \texttt{/proc/pid/fd} paths in userspace to exempt \texttt{tmpfs}.
-On a 90,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle, a 7.3~$\mu$s trap saturates an entire CPU core in IPC overhead alone.
+On a 90,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle, a 6.6~$\mu$s trap saturates an entire CPU core in IPC overhead alone.
 In contrast, \METAEXT's in-kernel backing-device check bypasses pseudo-filesystems at noise-floor overhead ($-$32.3~ns delta at 451k~ops/s), eliminating the IPC cliff.
 
 \noindent\textbf{Global Filesystem Mount Tunables Hurt Tail Latency.}

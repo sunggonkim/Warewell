@@ -35,11 +35,6 @@ __u64 BPF_PROG(tailguard_admit, const struct meta_admit_ctx *mctx)
 	}
 	if (cfg->rate_bps == 0)
 		return 0;
-	if (0) {
-		if (gst)
-			gst->last_fg_ns = now;
-		return 0;
-	}
 
 	__u64 eff_rate = cfg->rate_bps;
 	__u64 fg_grace = (gcfg && gcfg->fg_grace_ns) ? gcfg->fg_grace_ns : 250000000ULL;
