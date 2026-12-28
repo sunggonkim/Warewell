@@ -10,9 +10,10 @@
 
 \begin{document}
 \begin{tikzpicture}
+% (a) 1 Hz Closed-Loop Trace (SQLite = Orange, BG = Navy)
 \begin{axis}[
     name=t1,
-    width=7.2cm, height=3.15cm,
+    width=6.8cm, height=3.15cm,
     xmin=0, xmax=36,
     ymin=0, ymax=820,
     xtick={0,6,12,18,24,30,36},
@@ -25,7 +26,7 @@
     ymajorgrids=true,
     grid style={dashed, gray!40},
     axis line style={draw=black!65, line width=0.65pt},
-    title={(a) 1 Hz Closed-Loop Trace (\texttt{meta\_ext-Auto}, 12 ms SLO)},
+    title={(a) 1 Hz Trace (\texttt{meta\_ext-Auto}, 12 ms SLO)},
     title style={font=\scriptsize\bfseries, yshift=-1pt},
     clip=false,
 ]
@@ -43,14 +44,14 @@
 
 \begin{axis}[
     at={(t1.south west)}, anchor=south west,
-    width=7.2cm, height=3.15cm,
+    width=6.8cm, height=3.15cm,
     xmin=0, xmax=36,
     ymin=0, ymax=200,
     axis y line*=right,
     axis x line=none,
     ytick={0,50,100,150,200},
     ylabel={BG ops/s},
-    ylabel style={font=\scriptsize, text=cBG, yshift=3pt},
+    ylabel style={font=\scriptsize, text=cBG, yshift=-6pt},
     yticklabel style={font=\scriptsize, text=cBG},
     axis line style={draw=cBG!75, line width=0.65pt},
 ]
@@ -59,57 +60,72 @@
 };
 \end{axis}
 
-% Panel (b) with Dual Y-Axes (Left: BG ops/s, Right: P99 ms — cleanly separated units!)
+% (b) Clean Single-Axis BG ops/s (Navy — matches dashed curve!) with SD error bars
 \begin{axis}[
     name=t2,
-    at={(t1.outer east)}, anchor=outer west, xshift=1.05cm,
-    width=4.8cm, height=3.15cm,
+    at={(t1.outer east)}, anchor=outer west, xshift=0.95cm,
+    width=4.0cm, height=3.15cm,
     ybar,
-    bar width=9.5pt,
-    bar shift=-5.5pt,
-    ymin=0, ymax=68,
-    ytick={0,20,40,60},
+    bar width=13pt,
+    ymin=0, ymax=90,
+    ytick={0,30,60,90},
     symbolic x coords={8 ms,15 ms,30 ms},
     xtick=data,
     xlabel={Target SLO ($n=3$)},
     ylabel={BG ops/s ($\uparrow$)},
     xlabel style={font=\scriptsize, yshift=1pt},
     ylabel style={font=\scriptsize, text=cBG, yshift=-3pt},
-    yticklabel style={font=\scriptsize, text=cBG},
+    yticklabel style={font=\scriptsize},
     xticklabel style={font=\scriptsize},
-    enlarge x limits=0.28,
+    enlarge x limits=0.30,
     ymajorgrids=true,
     grid style={dashed, gray!40},
     axis line style={draw=black!65, line width=0.65pt},
-    title={(b) Monotonic SLO Sweep ($n=3$)},
+    title={(b) BG Progress ($n=3$)},
     title style={font=\scriptsize\bfseries, yshift=-1pt},
-    nodes near coords,
-    nodes near coords style={font=\tiny, text=cBG, anchor=south},
 ]
-\addplot[fill=cBG, draw=black!80] coordinates {(8 ms,8.6) (15 ms,46.9) (30 ms,50.6)};
+\addplot[fill=cBG, draw=black!80, error bars/.cd, y dir=both, y explicit] coordinates {
+  (8 ms, 8.6) +- (0, 2.2)
+  (15 ms, 46.9) +- (0, 24.7)
+  (30 ms, 50.6) +- (0, 32.6)
+};
+\node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:8 ms,12) {8.6};
+\node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:15 ms,72) {46.9};
+\node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:30 ms,83.5) {50.6};
 \end{axis}
 
+% (c) Clean Single-Axis SQLite P99 (Orange — matches solid curve!) with SD error bars
 \begin{axis}[
-    at={(t2.south west)}, anchor=south west,
-    width=4.8cm, height=3.15cm,
+    name=t3,
+    at={(t2.outer east)}, anchor=outer west, xshift=0.35cm,
+    width=4.0cm, height=3.15cm,
     ybar,
-    bar width=9.5pt,
-    bar shift=5.5pt,
-    ymin=0, ymax=17,
+    bar width=13pt,
+    ymin=0, ymax=18,
     ytick={0,5,10,15},
-    axis y line*=right,
-    axis x line=none,
     symbolic x coords={8 ms,15 ms,30 ms},
     xtick=data,
+    xlabel={Target SLO ($n=3$)},
     ylabel={SQLite P99 (ms, $\downarrow$)},
-    ylabel style={font=\scriptsize, text=cFG, yshift=3pt},
-    yticklabel style={font=\scriptsize, text=cFG},
-    enlarge x limits=0.28,
-    axis line style={draw=cFG!75, line width=0.65pt},
-    nodes near coords,
-    nodes near coords style={font=\tiny, text=cFG, anchor=south},
+    xlabel style={font=\scriptsize, yshift=1pt},
+    ylabel style={font=\scriptsize, text=cFG, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.30,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(c) SQLite P99 ($n=3$)},
+    title style={font=\scriptsize\bfseries, yshift=-1pt},
 ]
-\addplot[fill=cFG, draw=black!80] coordinates {(8 ms,7.6) (15 ms,10.8) (30 ms,11.4)};
+\addplot[fill=cFG, draw=black!80, error bars/.cd, y dir=both, y explicit] coordinates {
+  (8 ms, 7.62) +- (0, 0.16)
+  (15 ms, 10.81) +- (0, 1.29)
+  (30 ms, 11.44) +- (0, 2.01)
+};
+\node[font=\tiny\bfseries, text=cFG, anchor=south] at (axis cs:8 ms,8.0) {7.6};
+\node[font=\tiny\bfseries, text=cFG, anchor=south] at (axis cs:15 ms,12.3) {10.8};
+\node[font=\tiny\bfseries, text=cFG, anchor=south] at (axis cs:30 ms,13.6) {11.4};
 \end{axis}
 
 \end{tikzpicture}

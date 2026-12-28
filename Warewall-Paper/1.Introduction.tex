@@ -26,7 +26,7 @@ Figure~\ref{fig:teaser} quantifies this trilemma on a shared \texttt{ext4} flash
 In Figure~\ref{fig:teaser}(a), two background add-on containers running atomic JSON updates and queue spooling collapse saturated \textit{SQLite} throughput to 162.7~TPS (32.52~ms P99).
 Enabling \texttt{io.latency} or Meta's production \texttt{blk-iocost} (with flush IOPS accounting) leaves throughput stalled at 168.9 and 167.2~TPS, respectively, because root-cgroup journal commits and flush barriers bypass per-tenant accounting.
 Hard \texttt{io.max} caps recover 397.6~TPS by throttling buffered data pages, yet still leak 6.21~MiB/s under saturation and 2.95~MiB/s under intermittent 20~Hz database load (Figure~\ref{fig:teaser}(b)).
-In contrast, \METAEXT sustains 577.8~TPS (6.31~ms P99) under saturation and lowers 20~Hz flash writes to 0.96~MiB/s (an 8.06$\times$ reduction over unprotected Linux).
+In contrast, strict-POSIX \METAEXT sustains 573.6~TPS (6.86~ms P99, and 577.8~TPS with opt-in \METARPO) under saturation and lowers 20~Hz flash writes to 0.96~MiB/s (an 8.06$\times$ reduction over unprotected Linux).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{1.02}
@@ -47,8 +47,8 @@ Split-Level I/O~\cite{yang2015split} & Cross-Layer Cause Tracking & \checkmark &
 \texttt{iJournaling}~\cite{park2017ijournaling} & Per-File Journal Isolation & $\triangle$ & & & $\triangle$ \\
 \texttt{Z-Journal}~\cite{kim2021zjournal} & Per-Core Parallel Journal & $\triangle$ & & & \\
 \texttt{IceFS}~\cite{lu2014icefs} & Disentangled Containers & \checkmark & $\triangle$ & & \\
-\texttt{FastCommit}~\cite{shirwadkar2024fastcommit} & Delta Logging (\texttt{ext4}) & & & & \checkmark \\
-\texttt{OptFS}~\cite{chidambaram2013optfs} & Optimistic Ordering/Durability & & & & \checkmark \\
+\texttt{FastCommit}~\cite{shirwadkar2024fastcommit} & Delta Logging (\texttt{ext4}) & & & & $\triangle$ \\
+\texttt{OptFS}~\cite{chidambaram2013optfs} & Optimistic Ordering/Durability & & & & $\triangle$ \\
 \texttt{cache\_ext}~\cite{zussman2025cacheext} & eBPF Page-Cache \texttt{struct\_ops} & & & & \\
 \METAUSER (Baseline) & \texttt{seccomp\_unotify} + Tracepoint & \checkmark & $\triangle$ & $\triangle$ & \\
 \midrule

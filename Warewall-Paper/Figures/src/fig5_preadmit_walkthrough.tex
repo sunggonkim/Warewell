@@ -23,31 +23,31 @@
   arr/.style={-{Stealth[length=4pt]}, line width=0.75pt, draw=black!75}
 ]
 
-% Top Zone Headers
-\draw[fill=safezone, draw=safeborder, dashed, line width=0.75pt, rounded corners=2pt] (1.75, 0.10) rectangle (5.75, 3.45);
-\node[font=\scriptsize\bfseries, text=safeborder] at (3.75, 3.68) {0-Lock Safe Sleep Zone};
+% Top Zone Headers (generous left margin so Async Ring never clips!)
+\draw[fill=safezone, draw=safeborder, dashed, line width=0.75pt, rounded corners=2pt] (1.92, 0.10) rectangle (5.92, 3.45);
+\node[font=\scriptsize\bfseries, text=safeborder] at (3.92, 3.68) {0-Lock Safe Sleep Zone};
 
-\draw[fill=lockzone, draw=lockborder, dashed, line width=0.75pt, rounded corners=2pt] (5.98, 0.10) rectangle (8.92, 3.45);
-\node[font=\scriptsize\bfseries, text=lockborder] at (7.45, 3.68) {Lock-Held Zone (No Sleep)};
+\draw[fill=lockzone, draw=lockborder, dashed, line width=0.75pt, rounded corners=2pt] (6.14, 0.10) rectangle (9.08, 3.45);
+\node[font=\scriptsize\bfseries, text=lockborder] at (7.61, 3.68) {Lock-Held Zone (No Sleep)};
 
 % Row 1: VFS / OverlayFS
-\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.60, 2.88) {VFS \&\\\texttt{OverlayFS}};
-\node[blk, fill=privblue, draw=deepblue!70, minimum width=1.42cm] (v1) at (2.60, 2.88) {Lazy Unlazy\\Has Block Dev};
-\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=1.92cm] (v2) at (4.62, 2.88) {\bstep{182} Pre-Flush +\\Killable Sleep};
-\node[blk, fill=white, minimum width=2.62cm] (v3) at (7.45, 2.88) {Superblock Write Lock\\$\to$ Dir Lock / Journal};
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.78, 2.88) {VFS \&\\\texttt{OverlayFS}};
+\node[blk, fill=privblue, draw=deepblue!70, minimum width=1.42cm] (v1) at (2.77, 2.88) {Lazy Unlazy\\Has Block Dev};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=1.92cm] (v2) at (4.79, 2.88) {\bstep{182} Pre-Flush +\\Killable Sleep};
+\node[blk, fill=white, minimum width=2.62cm] (v3) at (7.61, 2.88) {Superblock Write Lock\\$\to$ Dir Lock / Journal};
 \draw[arr] (v1) -- (v2);
 \draw[arr] (v2) -- (v3);
 
 % Row 2: Native io_uring SQE
-\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.60, 1.74) {\texttt{io\_uring}\\Async Ring};
-\node[blk, fill=white, minimum width=2.62cm] (u1) at (7.45, 2.02) {Ring Lock Held\\\bstep{183} Query $\to$ Skip Complete};
-\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=3.55cm] (u2) at (3.75, 1.42) {Detached Soft-Timer (0 Locks) $\to$ Resume};
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.78, 1.74) {\texttt{io\_uring}\\Async Ring};
+\node[blk, fill=white, minimum width=2.62cm] (u1) at (7.61, 2.02) {Ring Lock Held\\\bstep{183} Query $\to$ Skip Complete};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=3.50cm] (u2) at (3.92, 1.42) {Detached Soft-Timer (0 Locks) $\to$ Resume};
 \draw[arr, draw=metaorange, line width=0.9pt] (u1.west) -| (u2.north);
 
 % Row 3: MAP_SHARED Fault
-\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.60, 0.60) {\texttt{mmap}\\Write Fault};
-\node[blk, fill=white, minimum width=2.62cm] (m1) at (7.45, 0.60) {Shared Write Fault\\Drop Folio \& VMA Lock};
-\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=3.55cm] (m2) at (3.75, 0.60) {\bstep{184} Sleep (0 Locks) $\to$ Fault Retry};
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.78, 0.60) {\texttt{mmap}\\Write Fault};
+\node[blk, fill=white, minimum width=2.62cm] (m1) at (7.61, 0.60) {Shared Write Fault\\Drop Folio \& VMA Lock};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=3.50cm] (m2) at (3.92, 0.60) {\bstep{184} Sleep (0 Locks) $\to$ Fault Retry};
 \draw[arr, draw=metaorange, line width=0.9pt] (m1) -- (m2);
 
 \end{tikzpicture}

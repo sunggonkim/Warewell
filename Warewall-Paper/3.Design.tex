@@ -135,12 +135,12 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
 Every active container cgroup maps to a compact, reclaimable \texttt{u16} slot ID (with FIFO-RCU recycling and parent-cgroup inheritance so spawned sub-cgroups cannot escape parent quotas).
 During background writeback (including \texttt{ext4} buffered/\texttt{iomap} writeback and unwritten-extent conversion), the worker propagates the writeback control's cgroup onto the current task before invoking metadata allocations.
 Inside \texttt{ext4/jbd2}, each \texttt{journal\_head} stores a compact 4-slot tag array (\texttt{u16[4]} = 8~B), fitting within the existing 128~B SLUB object with \textbf{0\% slab bloat}.
-When up to four containers co-dirty a shared bitmap or inode-table block, checkpoint removal (\ding{185}) splits the home-location writeback bytes across all tagged slots without taking any cgroup lock under journal list locks, preserving home-writeback telemetry strictly disjoint from journal dirty bytes.
+When up to four containers co-dirty a shared bitmap or inode-table block, checkpoint removal (\ding{185}) splits the home-writeback bytes across all tagged slots without taking any cgroup lock under journal list locks, preserving home-writeback telemetry strictly disjoint from journal dirty bytes (any fifth or later co-dirtying tenant still receives immediate dirty and commit settlement).
 The exact same two-callback contract extends across \texttt{XFS} (CIL insertion and write chains), \texttt{F2FS} (node updates, roll-forward \texttt{fsync}, checkpoints, and GC tagged separately), and \texttt{Btrfs} (delayed tree references, tree-log fast paths, ordered I/O completion, and a scalar backing-device hook for multi-device volumes).
 
 \noindent\textbf{Lockless Per-Device Settlement.}
 Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs, paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
-Sharding device state prevents saturation on one SSD from polluting admission decisions on an independent SSD, while verifier-bounded \texttt{bpf\_loop()} settlement eliminates hash-table contention and scales cleanly to 64+ concurrent cgroups.
+Sharding device state prevents saturation on one SSD from polluting admission decisions on an independent SSD, while verifier-bounded \texttt{bpf\_loop()} settlement eliminates hash-table contention and scales cleanly to 64+ concurrent cgroups (if a ring slot overflows under extreme concurrency, every participant's initial dirty debit remains intact so token safety never fails).
 
 \subsection{Programmable Policies and Write Coalescing}\label{sec:design_policies}
 
@@ -184,7 +184,7 @@ Second, when a policy returns a positive locality hint on file creation, the \te
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
 As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled.
 When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog ensures pending updates flush once \texttt{rpo\_ms} elapses.
-Crucially, to guarantee crash-atomic replacement even under volatile disk write-cache reordering, \texttt{ext4} rename pins the replaced inode's full byte range to the active journal transaction, ensuring data blocks persist strictly before the rename metadata commits.
+Crucially, to guarantee crash-atomic single-file replacement even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the replaced inode's full byte range to the active journal transaction, ensuring data blocks persist strictly before the rename metadata commits (multi-file transactional databases remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits naturally flush co-located RPO handles early without harming atomicity).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.95}

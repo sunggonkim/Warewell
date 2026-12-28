@@ -10,6 +10,6 @@ Relative to \texttt{OptFS}~\cite{chidambaram2013optfs}, \METARPO requires no cus
 Verifying under full lockdep, atomic-sleep, and RCU debugging caught four subtle concurrency bugs masked on production kernels (re-entrant sync calls inside synchronous writes and \texttt{OverlayFS} copy-up, non-RCU cgroup reads, and static-branch mutation under spinlocks), all eliminated with 12/12 passing paths and zero splats.
 Across filesystems, resolving multi-device \texttt{Btrfs} backing devices cleanly lifts \texttt{Btrfs} 1.72$\times$, while separating \texttt{F2FS} roll-forward sequences from checkpoint epochs lifts \texttt{F2FS} 4.86$\times$.
 
-\noindent\textbf{Hardware Scope.}
+\noindent\textbf{Hardware Scope and Future Extensions.}
 We validated \METAEXT on both ARM64 microSD and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe and SATA SSDs (including 2-SSD sharding, LVM \texttt{dm-thin}, 4-FS, and 30-min NVMe soak).
-Evaluating multi-socket 128-core servers and multi-day enterprise FTL steady-state soaks remains future research.
+Extending evaluation to multi-socket 128-core servers, server-grade \texttt{RocksDB}/\texttt{PostgreSQL} mixes, cycle-accurate bypass microbenchmarks, \texttt{io\_uring} linked-chain (\texttt{IOSQE\_IO\_LINK}) deferral, per-cgroup concurrency caps against multi-thread 200~ms clamp storms, and \texttt{XFS}/\texttt{F2FS} locality steering remains future research.

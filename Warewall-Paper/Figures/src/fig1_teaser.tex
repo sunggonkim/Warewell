@@ -14,11 +14,11 @@
 \begin{document}
 \begin{tikzpicture}
 \node[anchor=south, font=\scriptsize] at (4.20, 2.78) {%
-  \tikz{\draw[fill=cLinux,draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{Linux}\hspace{4pt}%
-  \tikz{\draw[fill=cIolat,postaction={pattern=dots},draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{io.latency}\hspace{4pt}%
-  \tikz{\draw[fill=cIocost,postaction={pattern=north east lines},draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{blk-iocost}\hspace{4pt}%
-  \tikz{\draw[fill=cIomax,draw=black!80] (0,0) rectangle (0.22,0.15);}~\texttt{io.max}\hspace{4pt}%
-  \tikz{\draw[fill=cMeta,draw=black!80] (0,0) rectangle (0.22,0.15);}~\textbf{\texttt{meta\_ext}}%
+  \tikz{\draw[fill=cLinux,draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{Linux}\hspace{4pt}%
+  \tikz{\draw[fill=cIolat,postaction={pattern=dots},draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{io.latency}\hspace{4pt}%
+  \tikz{\draw[fill=cIocost,postaction={pattern=north east lines},draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{blk-iocost}\hspace{4pt}%
+  \tikz{\draw[fill=cIomax,draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{io.max}\hspace{4pt}%
+  \tikz{\draw[fill=cMeta,draw=black!80] (0,0) rectangle (0.20,0.14);}~\textbf{\texttt{meta\_ext} (POSIX)}%
 };
 
 \begin{axis}[
@@ -45,13 +45,13 @@
 \addplot[ybar, bar shift=0pt, fill=cIolat, postaction={pattern=dots}, draw=black!85] coordinates {(2,168.9)};
 \addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85] coordinates {(3,167.2)};
 \addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85] coordinates {(4,397.6)};
-\addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85] coordinates {(5,577.8)};
+\addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85] coordinates {(5,573.6)};
 
 \node[font=\scriptsize, anchor=south] at (axis cs:1,163) {163};
 \node[font=\scriptsize, anchor=south] at (axis cs:2,169) {169};
 \node[font=\scriptsize, anchor=south] at (axis cs:3,167) {167};
 \node[font=\scriptsize, anchor=south] at (axis cs:4,398) {398};
-\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:5,578) {578};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:5,574) {574};
 \end{axis}
 
 \begin{axis}[
@@ -60,7 +60,7 @@
     width=4.15cm, height=3.35cm,
     ybar=0pt,
     bar width=10.5pt,
-    ymin=0, ymax=10.8,
+    ymin=0, ymax=11.0,
     ytick={0,3,6,9},
     ylabel={Host MiB/s ($\downarrow$)},
     ylabel style={font=\footnotesize, yshift=-4pt},

@@ -16,7 +16,7 @@
 \begin{tikzpicture}
 \begin{axis}[
     name=m1,
-    width=4.2cm, height=3.55cm,
+    width=4.35cm, height=3.55cm,
     ymode=log,
     ybar=0pt,
     bar width=12pt,
@@ -27,7 +27,7 @@
     yticklabel style={font=\scriptsize},
     xtick={1,2,3},
     xticklabels={Userspace,+path,\textbf{\texttt{meta\_ext}}},
-    xticklabel style={font=\scriptsize, rotate=18, anchor=east},
+    xticklabel style={font=\scriptsize, rotate=30, anchor=east},
     enlarge x limits=0.30,
     ymajorgrids=true,
     grid style={dashed, gray!40},
@@ -35,7 +35,7 @@
     title={(a) Fast-Path Overhead},
     title style={font=\scriptsize\bfseries, yshift=-3pt},
 ]
-\addplot[ybar, bar shift=0pt, fill=cUser!75, postaction={pattern=horizontal lines}, draw=black!85] coordinates {(1,7280)};
+\addplot[ybar, bar shift=0pt, fill=cUser!70, postaction={pattern=horizontal lines}, draw=black!85] coordinates {(1,7280)};
 \addplot[ybar, bar shift=0pt, fill=cUser, draw=black!85] coordinates {(2,10420)};
 \addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85] coordinates {(3,10)};
 
@@ -46,18 +46,18 @@
 
 \begin{axis}[
     name=m2,
-    at={(m1.outer east)}, anchor=outer west, xshift=0.28cm,
-    width=4.4cm, height=3.55cm,
+    at={(m1.outer east)}, anchor=outer west, xshift=0.35cm,
+    width=4.65cm, height=3.55cm,
     ybar=0pt,
-    bar width=10.5pt,
+    bar width=11pt,
     ymin=0, ymax=88,
     ytick={0,25,50,75},
     ylabel={SQLite P99 (ms, $\downarrow$)},
     ylabel style={font=\footnotesize, yshift=-4pt},
     yticklabel style={font=\scriptsize},
     xtick={1,2,3,4},
-    xticklabels={\texttt{Linux},\texttt{writebk},\texttt{FastCmt},\texttt{min\_bat}},
-    xticklabel style={font=\scriptsize, rotate=18, anchor=east},
+    xticklabels={Linux,Writebk,FastCmt,Batch15},
+    xticklabel style={font=\scriptsize, rotate=32, anchor=east},
     enlarge x limits=0.22,
     ymajorgrids=true,
     grid style={dashed, gray!40},

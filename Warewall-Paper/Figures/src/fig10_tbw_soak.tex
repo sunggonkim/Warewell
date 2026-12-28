@@ -71,7 +71,7 @@
 \node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:2,587.4) {587.4 (3.12$\times$)};
 \end{axis}
 
-% (c) 300 s Soak Cumulative Host Writes
+% (c) 300 s Soak Cumulative Host Writes (no duplicate GiB unit on bars!)
 \begin{axis}[
     name=s3,
     at={(s2.outer east)}, anchor=outer west, xshift=0.35cm,
@@ -96,8 +96,8 @@
 \addplot[ybar, bar shift=0pt, fill=cLinux, draw=black!85] coordinates {(1,2.126)};
 \addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85] coordinates {(2,1.498)};
 
-\node[font=\scriptsize, anchor=south] at (axis cs:1,2.126) {2.13 GiB};
-\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:2,1.498) {1.50 GiB};
+\node[font=\scriptsize, anchor=south] at (axis cs:1,2.126) {2.13};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:2,1.498) {1.50 (-29.5\%)};
 \end{axis}
 \end{tikzpicture}
 \end{document}
