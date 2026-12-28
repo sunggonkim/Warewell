@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>meta_ext — Interactive Kernel Storage Isolation Visualizer</title>
+<title>meta_ext — 인터랙티브 리눅스 커널 메타데이터 격리 시각화 도구</title>
 <style>
   :root {
     --bg: #0f172a;
@@ -20,10 +20,10 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
-    line-height: 1.55;
+    line-height: 1.6;
   }
   header {
     background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #431407 100%);
@@ -31,9 +31,9 @@
     padding: 28px 24px 20px;
     text-align: center;
   }
-  header h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.5px; }
+  header h1 { font-size: 1.95rem; font-weight: 800; letter-spacing: -0.5px; }
   header h1 span { color: var(--orange-light); }
-  header p { color: var(--muted); max-width: 780px; margin: 8px auto 0; font-size: 0.98rem; }
+  header p { color: var(--muted); max-width: 780px; margin: 8px auto 0; font-size: 0.96rem; }
   .tabs {
     display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
     background: #0b1220; padding: 14px 16px; border-bottom: 1px solid var(--border);
@@ -41,7 +41,7 @@
   }
   .tab-btn {
     background: var(--card); color: var(--muted); border: 1px solid var(--border);
-    padding: 9px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.92rem;
+    padding: 9px 18px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.92rem;
     transition: all 0.2s;
   }
   .tab-btn:hover { color: var(--text); border-color: var(--orange-light); }
@@ -56,9 +56,8 @@
   .card h2 { font-size: 1.25rem; margin-bottom: 8px; color: #fff; }
   .card p.sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 16px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
   .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  @media (max-width: 820px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .grid-2, .grid-4 { grid-template-columns: 1fr; } }
 
   .mode-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .mode-btn {
@@ -72,8 +71,8 @@
   .metric-box {
     background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 14px; text-align: center;
   }
-  .metric-val { font-size: 1.65rem; font-weight: 800; margin: 4px 0; }
-  .metric-lbl { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .metric-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
+  .metric-lbl { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.2px; }
   .good { color: var(--green); }
   .warn { color: #f59e0b; }
   .bad { color: var(--red); }
@@ -87,17 +86,17 @@
     background: var(--card); border: 1px solid var(--border); border-radius: 8px;
     padding: 11px 14px; margin-bottom: 10px; gap: 12px;
   }
-  .lane-title { font-weight: 700; min-width: 170px; font-size: 0.9rem; }
+  .lane-title { font-weight: 700; min-width: 175px; font-size: 0.9rem; }
   .bar-track { flex: 1; height: 14px; background: #0f172a; border-radius: 7px; overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 7px; transition: width 0.45s ease, background 0.3s; }
-  .lane-tag { font-size: 0.82rem; font-weight: 700; min-width: 115px; text-align: right; }
+  .lane-tag { font-size: 0.82rem; font-weight: 700; min-width: 130px; text-align: right; }
 
   .arch-layer {
     background: var(--card2); border: 2px solid var(--border); border-radius: 10px;
     padding: 14px 16px; margin-bottom: 12px; cursor: pointer; transition: 0.2s;
   }
   .arch-layer:hover, .arch-layer.selected { border-color: var(--orange-light); background: #2d3d56; }
-  .arch-layer h3 { font-size: 1.02rem; display: flex; justify-content: space-between; align-items: center; }
+  .arch-layer h3 { font-size: 1.0rem; display: flex; justify-content: space-between; align-items: center; }
   .badge {
     font-size: 0.72rem; padding: 3px 8px; border-radius: 99px; font-weight: 700;
     background: rgba(224,90,30,0.2); color: var(--orange-light); border: 1px solid var(--orange);
@@ -113,11 +112,11 @@
     background: #1e293b; padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; color: #fbbf24;
   }
   .detail-pane ul { margin: 10px 0 0 18px; color: #cbd5e1; font-size: 0.92rem; }
-  .detail-pane li { margin-bottom: 6px; }
+  .detail-pane li { margin-bottom: 7px; }
 
   .chart-row { display: flex; align-items: center; gap: 12px; margin-bottom: 11px; }
-  .chart-lbl { width: 175px; font-size: 0.88rem; font-weight: 600; text-align: right; color: #e2e8f0; }
-  .chart-bar-wrap { flex: 1; background: #0f172a; border-radius: 6px; height: 24px; overflow: hidden; position: relative; }
+  .chart-lbl { width: 195px; font-size: 0.88rem; font-weight: 600; text-align: right; color: #e2e8f0; }
+  .chart-bar-wrap { flex: 1; background: #0f172a; border-radius: 6px; height: 24px; overflow: hidden; }
   .chart-bar {
     height: 100%; border-radius: 6px; transition: width 0.5s ease;
     display: flex; align-items: center; padding-left: 10px; font-size: 0.8rem; font-weight: 700; color: #fff;
@@ -128,63 +127,63 @@
 <body>
 
 <header>
-  <h1><span>meta_ext</span> Interactive Kernel Visualizer</h1>
-  <p>Explore the <strong>Shared-Metadata Isolation Trilemma</strong>, inspect how <code>meta_ext</code> decouples zero-lock pre-admission from 4-FS causal charging, and browse real ARM64 &amp; x86_64 NVMe benchmarks.</p>
+  <h1><span>meta_ext</span> 인터랙티브 커널 시각화 도구</h1>
+  <p><strong>공유 메타데이터 격리 트릴레마</strong>를 직접 시뮬레이션하고, <code>meta_ext</code>의 3-Plane 커널 구조와 ARM64·x86_64 실측 벤치마크를 한눈에 탐색해 보세요.</p>
 </header>
 
 <div class="tabs">
-  <button class="tab-btn active" onclick="showTab('sim', this)">1. Live Trilemma Simulator</button>
-  <button class="tab-btn" onclick="showTab('arch', this)">2. Clickable 3-Plane Architecture</button>
-  <button class="tab-btn" onclick="showTab('bench', this)">3. Real Benchmark Explorer</button>
+  <button class="tab-btn active" onclick="showTab('sim', this)">1. 실시간 트릴레마 시뮬레이터</button>
+  <button class="tab-btn" onclick="showTab('arch', this)">2. 클릭형 3-Plane 커널 탐색기</button>
+  <button class="tab-btn" onclick="showTab('bench', this)">3. 실측 벤치마크 대시보드</button>
 </div>
 
 <main>
   <!-- TAB 1: LIVE TRILEMMA SIMULATOR -->
   <div id="tab-sim" class="panel active">
     <div class="card">
-      <h2>Interactive Shared-Metadata Isolation Simulator</h2>
-      <p class="sub">Pick a Linux storage isolation mechanism below to see what happens when a <strong>Priority-0 SQLite Database</strong> shares a flash SSD with two noisy background add-ons (<code>AtomicJSON</code> + <code>MQTTSpool</code>).</p>
+      <h2>공유 메타데이터 격리 시뮬레이터</h2>
+      <p class="sub"><strong>최우선 SQLite 데이터베이스</strong>와 시끄러운 백그라운드 앱 2개(<code>AtomicJSON</code> + <code>MQTTSpool</code>)가 같은 SSD를 쓸 때, 각 격리 기법이 어떤 결과를 내는지 눌러보세요.</p>
 
       <div class="mode-btns" id="sim-modes">
-        <button class="mode-btn active" onclick="setSim('linux', this)">Stock Linux (Unprotected)</button>
+        <button class="mode-btn active" onclick="setSim('linux', this)">기본 리눅스 (보호 없음)</button>
         <button class="mode-btn" onclick="setSim('iocost', this)">blk-iocost + flushiops</button>
         <button class="mode-btn" onclick="setSim('iomax', this)">io.max (350K + 20 wiops)</button>
-        <button class="mode-btn" onclick="setSim('postlock', this)">Post-Entry Lock Pacing</button>
-        <button class="mode-btn" onclick="setSim('userspace', this)">Userspace (seccomp)</button>
+        <button class="mode-btn" onclick="setSim('postlock', this)">락 내부 지연 (Post-Entry)</button>
+        <button class="mode-btn" onclick="setSim('userspace', this)">유저스페이스 (seccomp)</button>
         <button class="mode-btn" onclick="setSim('meta', this)">meta_ext (Strict POSIX)</button>
         <button class="mode-btn" onclick="setSim('rpo', this)">meta_ext-RPO (Bounded-RPO)</button>
       </div>
 
       <div class="grid-4">
-        <div class="metric-box"><div class="metric-lbl">SQLite Throughput</div><div id="m-tps" class="metric-val bad">162.7 TPS</div></div>
-        <div class="metric-box"><div class="metric-lbl">SQLite P99 Latency</div><div id="m-p99" class="metric-val bad">32.5 ms</div></div>
-        <div class="metric-box"><div class="metric-lbl">20 Hz Flash Writes</div><div id="m-write" class="metric-val bad">7.71 MiB/s</div></div>
-        <div class="metric-box"><div class="metric-lbl">tmpfs Overhead</div><div id="m-tmpfs" class="metric-val good">0 ns</div></div>
+        <div class="metric-box"><div class="metric-lbl">SQLite 처리량 (TPS)</div><div id="m-tps" class="metric-val bad">162.7 TPS</div></div>
+        <div class="metric-box"><div class="metric-lbl">SQLite P99 지연시간</div><div id="m-p99" class="metric-val bad">32.5 ms</div></div>
+        <div class="metric-box"><div class="metric-lbl">20 Hz 플래시 쓰기량</div><div id="m-write" class="metric-val bad">7.71 MiB/s</div></div>
+        <div class="metric-box"><div class="metric-lbl">tmpfs 호출 오버헤드</div><div id="m-tmpfs" class="metric-val good">0 ns</div></div>
       </div>
 
       <div class="flow-viz">
         <div class="lane">
           <div class="lane-title">Priority-0 SQLite WAL</div>
           <div class="bar-track"><div id="bar-db" class="bar-fill" style="width:28%;background:var(--red);"></div></div>
-          <div id="tag-db" class="lane-tag bad">Collapsed (28%)</div>
+          <div id="tag-db" class="lane-tag bad">성능 폭락 (28%)</div>
         </div>
         <div class="lane">
-          <div class="lane-title">Shared Journal (jbd2)</div>
+          <div class="lane-title">공유 저널 (jbd2)</div>
           <div class="bar-track"><div id="bar-jbd" class="bar-fill" style="width:95%;background:var(--red);"></div></div>
-          <div id="tag-jbd" class="lane-tag bad">Root Flood!</div>
+          <div id="tag-jbd" class="lane-tag bad">Root 쓰기 범람!</div>
         </div>
         <div class="lane">
-          <div class="lane-title">Lock Priority Inversion</div>
-          <div class="bar-track"><div id="bar-lck" class="bar-fill" style="width:15%;background:var(--green);"></div></div>
-          <div id="tag-lck" class="lane-tag good">None</div>
+          <div class="lane-title">락 우선순위 역전</div>
+          <div class="bar-track"><div id="bar-lck" class="bar-fill" style="width:10%;background:var(--green);"></div></div>
+          <div id="tag-lck" class="lane-tag good">없음</div>
         </div>
         <div class="lane">
-          <div class="lane-title">Background Progress</div>
+          <div class="lane-title">백그라운드 작업 진척</div>
           <div class="bar-track"><div id="bar-bg" class="bar-fill" style="width:100%;background:#64748b;"></div></div>
-          <div id="tag-bg" class="lane-tag">Uncapped Storm</div>
+          <div id="tag-bg" class="lane-tag">무제한 폭주</div>
         </div>
         <div id="sim-explain" style="margin-top:14px;padding:12px 14px;background:#1e293b;border-left:4px solid var(--red);border-radius:6px;font-size:0.93rem;">
-          <strong>What went wrong:</strong> Both noisy add-ons flood the shared <code>jbd2</code> journal with small atomic renames and <code>fsync()</code> calls. SQLite waits behind dozens of background barriers, collapsing throughput to 162.7 TPS and burning 7.71 MiB/s of flash wear.
+          <strong>왜 문제가 생겼나요?</strong> 두 백그라운드 앱이 작은 파일의 <code>rename</code>과 <code>fsync()</code>를 쏟아내면서 공유 <code>jbd2</code> 저널을 포화시켰습니다. SQLite가 수십 개의 배리어 뒤에 밀려 162.7 TPS로 주저앉고 초당 7.71 MiB/s의 플래시 마모가 발생합니다.
         </div>
       </div>
     </div>
@@ -195,31 +194,31 @@
     <div class="grid-2">
       <div>
         <div class="arch-layer selected" onclick="selectLayer('p1', this)">
-          <h3>Plane 1: Zero-Lock Pre-Admission <span class="badge">660 LOC</span></h3>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">VFS (28 sites), OverlayFS copy-up, io_uring detached soft-timer, mmap fault retry, &lt;10 ns tmpfs bypass.</p>
+          <h3>Plane 1: 락 없는 사전 진입 제어 <span class="badge">660 LOC</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">VFS (28개 지점), OverlayFS copy-up, io_uring 분리형 소프트 타이머, mmap 폴트 재시도, &lt;10 ns tmpfs 우회.</p>
         </div>
         <div class="arch-layer" onclick="selectLayer('p3', this)">
-          <h3>Plane 3: Programmable eBPF struct_ops <span class="badge blue">1,232 + 1,698 LOC</span></h3>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">4-callback ABI, 6 hot-swappable policies, 136 KiB lockless tx ring, 256-slot per-device sharding.</p>
+          <h3>Plane 3: eBPF struct_ops 정책 엔진 <span class="badge blue">1,232 + 1,698 LOC</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">4-콜백 계약, 무중단 교체 6종 정책, 136 KiB 락프리 트랜잭션 링, 256-슬롯 장치별 샤딩.</p>
         </div>
         <div class="arch-layer" onclick="selectLayer('p2', this)">
-          <h3>Plane 2: 4-FS Cross-Context Causal Charging <span class="badge green">448 LOC</span></h3>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">ext4/jbd2 (0% slab bloat 128 B tag), XFS CIL, F2FS roll-forward/CP/GC, Btrfs tree-log + kworker delalloc.</p>
+          <h3>Plane 2: 4-FS 교차 컨텍스트 원인 과금 <span class="badge green">448 LOC</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">ext4/jbd2 (슬랩 증가 0% 128 B 태그), XFS CIL, F2FS 롤포워드/CP/GC, Btrfs 트리로그 + kworker 지연할당.</p>
         </div>
         <div class="arch-layer" onclick="selectLayer('wear', this)">
-          <h3>Two-Tier Physical Flash Wear Reduction <span class="badge">POSIX &amp; RPO</span></h3>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">Strict-POSIX G_coal block-group locality (-34.6% to -41.5%) + Opt-in bounded-RPO ordered flush coalescing (12.0x).</p>
+          <h3>2단계 물리 플래시 마모(TBW) 절감 <span class="badge">POSIX &amp; RPO</span></h3>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:4px;">Strict-POSIX G_coal 블록그룹 지역성 (-34.6%~-41.5%) + 옵트인 Bounded-RPO 플러시 병합 (12.0배).</p>
         </div>
       </div>
 
       <div class="detail-pane" id="arch-detail">
-        <h3>Plane 1: Zero-Lock Pre-Admission</h3>
-        <p style="font-size:0.92rem;color:#cbd5e1;">Enforces all admission delays <strong>strictly before</strong> acquiring superblock write counters, directory mutexes, folio locks, journal handles, or <code>io_uring</code> ring locks.</p>
+        <h3>Plane 1: 락 없는 사전 진입 제어 (Zero-Lock Pre-Admission)</h3>
+        <p style="font-size:0.92rem;color:#cbd5e1;">슈퍼블록 쓰기 카운터, 디렉터리 뮤텍스, 폴리오 락, 저널 핸들, <code>io_uring</code> 링 락을 잡기 <strong>직전</strong>에만 진입 지연을 적용합니다.</p>
         <ul>
-          <li><strong>Fast Bypass (&lt;10 ns):</strong> Checks <code>static_branch</code> + <code>meta_ext_backing_dev(sb)</code> so <code>tmpfs</code>, <code>procfs</code>, and pipes never invoke BPF.</li>
-          <li><strong>OverlayFS Safe:</strong> Resolves upper-layer device safely (NULL-safe for RO overlays) and gates <code>copy_up</code> at 0-lock <code>ovl_open</code> / <code>setattr</code> (-96.9% storm).</li>
-          <li><strong>Non-Blocking io_uring:</strong> Uses a detached <code>kmem_cache</code> soft-<code>hrtimer</code> inside a disjoint union (<code>io_kiocb</code> stays 256 B, 0% bloat), keeping co-running reads at <strong>29.6 µs P99</strong>.</li>
-          <li><strong>Verified Safe:</strong> <strong>12/12 PASS</strong> under <code>CONFIG_PROVE_LOCKING=y + CONFIG_DEBUG_ATOMIC_SLEEP=y + CONFIG_PROVE_RCU=y</code> with 0 splats!</li>
+          <li><strong>초고속 우회 (&lt;10 ns):</strong> <code>static_branch</code>와 <code>meta_ext_backing_dev(sb)</code>만 검사해 <code>tmpfs</code>, <code>procfs</code>, 파이프는 eBPF를 아예 호출하지 않습니다.</li>
+          <li><strong>OverlayFS 안전 지원:</strong> 읽기 전용 오버레이에서도 안전한 상단 장치 해석 + 0-락 <code>ovl_open</code>/<code>setattr</code>에서 <code>copy_up</code> 폭풍을 <strong>96.9%</strong> 차단합니다.</li>
+          <li><strong>비차단 io_uring:</strong> 기존 <code>union</code>을 재활용(<code>io_kiocb</code> 256 B 유지, 메모리 증가 0%)하고 분리형 소프트 <code>hrtimer</code>로 지연해, 함께 도는 <code>READ</code>를 <strong>29.6 µs P99</strong>로 지킵니다.</li>
+          <li><strong>커널 락 안전성 증명:</strong> <code>CONFIG_PROVE_LOCKING=y + CONFIG_DEBUG_ATOMIC_SLEEP=y + CONFIG_PROVE_RCU=y</code>에서 <strong>12/12 경로 경고 0건 통과!</strong></li>
         </ul>
       </div>
     </div>
@@ -228,14 +227,14 @@
   <!-- TAB 3: REAL BENCHMARK EXPLORER -->
   <div id="tab-bench" class="panel">
     <div class="card">
-      <h2>Real Hardware Benchmark Explorer (ARM64 microSD &amp; x86_64 PCIe Gen4 NVMe)</h2>
-      <p class="sub">All numbers below are directly from our verified bare-metal JSON result logs.</p>
+      <h2>실측 하드웨어 벤치마크 탐색기 (ARM64 microSD &amp; x86_64 PCIe Gen4 NVMe)</h2>
+      <p class="sub">아래 모든 수치는 베어메탈 실측 JSON 로그에서 직접 가져온 값입니다.</p>
       <div class="mode-btns" id="bench-modes">
-        <button class="mode-btn active" onclick="setBench('sat', this)">ARM64 Saturated SQLite</button>
-        <button class="mode-btn" onclick="setBench('4fs', this)">4-Filesystem Speedup</button>
+        <button class="mode-btn active" onclick="setBench('sat', this)">ARM64 포화 SQLite</button>
+        <button class="mode-btn" onclick="setBench('4fs', this)">4대 파일시스템 가속</button>
         <button class="mode-btn" onclick="setBench('nvme', this)">x86_64 Gen4 NVMe &amp; dm-thin</button>
-        <button class="mode-btn" onclick="setBench('tbw', this)">Open-Loop Flash Wear (KiB/op)</button>
-        <button class="mode-btn" onclick="setBench('ablation', this)">Causal Ablations &amp; Special Policies</button>
+        <button class="mode-btn" onclick="setBench('tbw', this)">오픈루프 플래시 마모 (KiB/op)</button>
+        <button class="mode-btn" onclick="setBench('ablation', this)">인과 절제 &amp; 특수 정책</button>
       </div>
       <div id="bench-chart" style="margin-top:16px;"></div>
       <div id="bench-note" style="margin-top:14px;color:var(--muted);font-size:0.9rem;"></div>
@@ -254,52 +253,52 @@ function showTab(id, btn) {
 const SIM = {
   linux: {
     tps: ["162.7 TPS", "bad"], p99: ["32.5 ms", "bad"], wr: ["7.71 MiB/s", "bad"], tmp: ["0 ns", "good"],
-    db: [28, "var(--red)", "Collapsed (28%)"], jbd: [95, "var(--red)", "Root Flood!"],
-    lck: [10, "var(--green)", "None"], bg: [100, "#64748b", "Uncapped Storm"],
+    db: [28, "var(--red)", "성능 폭락 (28%)"], jbd: [95, "var(--red)", "Root 쓰기 범람!"],
+    lck: [10, "var(--green)", "없음"], bg: [100, "#64748b", "무제한 폭주"],
     border: "var(--red)",
-    text: "<strong>What went wrong:</strong> Both noisy add-ons flood the shared <code>jbd2</code> journal with small atomic renames and <code>fsync()</code> calls. SQLite waits behind dozens of background barriers, collapsing throughput to 162.7 TPS and burning 7.71 MiB/s of flash wear."
+    text: "<strong>왜 문제가 생겼나요?</strong> 두 백그라운드 앱이 작은 파일의 <code>rename</code>과 <code>fsync()</code>를 쏟아내면서 공유 <code>jbd2</code> 저널을 포화시켰습니다. SQLite가 수십 개의 배리어 뒤에 밀려 162.7 TPS로 주저앉고 초당 7.71 MiB/s의 플래시 마모가 발생합니다."
   },
   iocost: {
     tps: ["167.2 TPS", "bad"], p99: ["19.5 ms", "bad"], wr: ["8.17 MiB/s", "bad"], tmp: ["0 ns", "good"],
-    db: [29, "var(--red)", "Still Collapsed!"], jbd: [96, "var(--red)", "Blind to Root jbd2"],
-    lck: [10, "var(--green)", "None"], bg: [98, "#3b82f6", "Evades Quota"],
+    db: [29, "var(--red)", "여전히 폭락!"], jbd: [96, "var(--red)", "Root jbd2 감지 불가"],
+    lck: [10, "var(--green)", "없음"], bg: [98, "#3b82f6", "할당량 우회"],
     border: "var(--red)",
-    text: "<strong>Horn 1 (Block-Layer Blindness):</strong> Even with upstream <code>flushiops</code> calibrated, shared <code>jbd2</code> commits and barriers execute in the <strong>root cgroup</strong>. <code>blk-iocost</code> cannot see which container caused them, leaking 8.17 MiB/s."
+    text: "<strong>한계 1 (블록 계층의 맹점):</strong> 최신 <code>flushiops</code> 파라미터를 수동 보정해도 공유 <code>jbd2</code> 커밋과 배리어는 <strong>루트 cgroup</strong>으로 실행됩니다. <code>blk-iocost</code>는 범인을 찾지 못하고 8.17 MiB/s를 그대로 흘려보냅니다."
   },
   iomax: {
     tps: ["397.6 TPS", "warn"], p99: ["11.5 ms", "warn"], wr: ["2.95 MiB/s", "warn"], tmp: ["0 ns", "good"],
-    db: [68, "#f59e0b", "Partial (68%)"], jbd: [58, "#f59e0b", "Metadata Leaks"],
-    lck: [10, "var(--green)", "None"], bg: [25, "#1e3a8a", "Data-Page Capped"],
+    db: [68, "#f59e0b", "부분 회복 (68%)"], jbd: [58, "#f59e0b", "메타데이터 누수"],
+    lck: [10, "var(--green)", "없음"], bg: [25, "#1e3a8a", "데이터 페이지만 제한"],
     border: "#f59e0b",
-    text: "<strong>Partial Relief Only:</strong> <code>io.max</code> slows down data pages, but has <strong>zero effect</strong> on 0-byte metadata storms (<code>ZeroXattr</code>: 156.9 TPS) and crushes intra-container DBs (2.24 TPS) when WAL and compaction share a cgroup."
+    text: "<strong>부분 효과 및 치명적 사각지대:</strong> <code>io.max</code>는 데이터 페이지만 막기 때문에, 0바이트 메타데이터 폭풍(<code>ZeroXattr</code>: 156.9 TPS)에는 <strong>효과가 0</strong>이며, 같은 컨테이너 내부의 DB와 Compaction을 구분하지 못해 DB가 2.24 TPS로 무너집니다."
   },
   postlock: {
     tps: ["20.1 TPS", "bad"], p99: ["105.1 ms", "bad"], wr: ["3.10 MiB/s", "warn"], tmp: ["0 ns", "good"],
-    db: [4, "var(--red)", "FROZEN (23x worse!)"], jbd: [100, "var(--red)", "Transaction Blocked"],
-    lck: [100, "var(--red)", "SEVERE INVERSION!"], bg: [8, "var(--red)", "Holds Open Handle"],
+    db: [4, "var(--red)", "완전 정지 (23배 악화!)"], jbd: [100, "var(--red)", "트랜잭션 교착"],
+    lck: [100, "var(--red)", "심각한 우선순위 역전!"], bg: [8, "var(--red)", "저널 핸들 점유 중"],
     border: "var(--red)",
-    text: "<strong>Horn 2 (Lock Priority Inversion):</strong> Delaying a noisy add-on for 15 ms <em>after</em> it enters a <code>jbd2</code> transaction handle prevents <code>jbd2</code> from closing the transaction — freezing Priority-0 SQLite at 20.1 TPS (105.1 ms P99)!"
+    text: "<strong>한계 2 (락 우선순위 역전):</strong> 시끄러운 앱이 <code>jbd2</code> 저널 핸들을 잡은 <em>뒤에</em> 15 ms 재우면, <code>jbd2</code>가 트랜잭션을 닫지 못해 최우선 SQLite가 20.1 TPS (P99 105.1 ms)로 얼어붙습니다!"
   },
   userspace: {
     tps: ["~410 TPS", "warn"], p99: ["10.8 ms", "warn"], wr: ["1.80 MiB/s", "warn"], tmp: ["7,280 ns!", "bad"],
-    db: [71, "#f59e0b", "OK on Slow SD"], jbd: [35, "#7c3aed", "Misses io_uring/kw"],
-    lck: [10, "var(--green)", "None"], bg: [20, "#7c3aed", "IPC Bottlenecked"],
+    db: [71, "#f59e0b", "저속 SD에서만 동작"], jbd: [35, "#7c3aed", "io_uring/kworker 누락"],
+    lck: [10, "var(--green)", "없음"], bg: [20, "#7c3aed", "IPC 병목"],
     border: "#7c3aed",
-    text: "<strong>Horn 3 (Userspace IPC Cliff):</strong> <code>seccomp_unotify</code> avoids kernel locks, but traps every syscall into userspace (7,280–10,420 ns RTT), crushing <code>tmpfs</code> and fast NVMe, while completely missing <code>io_uring</code> rings and <code>kworker</code> delayed allocation."
+    text: "<strong>한계 3 (유저스페이스 IPC 절벽):</strong> <code>seccomp_unotify</code>는 커널 락을 피하지만 매 시스템 콜마다 7,280~10,420 ns의 IPC 비용이 들어 <code>tmpfs</code>와 고속 NVMe를 망가뜨리고, <code>io_uring</code>과 <code>kworker</code>를 놓칩니다."
   },
   meta: {
     tps: ["573.6 TPS", "good"], p99: ["6.86 ms", "good"], wr: ["0.96 MiB/s", "good"], tmp: ["<10 ns", "good"],
-    db: [99, "var(--green)", "3.53x Full Speed!"], jbd: [22, "var(--green)", "Clean & Attributed"],
-    lck: [0, "var(--green)", "0 Locks Held"], bg: [30, "var(--orange)", "Paced + G_coal"],
+    db: [99, "var(--green)", "3.53배 완전 회복!"], jbd: [22, "var(--green)", "정확한 원인 과금"],
+    lck: [0, "var(--green)", "락 점유 0개"], bg: [30, "var(--orange)", "안전 대기 + G_coal"],
     border: "var(--green)",
-    text: "<strong>meta_ext (Strict POSIX):</strong> Priority-0 SQLite bypasses with 0 delay (573.6 TPS, 6.86 ms P99). Background add-ons wait <em>outside</em> all locks, every <code>jbd2</code> &amp; <code>kworker</code> byte is charged causally, and 20 Hz flash writes drop <strong>87.6%</strong> (to 0.96 MiB/s)!"
+    text: "<strong>meta_ext (Strict POSIX):</strong> 최우선 SQLite는 지연 0 ms로 통과(573.6 TPS, P99 6.86 ms)합니다. 백그라운드 앱은 <em>락 바깥</em>에서 대기하고 모든 <code>jbd2</code>·<code>kworker</code> 바이트가 정확히 과금되어, 20 Hz 플래시 쓰기가 <strong>87.6% 감소(0.96 MiB/s)</strong>합니다!"
   },
   rpo: {
     tps: ["577.8 TPS", "good"], p99: ["6.31 ms", "good"], wr: ["0.98 MiB/s", "good"], tmp: ["<10 ns", "good"],
-    db: [100, "var(--green)", "3.55x Peak Speed!"], jbd: [12, "var(--green)", "12x Fewer Barriers"],
-    lck: [0, "var(--green)", "0 Locks Held"], bg: [85, "var(--orange)", "41.4 ops/s (8.5x!)"],
+    db: [100, "var(--green)", "3.55배 최고 성능!"], jbd: [12, "var(--green)", "배리어 12배 절감"],
+    lck: [0, "var(--green)", "락 점유 0개"], bg: [85, "var(--orange)", "41.4 ops/s (8.5배!)"],
     border: "var(--orange)",
-    text: "<strong>meta_ext-RPO (Opt-In Bounded-RPO):</strong> Decouples data ordering from barrier frequency for opted-in add-ons while pinning renamed inodes for crash atomicity (1,000/1,000 <code>dm-log-writes</code> PASS). Achieves <strong>577.8 TPS</strong> AND <strong>41.4 bg ops/s</strong> (refuting starvation) with up to <strong>12.0x</strong> less open-loop TBW!"
+    text: "<strong>meta_ext-RPO (옵트인 Bounded-RPO):</strong> 옵트인된 백그라운드 앱의 데이터 순서 보장과 플러시 빈도를 분리하고, <code>rename</code> 아이노드 고정으로 1,000/1,000 크래시 안전성을 검증했습니다. <strong>577.8 TPS</strong>와 <strong>41.4 bg ops/s</strong>를 동시에 달성하며 오픈루프 TBW를 최대 <strong>12.0배</strong> 절감합니다!"
   }
 };
 
@@ -321,34 +320,34 @@ function setSim(k, btn) {
 }
 
 const LAYERS = {
-  p1: `<h3>Plane 1: Zero-Lock Pre-Admission</h3>
-    <p style="font-size:0.92rem;color:#cbd5e1;">Enforces all admission delays <strong>strictly before</strong> acquiring superblock write counters, directory mutexes, folio locks, journal handles, or <code>io_uring</code> ring locks.</p>
+  p1: `<h3>Plane 1: 락 없는 사전 진입 제어 (Zero-Lock Pre-Admission)</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">슈퍼블록 쓰기 카운터, 디렉터리 뮤텍스, 폴리오 락, 저널 핸들, <code>io_uring</code> 링 락을 잡기 <strong>직전</strong>에만 진입 지연을 적용합니다.</p>
     <ul>
-      <li><strong>Fast Bypass (&lt;10 ns):</strong> Checks <code>static_branch</code> + <code>meta_ext_backing_dev(sb)</code> so <code>tmpfs</code>, <code>procfs</code>, and pipes never invoke BPF.</li>
-      <li><strong>OverlayFS Safe:</strong> Resolves upper-layer device safely (NULL-safe for RO overlays) and gates <code>copy_up</code> at 0-lock <code>ovl_open</code> / <code>setattr</code> (-96.9% storm).</li>
-      <li><strong>Non-Blocking io_uring:</strong> Detached <code>kmem_cache</code> soft-<code>hrtimer</code> inside a disjoint union (<code>io_kiocb</code> stays 256 B, 0% bloat), keeping co-running reads at <strong>29.6 µs P99</strong>.</li>
-      <li><strong>Verified Safe:</strong> <strong>12/12 PASS</strong> under <code>CONFIG_PROVE_LOCKING=y + CONFIG_DEBUG_ATOMIC_SLEEP=y + CONFIG_PROVE_RCU=y</code> with 0 splats!</li>
+      <li><strong>초고속 우회 (&lt;10 ns):</strong> <code>static_branch</code>와 <code>meta_ext_backing_dev(sb)</code>만 검사해 <code>tmpfs</code>, <code>procfs</code>, 파이프는 eBPF를 아예 호출하지 않습니다.</li>
+      <li><strong>OverlayFS 안전 지원:</strong> 읽기 전용 오버레이에서도 안전한 상단 장치 해석 + 0-락 <code>ovl_open</code>/<code>setattr</code>에서 <code>copy_up</code> 폭풍을 <strong>96.9%</strong> 차단합니다.</li>
+      <li><strong>비차단 io_uring:</strong> 기존 <code>union</code>을 재활용(<code>io_kiocb</code> 256 B 유지, 메모리 증가 0%)하고 분리형 소프트 <code>hrtimer</code>로 지연해, 함께 도는 <code>READ</code>를 <strong>29.6 µs P99</strong>로 지킵니다.</li>
+      <li><strong>커널 락 안전성 증명:</strong> <code>CONFIG_PROVE_LOCKING=y + CONFIG_DEBUG_ATOMIC_SLEEP=y + CONFIG_PROVE_RCU=y</code>에서 <strong>12/12 경로 경고 0건 통과!</strong></li>
     </ul>`,
-  p3: `<h3>Plane 3: Programmable eBPF struct_ops Policy Engine</h3>
-    <p style="font-size:0.92rem;color:#cbd5e1;">Exposes a minimal 4-callback interface (<code>admit</code>, <code>charge_dirty</code>, <code>charge_commit</code>, <code>slot_release</code>) with atomic <code>BPF_LINK_UPDATE</code> hot-swap.</p>
+  p3: `<h3>Plane 3: 프로그래밍 가능한 eBPF struct_ops 정책 엔진</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">단 4개의 콜백(<code>admit</code>, <code>charge_dirty</code>, <code>charge_commit</code>, <code>slot_release</code>)으로 정책을 작성하고 <code>BPF_LINK_UPDATE</code>로 무중단 교체합니다.</p>
     <ul>
-      <li><strong>Lockless Scaling:</strong> 2-level <code>u16</code> slot arrays + 136 KiB transaction ring (256 tx × 64 CAS participants) + 256-slot per-device sharding (eliminates -50.9% 2-SSD crosstalk down to -2.5%).</li>
-      <li><strong>Reclaimable Slots + Inheritance:</strong> 10,000/10,000 ephemeral cgroups reclaimed in 3.98 s (0 leaks); ancestor inheritance stops child-cgroup escape by 97.0%.</li>
-      <li><strong>6 Policies Included:</strong> <code>meta_ext</code> (TailGuard), <code>meta_ext-Auto</code> (zero-tuning AIMD), <code>meta_ext-RPO</code> (WearBudget), <code>ElasticFair</code>, <code>AppAware</code>, and <code>SyncShield</code>.</li>
+      <li><strong>락프리 확장성:</strong> 2단계 <code>u16</code> 슬롯 배열 + 136 KiB 트랜잭션 링(256 tx × 64 CAS 참여자) + 256-슬롯 장치별 샤딩(2-SSD 간섭 -50.9% → -2.5% 해결).</li>
+      <li><strong>슬롯 자동 회수 &amp; 상속:</strong> 10,000개 단명 cgroup을 3.98초 만에 누수 0건으로 회수하고, 부모 할당량 상속으로 자식 cgroup 탈출을 97.0% 차단합니다.</li>
+      <li><strong>6종 정책 제공:</strong> <code>meta_ext</code>(TailGuard), <code>meta_ext-Auto</code>(무튜닝 AIMD), <code>meta_ext-RPO</code>(WearBudget), <code>ElasticFair</code>, <code>AppAware</code>, <code>SyncShield</code>.</li>
     </ul>`,
-  p2: `<h3>Plane 2: 4-Filesystem Cross-Context Causal Charging</h3>
-    <p style="font-size:0.92rem;color:#cbd5e1;">Lightweight, non-blocking O(1) RCU hooks across <code>ext4/jbd2</code>, <code>XFS</code>, <code>F2FS</code>, and <code>Btrfs</code> propagate container identity across async workers without altering on-disk formats.</p>
+  p2: `<h3>Plane 2: 4대 파일시스템 교차 컨텍스트 원인 과금</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">온디스크 포맷을 전혀 바꾸지 않고, <code>ext4/jbd2</code>, <code>XFS</code>, <code>F2FS</code>, <code>Btrfs</code>의 비동기 워커까지 $O(1)$ RCU 훅으로 정확히 추적합니다.</p>
     <ul>
-      <li><strong>0% Slab Bloat:</strong> Stores <code>u16 b_meta_slots[4]</code> (8 B) inside <code>struct journal_head</code> (stays 128 B!), splitting shared bitmap/inode-table checkpoint writes across up to 4 co-dirtying tenants.</li>
-      <li><strong>kworker Delayed Allocation:</strong> Propagates <code>wbc->wb->blkcg</code> into <code>ext4_do_writepages</code>, <code>ext4_iomap_writepages</code>, and <code>ext4_end_io_rsv_work</code> (0% cross-tenant pollution).</li>
-      <li><strong>4-FS Generality:</strong> Identical BPF binary lifts SQLite <strong>2.45x</strong> on ext4, <strong>1.55x</strong> on XFS, <strong>4.86x</strong> on F2FS, and <strong>1.72x</strong> on Btrfs.</li>
+      <li><strong>슬랩 메모리 증가 0%:</strong> <code>struct journal_head</code> 안에 <code>u16 b_meta_slots[4]</code>(8 B)를 넣어 128 B 크기를 유지하며, 최대 4개 컨테이너가 공유하는 체크포인트 블록 비용을 공정 분할합니다.</li>
+      <li><strong>kworker 지연 할당 복원:</strong> <code>wbc->wb->blkcg</code>를 <code>ext4_do_writepages</code>, <code>ext4_iomap_writepages</code>, <code>ext4_end_io_rsv_work</code>로 전파해 교차 오염 0%를 달성했습니다.</li>
+      <li><strong>4-FS 일반화:</strong> 동일한 eBPF 바이너리로 ext4 <strong>2.45배</strong>, XFS <strong>1.55배</strong>, F2FS <strong>4.86배</strong>, Btrfs <strong>1.72배</strong> 성능 향상을 입증했습니다.</li>
     </ul>`,
-  wear: `<h3>Two-Tier Physical Flash Wear (TBW) Reduction</h3>
-    <p style="font-size:0.92rem;color:#cbd5e1;">Solves the open-loop TBW paradox where rate pacing alone still flushes 100% of offered updates.</p>
+  wear: `<h3>2단계 물리 플래시 마모(TBW) 절감</h3>
+    <p style="font-size:0.92rem;color:#cbd5e1;">단순 속도 제한만으로는 총 쓰기량(KiB/op)이 줄지 않는 오픈루프 역설을 근본적으로 해결합니다.</p>
     <ul>
-      <li><strong>Strict-POSIX G_coal Locality:</strong> Steers concurrent background allocations in <code>ialloc.c</code> / <code>mballoc.c</code> into a shared coalesce block group, cutting physical TBW by <strong>34.6%–41.5%</strong> with 0-RPO durability.</li>
-      <li><strong>Opt-In Bounded-RPO (meta_ext-RPO):</strong> Adapts OptFS ordering-durability decoupling per cgroup on <code>data=ordered</code> mounts, pinning renamed inodes via <code>jbd2_journal_inode_ranged_write</code>.</li>
-      <li><strong>Crash-Safety Proof:</strong> <strong>6.62x–12.02x</strong> physical TBW reduction with <strong>1,000/1,000</strong> adversarial <code>dm-log-writes</code> crash replays passing <code>e2fsck -fn</code> and JSON integrity checks.</li>
+      <li><strong>Strict-POSIX G_coal 지역성:</strong> <code>ialloc.c</code>/<code>mballoc.c</code>에서 동시 백그라운드 할당을 공유 블록 그룹으로 모아 POSIX 영속성을 100% 지키면서 물리 TBW를 <strong>34.6%~41.5%</strong> 절감합니다.</li>
+      <li><strong>옵트인 Bounded-RPO (meta_ext-RPO):</strong> OptFS의 순서-영속성 분리를 컨테이너 단위로 선택 적용하고, <code>ext4_rename()</code>에서 <code>jbd2_journal_inode_ranged_write</code>로 데이터 순서를 고정합니다.</li>
+      <li><strong>크래시 안전성 증명:</strong> 물리 TBW를 <strong>6.62~12.02배</strong> 줄이면서 <strong>1,000/1,000회</strong> 적대적 <code>dm-log-writes</code> 크래시 리플레이를 0 오류로 통과했습니다.</li>
     </ul>`
 };
 
@@ -360,56 +359,56 @@ function selectLayer(k, el) {
 
 const BENCHES = {
   sat: {
-    note: "45 s saturated 4-tenant SQLite WAL + AtomicJSON + MQTTSpool on physical microSD flash (higher TPS is better).",
+    note: "실제 microSD 플래시 45초 포화 4-컨테이너 SQLite WAL + AtomicJSON + MQTTSpool (TPS가 높을수록 우수).",
     rows: [
-      ["Linux (Unprotected)", 162.7, 600, "#334155", "162.7 TPS (32.5 ms P99)"],
-      ["io.latency + blk-wbt", 168.9, 600, "#60a5fa", "168.9 TPS (20.3 ms P99)"],
-      ["blk-iocost + flushiops", 167.2, 600, "#3b82f6", "167.2 TPS (19.5 ms P99)"],
-      ["io.max (350K + 20 wiops)", 397.6, 600, "#1e3a8a", "397.6 TPS (11.5 ms P99)"],
-      ["meta_ext (TailGuard)", 495.6, 600, "#e05a1e", "495.6 TPS (6.96 ms P99, 3.05x)"],
-      ["meta_ext (Wear POSIX)", 573.6, 600, "#f59e0b", "573.6 TPS (6.86 ms P99, 3.53x)"],
-      ["meta_ext-RPO (1 s)", 577.8, 600, "#b83a08", "577.8 TPS (6.31 ms P99, 41.4 bg/s!)"]
+      ["기본 리눅스 (보호 없음)", 162.7, 600, "#334155", "162.7 TPS (P99 32.5 ms)"],
+      ["io.latency + blk-wbt", 168.9, 600, "#60a5fa", "168.9 TPS (P99 20.3 ms)"],
+      ["blk-iocost + flushiops", 167.2, 600, "#3b82f6", "167.2 TPS (P99 19.5 ms)"],
+      ["io.max (350K + 20 wiops)", 397.6, 600, "#1e3a8a", "397.6 TPS (P99 11.5 ms)"],
+      ["meta_ext (TailGuard)", 495.6, 600, "#e05a1e", "495.6 TPS (P99 6.96 ms, 3.05배)"],
+      ["meta_ext (Wear POSIX)", 573.6, 600, "#f59e0b", "573.6 TPS (P99 6.86 ms, 3.53배)"],
+      ["meta_ext-RPO (1초 RPO)", 577.8, 600, "#b83a08", "577.8 TPS (P99 6.31 ms, 백그라운드 41.4/s!)"]
     ]
   },
   "4fs": {
-    note: "Identical meta_ext TailGuard eBPF binary across 4 filesystems (n=3 x 15 s, O_DIRECT flash image).",
+    note: "단일 meta_ext TailGuard eBPF 바이너리로 4개 파일시스템 모두 가속 (n=3 × 15초, O_DIRECT 플래시 이미지).",
     rows: [
-      ["ext4 (Unprot -> meta_ext)", 175.8, 200, "#e05a1e", "71.9 -> 175.8 TPS (2.45x)"],
-      ["XFS (Unprot -> meta_ext)", 173.1, 200, "#0d9488", "111.9 -> 173.1 TPS (1.55x)"],
-      ["F2FS (Unprot -> meta_ext)", 163.1, 200, "#3b82f6", "33.6 -> 163.1 TPS (4.86x!)"],
-      ["Btrfs (Unprot -> meta_ext)", 49.0, 200, "#8b5cf6", "28.5 -> 49.0 TPS (1.72x)"]
+      ["ext4 (기본 → meta_ext)", 175.8, 200, "#e05a1e", "71.9 → 175.8 TPS (2.45배)"],
+      ["XFS (기본 → meta_ext)", 173.1, 200, "#0d9488", "111.9 → 173.1 TPS (1.55배)"],
+      ["F2FS (기본 → meta_ext)", 163.1, 200, "#3b82f6", "33.6 → 163.1 TPS (4.86배!)"],
+      ["Btrfs (기본 → meta_ext)", 49.0, 200, "#8b5cf6", "28.5 → 49.0 TPS (1.72배)"]
     ]
   },
   nvme: {
-    note: "Bare-metal 24-thread x86_64 Intel i9-12900K + Samsung PM9A1 PCIe Gen4 NVMe.",
+    note: "베어메탈 24스레드 x86_64 Intel i9-12900K + Samsung PM9A1 PCIe Gen4 NVMe.",
     rows: [
-      ["Unprotected NVMe", 214.1, 500, "#334155", "214.1 TPS"],
-      ["4x LVM dm-thin (4x DRAM)", 213.3, 500, "#64748b", "213.3 TPS (16.6 ms P99, 4x RAM)"],
-      ["io.max (wiops=20)", 384.1, 500, "#1e3a8a", "384.1 TPS (7.79 ms P99)"],
-      ["meta_ext-Auto (Zero-Tune)", 433.1, 500, "#d97706", "433.1 TPS (4.88 ms P99, 2.02x)"],
-      ["meta_ext-RPO vs dm-thin", 455.2, 500, "#b83a08", "455.2 TPS (4.36 ms, 2.13x, 4x less DRAM)"]
+      ["보호 없는 NVMe", 214.1, 500, "#334155", "214.1 TPS"],
+      ["4× LVM dm-thin (DRAM 4배)", 213.3, 500, "#64748b", "213.3 TPS (P99 16.6 ms, 메모리 4배)"],
+      ["io.max (wiops=20)", 384.1, 500, "#1e3a8a", "384.1 TPS (P99 7.79 ms)"],
+      ["meta_ext-Auto (무튜닝)", 433.1, 500, "#d97706", "433.1 TPS (P99 4.88 ms, 2.02배)"],
+      ["meta_ext-RPO vs dm-thin", 455.2, 500, "#b83a08", "455.2 TPS (P99 4.36 ms, 2.13배, DRAM 4배 절감)"]
     ]
   },
   tbw: {
-    note: "Open-loop 100% completion physical flash written per operation (LOWER KiB/op is better!).",
+    note: "오픈루프 100% 완료 기준 작업당 물리 플래시 쓰기량 (KiB/op가 낮을수록 플래시 수명에 유리!).",
     rows: [
-      ["Linux (M=4 writers)", 49.07, 90, "#334155", "49.07 KiB/op"],
-      ["meta_ext Strict POSIX (G_coal)", 32.09, 90, "#e05a1e", "32.09 KiB/op (-34.6%, 600/600 steered)"],
-      ["meta_ext-RPO (500 ms, M=4)", 7.41, 90, "#b83a08", "7.41 KiB/op (6.62x cut!)"],
-      ["Linux (1T 25 Hz)", 83.30, 90, "#334155", "83.30 KiB/op"],
-      ["meta_ext-RPO (1 s, 1T)", 6.92, 90, "#10b981", "6.92 KiB/op (12.02x cut, 1,000/1,000 crash PASS)"]
+      ["기본 리눅스 (M=4 동시 쓰기)", 49.07, 90, "#334155", "49.07 KiB/op"],
+      ["meta_ext Strict POSIX (G_coal)", 32.09, 90, "#e05a1e", "32.09 KiB/op (-34.6%, 600/600 유도)"],
+      ["meta_ext-RPO (500 ms, M=4)", 7.41, 90, "#b83a08", "7.41 KiB/op (6.62배 절감!)"],
+      ["기본 리눅스 (1T 25 Hz)", 83.30, 90, "#334155", "83.30 KiB/op"],
+      ["meta_ext-RPO (1초, 1T)", 6.92, 90, "#10b981", "6.92 KiB/op (12.02배 절감, 크래시 1,000/1,000 PASS)"]
     ]
   },
   ablation: {
-    note: "Controlled causal ablations and programmable policies impossible for block-layer controllers.",
+    note: "핵심 기법별 인과 절제 실험 및 블록 제어기로는 불가능한 프로그래밍 가능 eBPF 정책.",
     rows: [
-      ["Post-Entry Lock Pacing", 20.1, 560, "#dc2626", "20.1 TPS (105.1 ms P99 - Lock Stall!)"],
-      ["meta_ext 0-Lock Admit", 463.0, 560, "#e05a1e", "463.0 TPS (23.02x over post-entry!)"],
-      ["Provisional-Only (delalloc)", 28.3, 560, "#dc2626", "28.3 TPS (blind to kworker)"],
-      ["meta_ext Cross-Context", 195.0, 560, "#0d9488", "195.0 TPS (6.88x gain!)"],
-      ["Intra-Container (io.max w4)", 2.24, 560, "#334155", "2.24 TPS (crushed!)"],
-      ["AppAware Policy", 534.1, 560, "#10b981", "534.1 TPS (238.4x vs io.max!)"],
-      ["SyncShield (syncfs DoS)", 404.2, 560, "#3b82f6", "404.2 TPS (4.16x vs 97.1 unprot)"]
+      ["락 내부 지연 (Post-Entry)", 20.1, 560, "#dc2626", "20.1 TPS (P99 105.1 ms - 락 교착!)"],
+      ["meta_ext 0-락 사전 제어", 463.0, 560, "#e05a1e", "463.0 TPS (23.02배 향상!)"],
+      ["임시 과금만 사용 (delalloc)", 28.3, 560, "#dc2626", "28.3 TPS (kworker 누락)"],
+      ["meta_ext 교차 컨텍스트 과금", 195.0, 560, "#0d9488", "195.0 TPS (6.88배 향상!)"],
+      ["컨테이너 내부 (io.max w4)", 2.24, 560, "#334155", "2.24 TPS (DB까지 차단됨!)"],
+      ["AppAware 정책", 534.1, 560, "#10b981", "534.1 TPS (io.max 대비 238.4배!)"],
+      ["SyncShield (syncfs DoS)", 404.2, 560, "#3b82f6", "404.2 TPS (보호 없음 97.1 대비 4.16배)"]
     ]
   }
 };
