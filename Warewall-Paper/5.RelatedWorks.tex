@@ -11,4 +11,4 @@ Block controllers act after shared commit threads erase identity (with cgroup es
 
 \noindent\textbf{Journaling and Crash Consistency.}
 Prior filesystems redesign commit layouts or decouple ordering from durability~\cite{nightingale2006rethink,chidambaram2012nojournal,chidambaram2013optfs,pillai2017ccfs,won2018barrierfs,hu2018txfs,lu2014icefs,kang2015spanfs,park2017ijournaling,kim2021zjournal,bhat2021scalefs,oh2023cjfs,shirwadkar2024fastcommit,yoo2025djfs,lee2015f2fs,jeong2013sqlite,lee2015waldio,kim2017enlightening,mohan2017ioamp,mohan2018crashmonkey}.
-In contrast, \METAEXT preserves existing on-disk formats across four Linux filesystems (distinct from \texttt{BarrierFS}'s explicit ordering primitives) and applies \texttt{OptFS}-style~\cite{chidambaram2013optfs} bounded-RPO as a narrower, opt-in per-container eBPF policy.
+\METAEXT preserves existing on-disk formats across four filesystems (unlike \texttt{BarrierFS}'s ordering primitives) and offers \texttt{OptFS}-style~\cite{chidambaram2013optfs} RPO as an opt-in per-container policy.
