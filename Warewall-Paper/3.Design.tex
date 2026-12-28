@@ -8,7 +8,7 @@ Rather than modifying on-disk filesystem layouts, \METAEXT interposes cleanly at
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.90\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT. Container metadata requests enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems in $<$10~ns and queries the active eBPF \texttt{struct\_ops} policy (\ding{182}) to enforce lock-free pacing or async timer deferral (\ding{183}). Four filesystem adapters report cross-context dirty (\ding{184}) and physical commit/checkpoint costs (\ding{185}) back to the policy.}
+\caption{Overall architecture of \METAEXT. Container metadata requests enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems at noise-floor static-branch overhead and queries the active eBPF \texttt{struct\_ops} policy (\ding{182}) to enforce lock-free pacing or async timer deferral (\ding{183}). Four filesystem adapters report cross-context dirty (\ding{184}) and physical commit/checkpoint costs (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -17,7 +17,7 @@ Figure~\ref{fig:arch} illustrates the three planes of \METAEXT using a concrete 
 \noindent\textbf{Plane 1: Pre-Lock Admission.}
 Containerized processes issue metadata-generating requests via standard POSIX syscalls, asynchronous \texttt{io\_uring} rings, or \texttt{MAP\_SHARED} memory-mapped writes.
 Before the kernel acquires superblock write counters, directory locks, or journal handles, \METAEXT checks a hardware jump label (\texttt{static\_branch}) and tests whether the target mount has a backing block device.
-Pseudo-filesystems (\texttt{tmpfs}, \texttt{procfs}, pipes, and sockets) exit immediately via the \emph{In-Register Fast Bypass} in $<$10~ns.
+Pseudo-filesystems (\texttt{tmpfs}, \texttt{procfs}, pipes, and sockets) exit immediately via the \emph{In-Register Fast Bypass} at noise-floor static-branch overhead.
 Block-backed requests query the active eBPF policy (\ding{182}).
 Priority-0 database commits receive zero delay and proceed immediately, whereas over-quota background add-ons sleep or defer via a detached timer (\ding{183}) strictly outside all filesystem locks.
 
@@ -55,7 +55,7 @@ To eliminate lock priority inversion across all modern Linux I/O interfaces, \ME
 \Require Request $r$ (VFS syscall, \texttt{io\_uring} SQE, or \texttt{mmap} fault), superblock $sb$
 \Ensure Request enters filesystem with 0 locks acquired during any delay
 \If{not \textsc{PolicyActive}() \textbf{or} \textsc{BackingDev}($sb$) $= \emptyset$}
-    \State \Return \textsc{FastBypass} \Comment{$<$10~ns for \texttt{tmpfs}/\texttt{procfs}/pipes}
+    \State \Return \textsc{FastBypass} \Comment{Noise-floor bypass for \texttt{tmpfs}/\texttt{procfs}/pipes}
 \EndIf
 \If{$r$ is nested inside an already-admitted top-level VFS call}
     \State \Return \textsc{Proceed} \Comment{Re-entrancy guard prevents nested sleep}
@@ -200,7 +200,7 @@ Crucially, to guarantee crash-atomic single-file replacement even under volatile
 \textbf{Kernel} & Zero-Lock Sleep & All delays execute prior to VFS write, inode, journal, and ring locks. \\
 \textbf{Kernel} & Bounded Liveness & Verdict delay clamped to $\le 200$~ms, and fatal signals wake immediately. \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
-\textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit in $<$10~ns without BPF invocation. \\
+\textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule
 \textbf{Policy} & Strict-POSIX (\METAEXT) & Zero RPO loss (\texttt{rpo\_ms=0}) with full \texttt{fsync} barriers preserved. \\
 \textbf{Policy} & Bounded-RPO (\METARPO) & Opt-in per cgroup yielding crash-atomic files with $\le \texttt{rpo\_ms}$ rollback. \\

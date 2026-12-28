@@ -50,7 +50,7 @@ We compare \METAEXT (default strict-POSIX \texttt{TailGuard}, zero-tuning \METAA
 
 \noindent\textbf{Noise-Floor \texttt{tmpfs} Fast Bypass.}
 Across five replicated trials of 50,000 \texttt{open(O\_CREAT)}+\texttt{write}+\texttt{rename}+\texttt{unlink} cycles on \texttt{tmpfs} (\texttt{/dev/shm}), throughput is 89,952.9~ops/s without \METAEXT and 89,799.6~ops/s with \METAEXT active (0.17\% delta).
-On high-rate \texttt{open+close} microbenchmarks ($5\times 50\text{k}$ trials), throughput shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call, $<$10~ns overhead}, within measurement noise vs.\ \METAUSER's 7,280~ns \texttt{seccomp\_unotify} RTT).
+On high-rate \texttt{open+close} microbenchmarks ($5\times 50\text{k}$ trials), throughput shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call}, within measurement noise vs.\ \METAUSER's 7,280~ns \texttt{seccomp\_unotify} RTT).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
@@ -265,7 +265,7 @@ Slack-Reclaiming ($n=5$) & 301.9 TPS (\texttt{io.max w100}) & \texttt{ElasticFai
 \texttt{ZeroXattr} / \texttt{AppAware} & 217.7 / 2.6 TPS (\texttt{w20}) & \METAEXT \textbf{308.4} / \texttt{AppAware} \textbf{437.2} & 7.78 / \textbf{4.43} & 1.42$\times$ / \textbf{171.4$\times$} \\
 2-SSD Sharding (1$\to$4 devs, $n=3$) & $-$50.9\% bg/s (unsharded) & Sharded \textbf{$-$2.5\% bg/s} & N/A & Crosstalk $-$50.9\% $\to$ \textbf{$-$2.5\%} \\
 4$\times$ \texttt{dm-thin} (Uncap / Capped) & 213.3 / 412.1 TPS & \METARPO \textbf{455.2} / \METAEXT \textbf{433.1} & \textbf{4.36 / 4.48} & \textbf{2.13$\times$ TPS}, \textbf{4.00$\times$ less DRAM} \\
-4-FS (\texttt{ext4/XFS/F2FS/Btrfs}) & 240 / 218 / 99 / 119 TPS & \METAEXT \textbf{408 / 353 / 295} / 120 & 5.1 / 6.6 / 11.7 / 12.2 & \textbf{1.70 / 1.62 / 2.98} / 1.01$\times$ \\
+4-FS (\texttt{ext4/XFS/F2FS}, ARM64 \texttt{Btrfs}) & 240 / 218 / 99 / 28.5 TPS & \METAEXT \textbf{408 / 353 / 295 / 49.0} & 5.1 / 6.6 / 11.7 / 75.3 & \textbf{1.70 / 1.62 / 2.98 / 1.72$\times$} \\
 30-Min NVMe Soak ($6\times 5$~min) & 137.7 TPS ss (\texttt{Linux}) & \METAAUTO \textbf{501.7k tx (268 ss)} & 7.6 to 10.0 & \textbf{1.95$\times$ ss}, 3,630 cg reclaimed \\
 \bottomrule
 \end{tabular}
@@ -278,7 +278,7 @@ Over $n=5\times 15$~s, \METAEXT attains 370.9~TPS (5.99~ms P99, 31.0~bg/s), whil
 Figure~\ref{fig:autotailguard} confirms that \METAAUTO scales monotonically in mean across 8/15/30~ms SLOs (P99 7.62/10.81/11.44~ms, bg 8.6/46.9/50.6~ops/s, where 15~ms and 30~ms intervals overlap near microSD commit saturation around 11 to 12~ms) and converges within 7~s from cold start while recovering P99 in 1~s and 578~TPS in 2~s (626 peak) across warm burst/idle/burst transitions.
 \METARPO beats \texttt{io.max wiops=20} by $-$31.2\% P99 ($p=0.016$) and 7.91$\times$ bg/s (+5.4\% writes), \texttt{ElasticFair} tightens 95\% CI by 23$\times$ over \texttt{wiops=100}, and \texttt{ZeroXattr}/\texttt{AppAware} beat \texttt{wiops=20} by \textbf{1.42$\times$}/\textbf{171.4$\times$}.
 In interleaved $n=3$ 2-SSD testing, saturating PM9A1 collapses unsharded 870~EVO bg/s by \textbf{$-$50.9$\pm$0.9\%}, whereas per-device sharding isolates 870~EVO within \textbf{$-$2.5$\pm$6.3\%} (steady FG drift $-$2.8\% to $-$4.3\%).
-Against 4$\times$ LVM \texttt{dm-thin} (four independent per-tenant filesystems without a shared lower layer), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM}, while strict-POSIX \METAEXT beats \texttt{io.max}-capped \texttt{dm-thin} by $-$32.4\% P99 and 1.60$\times$ bg/s (NVMe \texttt{Btrfs} 1.01$\times$ was measured prior to adding \texttt{.meta\_backing\_dev}, which lifts ARM64 \texttt{Btrfs} to 1.72$\times$).
+Against 4$\times$ LVM \texttt{dm-thin} (four independent per-tenant filesystems without a shared lower layer), \METARPO matches uncapped bg/s (263.6 vs.\ 270.1) with \textbf{2.13$\times$ TPS}, \textbf{$-$73.7\% P99}, \textbf{$-$55.6\% writes}, and \textbf{4.00$\times$ less DRAM}, while strict-POSIX \METAEXT beats \texttt{io.max}-capped \texttt{dm-thin} by $-$32.4\% P99 and 1.60$\times$ bg/s (NVMe 4-FS accelerates \texttt{ext4}/\texttt{XFS}/\texttt{F2FS} by 1.70/1.62/2.98$\times$, while \texttt{Btrfs} with \texttt{.meta\_backing\_dev} is verified on ARM64 at 1.72$\times$).
 Over a 30-min NVMe soak, \METAAUTO completes \textbf{501,686~tx} (9.7322~GiB, 1.95$\times$ steady-state TPS vs.\ unprotected 137.7~TPS) across an RCU slot rehash with 3,630 cgroups reclaimed and zero failures.
 
 \noindent\textbf{Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \METAUSER Comparison.}

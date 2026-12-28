@@ -105,7 +105,7 @@
     title style={font=\scriptsize\bfseries, yshift=9pt},
     legend style={at={(0.5,1.01)}, anchor=south, legend columns=2, font=\scriptsize, draw=none, fill=none},
     nodes near coords,
-    nodes near coords style={font=\tiny, anchor=south},
+    nodes near coords style={font=\tiny, anchor=south, /pgf/number format/fixed, /pgf/number format/fixed zerofill, /pgf/number format/precision=1},
 ]
 \addplot[fill=cLinux, draw=black!85] coordinates {(ext4,71.9) (XFS,111.9) (F2FS,33.6) (Btrfs,28.5)};
 \addplot[fill=cMeta, draw=black!85] coordinates {(ext4,175.8) (XFS,173.1) (F2FS,163.1) (Btrfs,49.0)};

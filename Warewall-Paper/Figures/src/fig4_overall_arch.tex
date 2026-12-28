@@ -42,7 +42,7 @@
 \node[mbox, fill=white, minimum width=11.5cm] (admit) at (5.95, 4.68) {\textbf{Plane 1: Zero-Lock Pre-Admission} (Executed Before Any Filesystem or Journal Lock)\\
 \scriptsize VFS / \texttt{OverlayFS} Entry (Killable Sleep) $\;\cdot\;$ \texttt{io\_uring} (Detached Soft-Timer) $\;\cdot\;$ \texttt{mmap} (Lock-Free Fault Retry)};
 
-\node[box, fill=white, draw=deepblue, line width=0.8pt, minimum width=3.95cm] (bypass) at (14.20, 4.68) {\textbf{In-Register Fast Bypass}\\\scriptsize Non-block mounts ($<$10 ns)};
+\node[box, fill=white, draw=deepblue, line width=0.8pt, minimum width=3.95cm] (bypass) at (14.20, 4.68) {\textbf{In-Register Fast Bypass}\\\scriptsize Non-block mounts (noise floor)};
 
 % ===== Band 3: Plane 3 - Programmable BPF struct_ops =====
 \node[mbox, fill=metatan!75, minimum width=16.0cm] (bpf) at (8.2, 2.86) {\textbf{Plane 3: Programmable eBPF \texttt{struct\_ops} Policy Engine} (\texttt{CAP\_BPF} Verifier-Checked, Live Hot-Swap)\\
