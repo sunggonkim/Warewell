@@ -161,18 +161,18 @@ Separating mechanism from policy allows operators to load and atomically hot-swa
 \centering
 \scriptsize
 \setlength{\tabcolsep}{2.2pt}
-\begin{tabular}{@{}llp{0.53\columnwidth}@{}}
+\begin{tabularx}{\columnwidth}{@{}llX@{}}
 \toprule
 \textbf{Policy} & \textbf{LOC} & \textbf{Isolation \& Persistence Strategy} \\
 \midrule
 \textbf{\METAEXT} (\texttt{TailGuard}) & 107 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
 \textbf{\METAAUTO} (\texttt{AutoTail}) & 148 & Zero-tuning closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
-\textbf{\texttt{WearBudget}} (\METAEXT / \METARPO) & 131 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
-\texttt{ElasticFair} & 100 & Work-conserving fair share expanding active tenant rate when background token slack exceeds 50\%. \\
+\textbf{\texttt{WearBudget}} (POSIX/RPO) & 131 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
+\texttt{ElasticFair} & 100 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
 \texttt{AppAware} & 107 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 \noindent\textbf{Strict-POSIX Coalescing and Block-Group Locality (\METAEXT).}
