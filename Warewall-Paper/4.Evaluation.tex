@@ -48,9 +48,9 @@ We compare \METAEXT (default strict-POSIX \texttt{TailGuard}, SLO-guided \METAAU
 
 \subsection{Overhead, Causal Accuracy, and Lock Safety}\label{sec:eval_micro}
 
-\noindent\textbf{Noise-Floor \texttt{tmpfs} Fast Bypass.}
-Across five replicated trials of 50,000 \texttt{open(O\_CREAT)}+\texttt{write}+\texttt{rename}+\texttt{unlink} cycles on \texttt{tmpfs} (\texttt{/dev/shm}), throughput is 89,952.9~ops/s without \METAEXT and 89,799.6~ops/s with \METAEXT active (0.17\% delta).
-On high-rate \texttt{open+close} microbenchmarks ($5\times 50\text{k}$ trials), throughput shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call}, within measurement noise vs.\ \METAUSER's 7,280~ns \texttt{seccomp\_unotify} RTT).
+\noindent\textbf{Noise-Floor Bypass and Enabled-No-Delay Overhead.}
+Across $5\times 50\text{k}$ \texttt{open(O\_CREAT)}+\texttt{write}+\texttt{rename}+\texttt{unlink} cycles on \texttt{tmpfs}, throughput is 89,952.9 vs.\ 89,799.6~ops/s (0.17\% delta); \texttt{open+close} shifts from 450,663 to 457,176~ops/s (\textbf{$-$32.3~ns/call} vs.\ 7,280~ns \METAUSER).
+On native block-backed \texttt{ext4} microSD, enabling \METAEXT with zero delay sustains \textbf{515.51~TPS} (1.32~ms P50, 7.10~ms P99) vs.\ 494.70~TPS (1.35~ms P50, 6.86~ms P99) stock---confirming zero measurable throughput loss on unthrottled paths.
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.94}
@@ -213,7 +213,7 @@ The exact same \METAEXT BPF binary lifts \textit{SQLite} by \textbf{2.45$\times$
 
 \noindent\textbf{Causal Ablations.}
 Four controlled ablations isolate each design pillar:
-(A)~\emph{Cross-Context Charging:} under a 2~MiB buffered \texttt{delalloc} writer, provisional-only pacing collapses \textit{SQLite} to 28.33~TPS, whereas full cross-context charging lifts it \textbf{6.88$\times$ to 194.99~TPS}.
+(A)~\emph{Pre-Lock Admission With vs.\ Without Causal Commit Feedback:} under a 2~MiB buffered \texttt{delalloc} writer, pre-lock admission using provisional dirty counts alone (no \texttt{kworker}/commit feedback) collapses \textit{SQLite} to 28.33~TPS, whereas full cross-context causal charging lifts it \textbf{6.88$\times$ to 194.99~TPS}.
 (B)~\emph{Zero-Lock Pre-Admission vs.\ Post-Entry Pacing:} delaying background callers 15~ms \emph{after} acquiring a journal handle (3.33~bg ops/s) induces severe lock inversion (20.11~TPS, 105.06~ms P99). In contrast, \METAEXT's zero-lock pre-admission at matched rate (3.13~ops/s) achieves \textbf{462.99~TPS (23.02$\times$)} and \textbf{7.76~ms P99 ($-$92.6\%)}.
 (C)~\emph{Block-Group Locality ($G_{\text{coal}}$):} across $M=4\times 250$ independent-directory updates, coalescing alone reduces TBW from 69.88 to 54.64~KiB/op, and enabling $G_{\text{coal}}$ reduces TBW an additional \textbf{25.1\% to 40.90~KiB/op} ($-$41.5\% overall, 1,000/1,000 steered).
 (D)~\emph{Live Hot-Swap, Lifecycle, and Watchdog:} two live \texttt{BPF\_LINK\_UPDATE} transitions (\METAEXT $\to$ \METARPO at $t=10$~s $\to$ \METAAUTO at $t=20$~s) sustain \textbf{474.89~TPS} (7.40~ms P99, 0 violations). Our slot table reclaims \textbf{10,000/10,000 ephemeral cgroups} in 3.98~s (0 leaks), ancestor inheritance throttles child-cgroup escape by \textbf{97.0\%} (530 to 16~ops/5~s), and the idle RPO watchdog flushes suppressed barriers cleanly (36 \texttt{dm-log-writes} entries replayed, \texttt{e2fsck -fn = 0}, latest JSON \texttt{seq=42} 100\% recovered).
@@ -230,8 +230,8 @@ Four controlled ablations isolate each design pillar:
 \noindent\textbf{Open-Loop 100\% Completion TBW.}
 Figure~\ref{fig:tbw_soak}(a) evaluates 750 open-loop \texttt{AtomicJSON} updates at 25~Hz (100\% completion required).
 Unprotected \texttt{Linux} writes \textbf{61.008~MiB} (83.30~KiB/op, 62.30~ms P99).
-On a single sequential thread, strict POSIX forbids deferring commits past \texttt{fsync()} return, so strict-POSIX \METAEXT writes \textbf{64.582~MiB} (+5.86\%).
-With $M=4$ concurrent open-loop writers (600/600 ops), strict-POSIX \METAEXT with $G_{\text{coal}}$ locality steering reduces host writes by \textbf{34.6\%} (49.07 to 32.09~KiB/op, 600/600 steered, 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) lowers host writes \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers coalesced, 2.69$\times$ on NVMe) and \textbf{12.02$\times$} (5.07~MiB) at 1~s RPO.
+On a single sequential thread (750/750 ops, 61.01~MiB / 83.30~KiB/op baseline), strict POSIX forbids deferring commits past \texttt{fsync()} return, so strict-POSIX \METAEXT writes \textbf{64.582~MiB} (+5.86\%), whereas opt-in \METARPO (\texttt{rpo\_ms=1000}) writes \textbf{5.07~MiB} (6.93~KiB/op, \textbf{12.02$\times$ reduction}).
+With $M=4$ concurrent open-loop writers (600/600 ops, 49.07~KiB/op baseline, post-run \texttt{sync} drained), strict-POSIX \METAEXT with $G_{\text{coal}}$ locality steering reduces host writes by \textbf{34.6\%} (32.09~KiB/op, 600/600 steered; 41.5\% in Ablation~C), while \METARPO (\texttt{rpo\_ms=500}) lowers host writes \textbf{6.62$\times$} to 7.41~KiB/op (584 barriers coalesced; 2.69$\times$ on NVMe).
 
 \noindent\textbf{Adversarial \texttt{dm-log-writes} Crash Verification.}
 Under \METARPO (\texttt{rpo\_ms=500}, 55 coalesced barriers, 30 epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}), \textbf{1,000/1,000} FIFO and adversarial volatile-cache-reordering crash replays pass \texttt{e2fsck -fn} and full read-only mount JSON verification with \textbf{0 zero-byte or corrupt files}.

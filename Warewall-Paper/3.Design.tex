@@ -135,7 +135,7 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
 \end{algorithm}
 
 \noindent\textbf{Zero-Bloat Multi-Tenant Propagation Across Four Filesystems.}
-Every active container cgroup maps to a compact, reclaimable \texttt{u16} slot ID (with FIFO-RCU recycling and parent-cgroup inheritance so spawned sub-cgroups cannot escape parent quotas).
+Every active container cgroup maps to a compact, reclaimable \texttt{u16} slot ID (with RCU grace-period recycling and generation tagging so stale in-flight transactions cannot mischarge a new cgroup, plus parent-cgroup inheritance so spawned sub-cgroups cannot escape parent quotas).
 During background writeback (including \texttt{ext4} buffered/\texttt{iomap} writeback and unwritten-extent conversion), the worker propagates the writeback control's cgroup onto the current task before invoking metadata allocations.
 Inside \texttt{ext4/jbd2}, each \texttt{journal\_head} stores a compact 4-slot tag array (\texttt{u16[4]} = 8~B), fitting within the existing 128~B SLUB object with \textbf{0\% slab bloat}.
 When up to four containers co-dirty a shared bitmap or inode-table block, checkpoint removal (\ding{185}) splits the home-writeback bytes across all tagged slots without taking any cgroup lock under journal list locks, preserving home-writeback telemetry strictly disjoint from journal dirty bytes (any fifth or later co-dirtying tenant still receives immediate dirty and commit settlement).

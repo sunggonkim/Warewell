@@ -40,8 +40,8 @@ In contrast, strict-POSIX \METAEXT sustains 573.6~TPS (6.86~ms P99, and 577.8~TP
 \toprule
 \textbf{System} & \textbf{Mechanism} & \textbf{PTI} & \textbf{CCA} & \textbf{ZLP} & \textbf{PWR} \\
 \midrule
-\texttt{blk-iocost}~\cite{heo2022iocost,linux2026flushiops} & Block Cost Model + Flush IOPS & $-$ & $\triangle$ & \checkmark & $-$ \\
-\texttt{BFQ}~\cite{valente2010bfq} & Proportional Block Queueing & $-$ & $\triangle$ & \checkmark & $-$ \\
+\texttt{blk-iocost}~\cite{heo2022iocost,linux2026flushiops} & Block Cost Model + Flush IOPS & $-$ & $\triangle$ & $-$ & $-$ \\
+\texttt{BFQ}~\cite{valente2010bfq} & Proportional Block Queueing & $-$ & $\triangle$ & $-$ & $-$ \\
 Split-Level I/O~\cite{yang2015split} & Cross-Layer Cause Tracking & \checkmark & \checkmark & $-$ & $-$ \\
 \texttt{PAIO} / \texttt{PADLL}~\cite{macedo2022paio,macedo2023padll} & Userspace Data-Plane QoS & $\triangle$ & $-$ & $\triangle$ & $-$ \\
 \texttt{iJournaling}~\cite{park2017ijournaling} & Per-File Journal Isolation & $\triangle$ & $-$ & $-$ & $\triangle$ \\
