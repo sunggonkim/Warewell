@@ -41,7 +41,7 @@
 % Row 2: Native io_uring SQE
 \node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.78, 1.74) {\texttt{io\_uring}\\Async Ring};
 \node[blk, fill=white, minimum width=2.62cm] (u1) at (7.61, 2.02) {Ring Lock Held\\\bstep{183} Query $\to$ Skip Complete};
-\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=3.50cm] (u2) at (3.92, 1.42) {Detached Soft-Timer (0 Locks) $\to$ Resume};
+\node[blk, fill=metapeach, draw=metaorange, line width=0.8pt, minimum width=3.40cm] (u2) at (3.92, 1.42) {Detached Soft-Timer (0 Locks)\\$\to$ Task-Work Resume};
 \draw[arr, draw=metaorange, line width=0.9pt] (u1.west) -| (u2.north);
 
 % Row 3: MAP_SHARED Fault

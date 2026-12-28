@@ -63,11 +63,11 @@
 % (b) Clean Single-Axis BG ops/s (Navy — matches dashed curve!) with SD error bars
 \begin{axis}[
     name=t2,
-    at={(t1.outer east)}, anchor=outer west, xshift=0.95cm,
+    at={(t1.outer east)}, anchor=outer west, xshift=1.35cm,
     width=4.0cm, height=3.15cm,
     ybar,
     bar width=13pt,
-    ymin=0, ymax=90,
+    ymin=0, ymax=102,
     ytick={0,30,60,90},
     symbolic x coords={8 ms,15 ms,30 ms},
     xtick=data,
@@ -91,7 +91,7 @@
 };
 \node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:8 ms,12) {8.6};
 \node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:15 ms,72) {46.9};
-\node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:30 ms,83.5) {50.6};
+\node[font=\tiny\bfseries, text=cBG, anchor=south] at (axis cs:30 ms,84.5) {50.6};
 \end{axis}
 
 % (c) Clean Single-Axis SQLite P99 (Orange — matches solid curve!) with SD error bars
