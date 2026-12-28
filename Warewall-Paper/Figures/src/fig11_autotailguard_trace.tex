@@ -1,4 +1,4 @@
-\documentclass[tikz,border=3pt]{standalone}
+\documentclass[tikz,border=4pt]{standalone}
 \usepackage{helvet}
 \renewcommand{\familydefault}{\sfdefault}
 \usepackage{pgfplots}
@@ -12,10 +12,10 @@
 \begin{tikzpicture}
 \begin{axis}[
     name=t1,
-    width=6.6cm, height=2.60cm,
-    xmin=1, xmax=36,
-    ymin=0, ymax=750,
-    xtick={1,6,12,18,24,30,36},
+    width=7.2cm, height=3.15cm,
+    xmin=0, xmax=36,
+    ymin=0, ymax=820,
+    xtick={0,6,12,18,24,30,36},
     ytick={0,200,400,600},
     xlabel={Time (s)},
     ylabel={SQLite FG TPS ($\uparrow$)},
@@ -26,15 +26,15 @@
     grid style={dashed, gray!40},
     axis line style={draw=black!65, line width=0.65pt},
     title={(a) 1 Hz Closed-Loop Trace (\texttt{meta\_ext-Auto}, 12 ms SLO)},
-    title style={font=\scriptsize\bfseries, yshift=-2pt},
+    title style={font=\scriptsize\bfseries, yshift=-1pt},
     clip=false,
 ]
-\fill[cIdle, opacity=0.80] (axis cs:12,0) rectangle (axis cs:24,750);
-\node[font=\tiny\bfseries, text=black!65] at (axis cs:6.5,700) {FG Burst 1};
-\node[font=\tiny\bfseries, text=black!65] at (axis cs:18,700) {FG Idle};
-\node[font=\tiny\bfseries, text=black!65] at (axis cs:30,700) {FG Burst 2};
-\draw[dashed, gray!70, line width=0.5pt] (axis cs:12,0) -- (axis cs:12,750);
-\draw[dashed, gray!70, line width=0.5pt] (axis cs:24,0) -- (axis cs:24,750);
+\fill[cIdle, opacity=0.85] (axis cs:12,0) rectangle (axis cs:24,820);
+\node[font=\tiny\bfseries, text=black!70] at (axis cs:6.0,755) {Burst 1 (Cold)};
+\node[font=\tiny\bfseries, text=black!70] at (axis cs:18.0,755) {FG Idle};
+\node[font=\tiny\bfseries, text=black!70] at (axis cs:30.0,755) {Burst 2 (1s Rec.)};
+\draw[dashed, gray!70, line width=0.5pt] (axis cs:12,0) -- (axis cs:12,820);
+\draw[dashed, gray!70, line width=0.5pt] (axis cs:24,0) -- (axis cs:24,820);
 
 \addplot[color=cFG, line width=1.2pt, mark=*, mark size=1.0pt] coordinates {
   (1,163)(2,167)(3,170)(4,119)(5,87)(6,88)(7,89)(8,398)(9,377)(10,538)(11,606)(12,608)(13,0)(14,0)(15,0)(16,0)(17,0)(18,0)(19,0)(20,0)(21,0)(22,0)(23,0)(24,0)(25,337)(26,578)(27,619)(28,571)(29,626)(30,578)(31,507)(32,538)(33,592)(34,614)(35,592)(36,564)
@@ -43,8 +43,8 @@
 
 \begin{axis}[
     at={(t1.south west)}, anchor=south west,
-    width=6.6cm, height=2.60cm,
-    xmin=1, xmax=36,
+    width=7.2cm, height=3.15cm,
+    xmin=0, xmax=36,
     ymin=0, ymax=200,
     axis y line*=right,
     axis x line=none,
@@ -59,34 +59,58 @@
 };
 \end{axis}
 
+% Panel (b) with Dual Y-Axes (Left: BG ops/s, Right: P99 ms — cleanly separated units!)
 \begin{axis}[
     name=t2,
-    at={(t1.outer east)}, anchor=outer west, xshift=0.95cm,
-    width=4.4cm, height=2.60cm,
-    ybar=3pt,
-    bar width=9pt,
+    at={(t1.outer east)}, anchor=outer west, xshift=1.05cm,
+    width=4.8cm, height=3.15cm,
+    ybar,
+    bar width=9.5pt,
+    bar shift=-5.5pt,
     ymin=0, ymax=68,
     ytick={0,20,40,60},
     symbolic x coords={8 ms,15 ms,30 ms},
     xtick=data,
     xlabel={Target SLO ($n=3$)},
-    ylabel={BG ops/s / P99 (ms)},
-    xlabel style={font=\scriptsize, yshift=2pt},
-    ylabel style={font=\scriptsize, yshift=-3pt},
-    tick label style={font=\scriptsize},
-    enlarge x limits=0.25,
+    ylabel={BG ops/s ($\uparrow$)},
+    xlabel style={font=\scriptsize, yshift=1pt},
+    ylabel style={font=\scriptsize, text=cBG, yshift=-3pt},
+    yticklabel style={font=\scriptsize, text=cBG},
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.28,
     ymajorgrids=true,
     grid style={dashed, gray!40},
     axis line style={draw=black!65, line width=0.65pt},
     title={(b) Monotonic SLO Sweep ($n=3$)},
-    title style={font=\scriptsize\bfseries, yshift=-2pt},
-    legend style={at={(0.03,0.97)}, anchor=north west, legend columns=1, font=\tiny, draw=none, fill=white, fill opacity=0.85},
+    title style={font=\scriptsize\bfseries, yshift=-1pt},
     nodes near coords,
-    nodes near coords style={font=\tiny, anchor=south},
+    nodes near coords style={font=\tiny, text=cBG, anchor=south},
 ]
-\addplot[fill=cBG, draw=black!80] coordinates {(8 ms,8.6) (15 ms,46.9) (30 ms,50.5)};
-\addplot[fill=cFG, draw=black!80] coordinates {(8 ms,7.6) (15 ms,10.8) (30 ms,11.4)};
-\legend{BG ops/s, P99 (ms)}
+\addplot[fill=cBG, draw=black!80] coordinates {(8 ms,8.6) (15 ms,46.9) (30 ms,50.6)};
 \end{axis}
+
+\begin{axis}[
+    at={(t2.south west)}, anchor=south west,
+    width=4.8cm, height=3.15cm,
+    ybar,
+    bar width=9.5pt,
+    bar shift=5.5pt,
+    ymin=0, ymax=17,
+    ytick={0,5,10,15},
+    axis y line*=right,
+    axis x line=none,
+    symbolic x coords={8 ms,15 ms,30 ms},
+    xtick=data,
+    ylabel={SQLite P99 (ms, $\downarrow$)},
+    ylabel style={font=\scriptsize, text=cFG, yshift=3pt},
+    yticklabel style={font=\scriptsize, text=cFG},
+    enlarge x limits=0.28,
+    axis line style={draw=cFG!75, line width=0.65pt},
+    nodes near coords,
+    nodes near coords style={font=\tiny, text=cFG, anchor=south},
+]
+\addplot[fill=cFG, draw=black!80] coordinates {(8 ms,7.6) (15 ms,10.8) (30 ms,11.4)};
+\end{axis}
+
 \end{tikzpicture}
 \end{document}
