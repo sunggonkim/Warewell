@@ -104,9 +104,11 @@ void BPF_PROG(autotailguard_charge_commit, __u32 dev_id, __u64 tx_seq,
 		return;
 	__u64 now = bpf_ktime_get_ns();
 	/* Epoch damping: adjust AIMD rate at most once per 50 ms */
-	if (gst->last_aimd_ns > 0 && now < gst->last_aimd_ns + 50000000ULL)
+	__u64 prev_aimd = *(volatile __u64 *)&gst->last_aimd_ns;
+	if (prev_aimd > 0 && now < prev_aimd + 50000000ULL)
 		return;
-	gst->last_aimd_ns = now;
+	if (__sync_val_compare_and_swap(&gst->last_aimd_ns, prev_aimd, now) != prev_aimd)
+		return;
 	__u64 fg_grace = (gcfg && gcfg->fg_grace_ns) ? gcfg->fg_grace_ns : 250000000ULL;
 	__u64 slo = (gcfg && gcfg->target_slo_ns) ? gcfg->target_slo_ns : 8000000ULL;
 	__u64 cur = gst->aimd_rate_bps ? gst->aimd_rate_bps : AIMD_INIT_BPS;

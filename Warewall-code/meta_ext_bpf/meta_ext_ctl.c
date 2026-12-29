@@ -104,6 +104,7 @@ static void dump_json(struct bpf_object *obj, const char *path)
 			struct meta_global_state ds = { 0 };
 			if (bpf_map__lookup_elem(m_gs, &d, sizeof(d), &ds, sizeof(ds), 0) != 0)
 				continue;
+			gst.dev_slot_overflows += ds.dev_slot_overflows;
 			if (ds.dev_id == 0 && ds.total_commits == 0)
 				continue;
 			devs[n_devs++] = ds;
@@ -112,7 +113,6 @@ static void dump_json(struct bpf_object *obj, const char *path)
 			gst.total_flushes += ds.total_flushes;
 			gst.ring_overwrites += ds.ring_overwrites;
 			gst.participant_drops += ds.participant_drops;
-			gst.dev_slot_overflows += ds.dev_slot_overflows;
 			if (ds.total_commits > best_commits ||
 			    (best_commits == 0 && ds.ema_commit_ns > gst.ema_commit_ns)) {
 				best_commits = ds.total_commits;

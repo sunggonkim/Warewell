@@ -406,8 +406,11 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 	}
 	if (cur_seq != tx_seq || ts->dev_id != dev_id) {
 		__u64 init_tag = tx_seq | (1ULL << 63);
-		if (__sync_val_compare_and_swap(&ts->tx_seq, cur_seq, init_tag) != cur_seq)
+		if (__sync_val_compare_and_swap(&ts->tx_seq, cur_seq, init_tag) != cur_seq) {
+			if (gst)
+				__sync_fetch_and_add(&gst->participant_drops, 1);
 			return;
+		}
 		if (cur_seq != 0 && ts->total_dirty > 0 && gst)
 			__sync_fetch_and_add(&gst->ring_overwrites, 1);
 		ts->dev_id = dev_id;
@@ -417,8 +420,11 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 		__sync_lock_test_and_set(&ts->tx_seq, tx_seq);
 	}
 	/* Re-verify tx_seq wasn't concurrently sealed (bit-63) or recycled by commit */
-	if (*(volatile __u64 *)&ts->tx_seq != tx_seq)
+	if (*(volatile __u64 *)&ts->tx_seq != tx_seq) {
+		if (gst)
+			__sync_fetch_and_add(&gst->participant_drops, 1);
 		return;
+	}
 	__sync_fetch_and_add(&ts->total_dirty, bytes);
 
 	struct tx_add_ctx actx = {
@@ -459,7 +465,9 @@ static long tx_settle_cb(__u32 idx, void *data)
 	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &slot);
 	__u64 burst = (cfg && cfg->burst_bytes) ? cfg->burst_bytes : 131072ULL;
 
-	__u64 share = (c->phys_bytes * d) / c->total_dirty;
+	__u64 share = (c->phys_bytes > (1ULL << 32) || d > (1ULL << 32))
+		? (((c->phys_bytes >> 12) * d) / ((c->total_dirty >> 12) ? (c->total_dirty >> 12) : 1))
+		: ((c->phys_bytes * d) / c->total_dirty);
 	__sync_fetch_and_add(&st->committed_bytes, share);
 	if (cfg && (cfg->flags & META_CFG_F_CONFIGURED) && cfg->priority > 0)
 		c->bg_phys_bytes += share;

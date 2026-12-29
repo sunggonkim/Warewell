@@ -4,20 +4,20 @@
     "P0-1": {
       "pass": true,
       "worker": {
-        "ops": 402,
-        "p50_ms": 80.0,
-        "p99_ms": 93.1,
-        "max_ms": 93.56,
+        "ops": 403,
+        "p50_ms": 79.97,
+        "p99_ms": 80.68,
+        "max_ms": 124.21,
         "over_200ms_count": 0
       },
-      "admit_calls": 410,
-      "delayed_calls": 346,
-      "avg_delay_ms": 78.66
+      "admit_calls": 411,
+      "delayed_calls": 353,
+      "avg_delay_ms": 78.45
     },
     "P0-2": {
       "pass": true,
       "cgroups_churned": 10000,
-      "fresh_bind": "459894 199",
+      "fresh_bind": "158082 70",
       "residual_state": 0,
       "slots_reclaimed_delta": 64,
       "slot_alloc_fail_delta": 0
@@ -29,14 +29,14 @@
         "ring_b_rc": 0
       },
       "cg_a": {
-        "cgid": 459909,
+        "cgid": 158097,
         "admit_calls": 61,
-        "dirty_bytes": 258048
+        "dirty_bytes": 249856
       },
       "cg_b": {
-        "cgid": 459966,
+        "cgid": 158154,
         "admit_calls": 61,
-        "dirty_bytes": 331776
+        "dirty_bytes": 249856
       }
     },
     "P1-2": {

@@ -3,7 +3,7 @@
 \noindent\textbf{Extensible eBPF Kernel Subsystems.}
 Recent OS subsystems delegate policy to verifier-checked eBPF via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hooks, including \texttt{sched\_ext}~\cite{linux2024schedext} (CPU), \texttt{cache\_ext}~\cite{zussman2025cacheext} (page cache), \texttt{bpf\_fault}~\cite{zussman2026bpffault} (page faults), and I/O dataplanes~\cite{zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}.
 \METAEXT extends this paradigm to multi-filesystem metadata admission and cross-context journal charging; unlike \texttt{bpf\_fault}'s per-VMA handlers, our \texttt{mmap} hook drops folio and VMA locks before sleeping.
-Verifier and safety frameworks---\texttt{KFlex}~\cite{dwivedi2024kflex}, \texttt{Rex}~\cite{jia2025rex}, and \texttt{BCF}~\cite{sun2025bcf}---complement \METAEXT by enabling richer storage policies.
+\texttt{KFlex}~\cite{dwivedi2024kflex}, \texttt{Rex}~\cite{jia2025rex}, \texttt{BCF}~\cite{sun2025bcf}, and \texttt{DepSurf}~\cite{zhong2025depsurf} motivate our stable 4-callback \texttt{struct\_ops} ABI over fragile tracepoints.
 
 \noindent\textbf{Storage QoS and Interposition.}
 Block schedulers enforce shares and tail latency at I/O queues~\cite{gulati2009parda,gulati2010mclock,shue2012pisces,wang2012cake,valente2010bfq,huang2017flashblox,kwon2020dcstore,heo2022iocost,linux2026flushiops}, Split-Level I/O~\cite{yang2015split} and \texttt{SchedBlame}~\cite{li2026schedblame} track cross-layer causality, and \texttt{PAIO}~\cite{macedo2022paio}, \texttt{PADLL}~\cite{macedo2023padll}, and \texttt{seccomp\_unotify}~\cite{jia2023seccomp,matsumoto2024bypass4netns,yang2024nexpoline} shape I/O in userspace.

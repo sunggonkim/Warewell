@@ -1,0 +1,25 @@
+{
+  "kernel": "Linux bigdatalab 7.4.0-meta_ext+ #38 SMP PREEMPT_DYNAMIC Tue Dec 29 13:56:47 KST 2026 aarch64 GNU/Linux",
+  "tmpfs_fdatasync_n5x50k": {
+    "stock_ns_mean": 194.62,
+    "meta_ns_mean": 196.94,
+    "delta_ns": 2.31,
+    "stock_ops_s": 5138283.8,
+    "meta_ops_s": 5077851.1,
+    "welch_p": 0.014,
+    "pass": true
+  },
+  "chown_fchown_throttled": {
+    "ops": 50,
+    "elapsed_ms": 200.38,
+    "admit_delta": 52,
+    "delays_delta": 1,
+    "pass": true
+  },
+  "slub_audit": {
+    "io_kiocb_bytes": 256,
+    "jbd2_journal_head_bytes": 128,
+    "pass": true
+  },
+  "all_pass": true
+}
