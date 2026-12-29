@@ -27,11 +27,13 @@ __u64 BPF_PROG(elasticfair_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	if (cfg->priority == 0 || cfg->rate_bps == 0) {
+	if (cfg->priority == 0) {
 		if (gst)
 			gst->last_fg_ns = now;
 		return 0;
 	}
+	if (cfg->rate_bps == 0)
+		return 0;
 
 	__u64 eff_rate = cfg->rate_bps;
 	if (gcfg && gst && gcfg->dev_cap_bps > 0) {

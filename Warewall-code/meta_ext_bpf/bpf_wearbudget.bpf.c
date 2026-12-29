@@ -27,11 +27,13 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	if (cfg->priority == 0 || cfg->rate_bps == 0) {
+	if (cfg->priority == 0) {
 		if (gst)
 			gst->last_fg_ns = now;
 		return 0;
 	}
+	if (cfg->rate_bps == 0)
+		return 0;
 
 	/* Device-wide DWPD atomic token refill */
 	refill_dev_tokens(gcfg, gst, now);
@@ -60,8 +62,13 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : 131072ULL;
 	refill_tokens(st, cfg->rate_bps, burst, now);
 
-	__u64 prov = rpo_sup ? 4096ULL : calc_provisional(mctx);
-	debit_provisional(st, prov, burst, now);
+	if (rpo_sup) {
+		/* Suppressed barrier has no matching jbd2 commit; charge 4 KiB directly without inflating prov_outstanding */
+		debit_tokens_bounded(&st->tokens, 4096ULL, burst);
+		__sync_fetch_and_add(&st->total_tokens_debited, 4096ULL);
+	} else {
+		debit_provisional(st, calc_provisional(mctx), burst, now);
+	}
 
 	__u64 delay_ns = 0;
 	__s64 tok = *(volatile __s64 *)&st->tokens;

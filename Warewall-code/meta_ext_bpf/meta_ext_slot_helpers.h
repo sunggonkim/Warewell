@@ -65,10 +65,10 @@ get_dev_state(__u32 dev_id)
 		gst = bpf_map_lookup_elem(&global_state_map, &dslot);
 		if (!gst)
 			continue;
-		if (*(volatile __u32 *)&gst->dev_id == dev_id &&
-		    __sync_fetch_and_add(&gst->dev_id, 0) == dev_id) {
-			/* BPF_FETCH|BPF_ADD compiles to ARM64 ldaddal (full acquire/release fence) */
-			gst->last_activity_ns = now;
+		if (*(volatile __u32 *)&gst->dev_id == dev_id) {
+			/* Avoid hot-path atomic RMW & shared cacheline bouncing; sample last_activity_ns every 1s */
+			if (now > gst->last_activity_ns + 1000000000ULL)
+				gst->last_activity_ns = now;
 			return gst;
 		}
 		if (gst->dev_id == 0 &&
@@ -434,7 +434,7 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 		.done = 0,
 	};
 	bpf_loop(META_TX_MAX_PARTIC, tx_add_cb, &actx, 0);
-	if (!actx.done && gst)
+	if ((!actx.done || *(volatile __u64 *)&ts->tx_seq != tx_seq) && gst)
 		__sync_fetch_and_add(&gst->participant_drops, 1);
 }
 

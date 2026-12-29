@@ -1,0 +1,537 @@
+{
+  "schema": "meta_ext_x86_v13_prod_v1",
+  "timestamp_utc": "2026-12-29T11:50:03Z",
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext #4 SMP PREEMPT_DYNAMIC Tue Dec 29 20:44:35 KST 2026 x86_64 x86_64 x86_64 GNU/Linux",
+  "sec1_slc_warmed_m4_gcoal_n10": {
+    "warmup_kib_per_op": [
+      142.787,
+      33.933,
+      32.487
+    ],
+    "n_rounds": 10,
+    "raw": {
+      "linux": {
+        "completed_ops": [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "kib_per_op": [
+          32.133,
+          34.9,
+          32.04,
+          33.447,
+          31.287,
+          30.36,
+          29.5,
+          31.147,
+          29.14,
+          29.087
+        ],
+        "locality_steered": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "rpo_suppressed": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "meta_ext_posix_gcoal": {
+        "completed_ops": [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "kib_per_op": [
+          25.453,
+          24.753,
+          25.48,
+          26.04,
+          25.393,
+          22.153,
+          23.013,
+          20.813,
+          24.4,
+          20.56
+        ],
+        "locality_steered": [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "rpo_suppressed": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "meta_ext_rpo_500ms": {
+        "completed_ops": [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "kib_per_op": [
+          8.54,
+          9.3,
+          9.127,
+          8.72,
+          8.56,
+          7.947,
+          7.373,
+          8.38,
+          7.78,
+          8.107
+        ],
+        "locality_steered": [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "rpo_suppressed": [
+          560,
+          560,
+          560,
+          560,
+          560,
+          560,
+          560,
+          560,
+          560,
+          560
+        ]
+      }
+    },
+    "summary": {
+      "linux": {
+        "completed_ops": {
+          "n": 10,
+          "mean": 600.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 600,
+          "max": 600,
+          "raw": [
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600
+          ]
+        },
+        "kib_per_op": {
+          "n": 10,
+          "mean": 31.304,
+          "sd": 1.901,
+          "ci95": 1.36,
+          "min": 29.087,
+          "max": 34.9,
+          "raw": [
+            32.133,
+            34.9,
+            32.04,
+            33.447,
+            31.287,
+            30.36,
+            29.5,
+            31.147,
+            29.14,
+            29.087
+          ]
+        },
+        "locality_steered": {
+          "n": 10,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 0,
+          "max": 0,
+          "raw": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "rpo_suppressed": {
+          "n": 10,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 0,
+          "max": 0,
+          "raw": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "meta_ext_posix_gcoal": {
+        "completed_ops": {
+          "n": 10,
+          "mean": 600.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 600,
+          "max": 600,
+          "raw": [
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600
+          ]
+        },
+        "kib_per_op": {
+          "n": 10,
+          "mean": 23.806,
+          "sd": 2.031,
+          "ci95": 1.453,
+          "min": 20.56,
+          "max": 26.04,
+          "raw": [
+            25.453,
+            24.753,
+            25.48,
+            26.04,
+            25.393,
+            22.153,
+            23.013,
+            20.813,
+            24.4,
+            20.56
+          ]
+        },
+        "locality_steered": {
+          "n": 10,
+          "mean": 600.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 600,
+          "max": 600,
+          "raw": [
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600
+          ]
+        },
+        "rpo_suppressed": {
+          "n": 10,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 0,
+          "max": 0,
+          "raw": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "meta_ext_rpo_500ms": {
+        "completed_ops": {
+          "n": 10,
+          "mean": 600.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 600,
+          "max": 600,
+          "raw": [
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600
+          ]
+        },
+        "kib_per_op": {
+          "n": 10,
+          "mean": 8.383,
+          "sd": 0.598,
+          "ci95": 0.427,
+          "min": 7.373,
+          "max": 9.3,
+          "raw": [
+            8.54,
+            9.3,
+            9.127,
+            8.72,
+            8.56,
+            7.947,
+            7.373,
+            8.38,
+            7.78,
+            8.107
+          ]
+        },
+        "locality_steered": {
+          "n": 10,
+          "mean": 600.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 600,
+          "max": 600,
+          "raw": [
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600,
+            600
+          ]
+        },
+        "rpo_suppressed": {
+          "n": 10,
+          "mean": 560.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "min": 560,
+          "max": 560,
+          "raw": [
+            560,
+            560,
+            560,
+            560,
+            560,
+            560,
+            560,
+            560,
+            560,
+            560
+          ]
+        }
+      }
+    },
+    "posix_gcoal_delta_pct": -23.95,
+    "rpo_500ms_reduction_x": 3.73,
+    "welch": {
+      "posix_gcoal_vs_linux": {
+        "mean_a": 23.806,
+        "mean_b": 31.304,
+        "diff_a_minus_b": -7.498,
+        "ratio_a_over_b": 0.7605,
+        "t_stat": -8.5236,
+        "df": 17.922,
+        "p_value": 1.01589e-07,
+        "significant_0_05": true
+      },
+      "rpo_500ms_vs_linux": {
+        "mean_a": 8.383,
+        "mean_b": 31.304,
+        "diff_a_minus_b": -22.921,
+        "ratio_a_over_b": 0.2678,
+        "t_stat": -36.3749,
+        "df": 10.762,
+        "p_value": 1.30019e-12,
+        "significant_0_05": true
+      }
+    },
+    "mann_whitney_u": {
+      "posix_gcoal_vs_linux": {
+        "u_stat": 0.0,
+        "p_value": 0.00018267179110955002,
+        "method": "scipy_exact"
+      },
+      "rpo_500ms_vs_linux": {
+        "u_stat": 0.0,
+        "p_value": 0.00018267179110955002,
+        "method": "scipy_exact"
+      }
+    }
+  },
+  "sec2_rpo_zero_phantom_debit": {
+    "fstype": "ext4 (data=ordered,barrier=1)",
+    "rpo_suppressed": 3780,
+    "prov_outstanding_bytes": 2373837,
+    "saturated_4mib": false,
+    "dirty_bytes": 1900544,
+    "committed_bytes": 2224947,
+    "ckpt_home_bytes": 1454080,
+    "pass": true
+  },
+  "sec3_pcore_tmpfs_fdatasync": {
+    "mount": "/dev/shm (tmpfs)",
+    "pinned_cpu": "P-core 0 (taskset -c 0)",
+    "n_rounds": 5,
+    "iters_per_round": 50000,
+    "linux_ns": {
+      "n": 5,
+      "mean": 219.862,
+      "sd": 78.739,
+      "ci95": 97.767,
+      "min": 134.566,
+      "max": 298.456,
+      "raw": [
+        257.959,
+        272.731,
+        135.6,
+        298.456,
+        134.566
+      ]
+    },
+    "meta_ext_ns": {
+      "n": 5,
+      "mean": 214.763,
+      "sd": 81.837,
+      "ci95": 101.615,
+      "min": 125.46,
+      "max": 288.833,
+      "raw": [
+        274.903,
+        258.275,
+        125.46,
+        288.833,
+        126.344
+      ]
+    },
+    "delta_ns": -5.1,
+    "meta_ext_mops_s": 4.66
+  },
+  "sec4_chown_chmod_throttled": {
+    "chown_fchown": {
+      "ops": 100,
+      "rate_kibs": 10,
+      "admit_delta": 132,
+      "delays_delta": 36,
+      "elapsed_ms": 1829.85,
+      "pass": true
+    },
+    "chmod_fchmod": {
+      "ops": 100,
+      "rate_kibs": 10,
+      "admit_delta": 102,
+      "delays_delta": 36,
+      "elapsed_ms": 1822.66,
+      "pass": true
+    }
+  },
+  "sec5_slub_audit": {
+    "io_kiocb_objsize": {
+      "cache": "io_kiocb",
+      "slabinfo_objsize": 256,
+      "sysfs_object_size": 256,
+      "sysfs_slab_size": 256,
+      "sysfs_resolved_cache": "io_kiocb",
+      "effective_objsize": 256,
+      "slabinfo_line": "io_kiocb               0      0    256   32    2 : tunables    0    0    0 : slabdata      0      0      0"
+    },
+    "jbd2_journal_head_objsize": {
+      "cache": "jbd2_journal_head",
+      "slabinfo_objsize": 128,
+      "sysfs_object_size": 120,
+      "sysfs_slab_size": 128,
+      "sysfs_resolved_cache": "jbd2_journal_head",
+      "effective_objsize": 128,
+      "slabinfo_line": "jbd2_journal_head   1440   1440    128   32    1 : tunables    0    0    0 : slabdata     45     45      0"
+    }
+  },
+  "dmesg_warnings": [],
+  "completed_utc": "2026-12-29T11:53:16Z"
+}

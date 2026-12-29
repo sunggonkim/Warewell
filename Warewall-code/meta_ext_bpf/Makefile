@@ -1,7 +1,8 @@
 CLANG ?= clang
 CC    ?= gcc
 BPFTOOL ?= bpftool
-ARCH  := arm64
+UNAME_M := $(shell uname -m)
+ARCH ?= $(if $(filter x86_64,$(UNAME_M)),x86,arm64)
 VMLINUX ?= /sys/kernel/btf/vmlinux
 
 BPF_CFLAGS := -O2 -g -mcpu=v3 -Wall -Wextra -Wno-missing-declarations -Wno-unused-parameter -target bpf -D__TARGET_ARCH_$(ARCH) -I.
