@@ -1,0 +1,27 @@
+{
+  "global": {
+    "total_commits": 3537,
+    "total_commit_bytes": 41247400,
+    "total_flushes": 3537,
+    "ema_commit_ns": 3118259,
+    "aimd_rate_bps": 0,
+    "ring_overwrites": 11,
+    "participant_drops": 1,
+    "dev_slot_overflows": 0,
+    "active_devices": 2
+  },
+  "devices": [
+    {"dev_id": 187695106, "total_commits": 2793, "total_commit_bytes": 39702528, "ema_commit_ns": 3118259, "aimd_rate_bps": 0, "dev_tokens": 0},
+    {"dev_id": 7340033, "total_commits": 744, "total_commit_bytes": 1544872, "ema_commit_ns": 2797, "aimd_rate_bps": 0, "dev_tokens": 0}
+  ],
+  "tenants": [
+    {"slot": 1, "cgid": 7282, "dirty_bytes": 4096, "kworker_bytes": 0, "ckpt_home_bytes": 4096, "committed_bytes": 6553, "total_tokens_debited": 10649, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 5, "cgid": 7225, "dirty_bytes": 24576, "kworker_bytes": 16384, "ckpt_home_bytes": 12288, "committed_bytes": 32533, "total_tokens_debited": 44821, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 8, "cgid": 534, "dirty_bytes": 12288, "kworker_bytes": 12288, "ckpt_home_bytes": 4096, "committed_bytes": 15798, "total_tokens_debited": 19894, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 160, "cgid": 17696, "dirty_bytes": 20480, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 0, "total_tokens_debited": 20480, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 161, "cgid": 17786, "dirty_bytes": 73728, "kworker_bytes": 0, "ckpt_home_bytes": 69632, "committed_bytes": 142266, "total_tokens_debited": 211898, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 162, "cgid": 1, "dirty_bytes": 17342884, "kworker_bytes": 0, "ckpt_home_bytes": 16470016, "committed_bytes": 40110327, "total_tokens_debited": 56611214, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 163, "cgid": 17831, "dirty_bytes": 267276, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 268027, "total_tokens_debited": 272337, "prov_outstanding": 0, "admit_calls": 2396, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 164, "cgid": 17888, "dirty_bytes": 621232, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 614320, "total_tokens_debited": 3971032, "prov_outstanding": 3345303, "admit_calls": 817, "delayed_calls": 588, "delay_ns_total": 11799394329, "rpo_suppressed": 0}
+  ]
+}

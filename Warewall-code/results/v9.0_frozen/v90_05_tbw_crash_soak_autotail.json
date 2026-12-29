@@ -1,0 +1,424 @@
+{
+  "meta": {
+    "kernel_release": "7.4.0-meta_ext+",
+    "kernel_version": "#34 SMP PREEMPT_DYNAMIC Tue Dec 29 08:26:43 KST 2026",
+    "arch": "aarch64",
+    "proc_lockdep_present": false,
+    "timestamp_utc": "2026-12-29T01:08:25Z"
+  },
+  "openloop_1t_25hz": {
+    "unprotected": {
+      "bench": {
+        "mode": "openloop",
+        "workload": "atomicjson",
+        "rate_hz": 25,
+        "target_ops": 750,
+        "completed_ops": 750,
+        "ops_per_s": 25.02,
+        "elapsed_s": 29.97,
+        "p50_ms": 9.748,
+        "p99_ms": 14.279
+      },
+      "host_mib": 58.852,
+      "host_gib": 0.057472,
+      "kib_per_op": 80.35,
+      "rpo_suppressed": 0,
+      "locality_steered": 0
+    },
+    "strict_posix": {
+      "bench": {
+        "mode": "openloop",
+        "workload": "atomicjson",
+        "rate_hz": 25,
+        "target_ops": 750,
+        "completed_ops": 750,
+        "ops_per_s": 1.82,
+        "elapsed_s": 412.636,
+        "p50_ms": 556.101,
+        "p99_ms": 577.225
+      },
+      "host_mib": 63.848,
+      "host_gib": 0.062351,
+      "kib_per_op": 87.17,
+      "rpo_suppressed": 0,
+      "locality_steered": 750
+    },
+    "rpo_1000ms": {
+      "bench": {
+        "mode": "openloop",
+        "workload": "atomicjson",
+        "rate_hz": 25,
+        "target_ops": 750,
+        "completed_ops": 750,
+        "ops_per_s": 22.48,
+        "elapsed_s": 33.37,
+        "p50_ms": 44.007,
+        "p99_ms": 65.559
+      },
+      "host_mib": 7.906,
+      "host_gib": 0.007721,
+      "kib_per_op": 10.79,
+      "rpo_suppressed": 1466,
+      "locality_steered": 750
+    }
+  },
+  "openloop_m4_gcoal": {
+    "kernel": "Linux bigdatalab 7.4.0-meta_ext+ #34 SMP PREEMPT_DYNAMIC Tue Dec 29 08:26:43 KST 2026 aarch64 GNU/Linux",
+    "unprotected": {
+      "completed_ops": 600,
+      "total_mib": 26.58,
+      "kib_per_op": 45.36,
+      "locality_steered_delta": 0,
+      "rpo_suppressed_delta": 0
+    },
+    "tierA_gcoal": {
+      "completed_ops": 600,
+      "total_mib": 18.66,
+      "kib_per_op": 31.85,
+      "locality_steered_delta": 600,
+      "rpo_suppressed_delta": 0
+    },
+    "tierB_rpo500": {
+      "completed_ops": 600,
+      "total_mib": 4.54,
+      "kib_per_op": 7.75,
+      "locality_steered_delta": 600,
+      "rpo_suppressed_delta": 585
+    },
+    "tierA_reduction_pct": 29.78,
+    "tierB_reduction_x": 5.85
+  },
+  "dmlogwrites_1000_full_mount": {
+    "rpo_suppressed_delta": 55,
+    "nr_log_entries": 197,
+    "nr_flush_epochs": 28,
+    "replays_total": 1000,
+    "e2fsck_pass": 1000,
+    "e2fsck_fail": 0,
+    "e2fsck_preen_rc_hist": {
+      "0": 118,
+      "1": 882
+    },
+    "mount_json_checked": 1000,
+    "zero_byte_files": 0,
+    "corrupt_json_files": 0
+  },
+  "idle_rpo_watchdog_dmlogwrites": {
+    "rpo_ms": 500,
+    "idle_wait_ms": 650,
+    "rpo_suppressed_delta": 3,
+    "idle_commits_delta": 3,
+    "dm_log_writes_replayed_entries_before_mark": 36,
+    "e2fsck_fn_exit_code": 0,
+    "recovered_json_seq": 42,
+    "pass": true
+  },
+  "soak_300s": {
+    "linux_unprotected_300s": {
+      "label": "linux_unprotected_300s",
+      "duration_s": 300,
+      "sqlite": {
+        "tx": 53210,
+        "elapsed_s": 300.001,
+        "tps": 177.37,
+        "p50_ms": 5.031,
+        "p99_ms": 37.231
+      },
+      "atomicjson": {
+        "mode": "openloop",
+        "workload": "atomicjson",
+        "rate_hz": 80,
+        "target_ops": 240000,
+        "completed_ops": 10137,
+        "ops_per_s": 33.77,
+        "elapsed_s": 300.176,
+        "p50_ms": 27.527,
+        "p99_ms": 83.32
+      },
+      "mqttspool": {
+        "mode": "openloop",
+        "workload": "mqttspool",
+        "rate_hz": 80,
+        "target_ops": 240000,
+        "completed_ops": 17883,
+        "ops_per_s": 59.58,
+        "elapsed_s": 300.165,
+        "p50_ms": 14.658,
+        "p99_ms": 69.437
+      },
+      "atom_ops_s": 33.79,
+      "mqtt_ops_s": 59.61,
+      "total_bg_ops": 28020,
+      "total_bg_ops_s": 93.4,
+      "bg_journal_mib": 0.0,
+      "host_mib": 2352.758,
+      "host_gib": 2.297615,
+      "host_mibs": 7.843,
+      "meta_ext_delta": {
+        "admit_calls": 0,
+        "tmpfs_bypassed": 0,
+        "delays_executed": 0,
+        "delay_ns_total": 0,
+        "io_uring_deferred": 0,
+        "io_uring_canceled": 0,
+        "ovl_copyup_admitted": 0,
+        "rpo_suppressed": 0,
+        "locality_steered": 0,
+        "kworker_reattributed": 0,
+        "ckpt_home_charged": 0,
+        "commits_settled": 0,
+        "btrfs_tree_log_settled": 0,
+        "ext4_rsv_work_charged": 0,
+        "policy_hotswaps": 0,
+        "lockdep_violations": 0,
+        "active_slots": -1,
+        "slots_reclaimed": 1,
+        "slot_alloc_fail": 0,
+        "ht_tombstones": 1
+      },
+      "bpf_global": {},
+      "bpf_tenants": {
+        "db": {},
+        "atomic": {},
+        "mqtt": {}
+      }
+    },
+    "meta_ext_posix_tailguard_300s": {
+      "label": "meta_ext_posix_tailguard_300s",
+      "duration_s": 300,
+      "sqlite": {
+        "tx": 156405,
+        "elapsed_s": 300.0,
+        "tps": 521.35,
+        "p50_ms": 1.349,
+        "p99_ms": 5.994
+      },
+      "atomicjson": {
+        "mode": "openloop",
+        "workload": "atomicjson",
+        "rate_hz": 80,
+        "target_ops": 240000,
+        "completed_ops": 935,
+        "ops_per_s": 3.11,
+        "elapsed_s": 300.191,
+        "p50_ms": 318.221,
+        "p99_ms": 450.855
+      },
+      "mqttspool": {
+        "mode": "openloop",
+        "workload": "mqttspool",
+        "rate_hz": 80,
+        "target_ops": 240000,
+        "completed_ops": 1186,
+        "ops_per_s": 3.95,
+        "elapsed_s": 300.247,
+        "p50_ms": 256.561,
+        "p99_ms": 442.385
+      },
+      "atom_ops_s": 3.12,
+      "mqtt_ops_s": 3.95,
+      "total_bg_ops": 2121,
+      "total_bg_ops_s": 7.07,
+      "bg_journal_mib": 96.521,
+      "host_mib": 2048.574,
+      "host_gib": 2.000561,
+      "host_mibs": 6.829,
+      "meta_ext_delta": {
+        "admit_calls": 165589,
+        "tmpfs_bypassed": 113,
+        "delays_executed": 7103,
+        "delay_ns_total": 574477058901,
+        "io_uring_deferred": 0,
+        "io_uring_canceled": 0,
+        "ovl_copyup_admitted": 0,
+        "rpo_suppressed": 0,
+        "locality_steered": 2121,
+        "kworker_reattributed": 4367,
+        "ckpt_home_charged": 26009,
+        "commits_settled": 2941,
+        "btrfs_tree_log_settled": 0,
+        "ext4_rsv_work_charged": 2965,
+        "policy_hotswaps": 0,
+        "lockdep_violations": 0,
+        "active_slots": 0,
+        "slots_reclaimed": 4,
+        "slot_alloc_fail": 0,
+        "ht_tombstones": 2
+      },
+      "bpf_global": {
+        "total_commits": 2941,
+        "total_commit_bytes": 133996544,
+        "total_flushes": 2941,
+        "ema_commit_ns": 9096877,
+        "aimd_rate_bps": 0,
+        "ring_overwrites": 0,
+        "participant_drops": 6,
+        "dev_slot_overflows": 0,
+        "active_devices": 1
+      },
+      "bpf_tenants": {
+        "db": {
+          "slot": 150,
+          "cgid": 16979,
+          "dirty_bytes": 21192704,
+          "kworker_bytes": 8032256,
+          "ckpt_home_bytes": 19372032,
+          "committed_bytes": 30254737,
+          "total_tokens_debited": 49634961,
+          "prov_outstanding": 0,
+          "admit_calls": 157803,
+          "delayed_calls": 0,
+          "delay_ns_total": 0,
+          "rpo_suppressed": 0
+        },
+        "atomic": {
+          "slot": 151,
+          "cgid": 17036,
+          "dirty_bytes": 43061248,
+          "kworker_bytes": 5533696,
+          "ckpt_home_bytes": 41998336,
+          "committed_bytes": 50389901,
+          "total_tokens_debited": 92396429,
+          "prov_outstanding": 0,
+          "admit_calls": 3741,
+          "delayed_calls": 3633,
+          "delay_ns_total": 283274682550,
+          "rpo_suppressed": 0
+        },
+        "mqtt": {
+          "slot": 152,
+          "cgid": 17093,
+          "dirty_bytes": 43470848,
+          "kworker_bytes": 4165632,
+          "ckpt_home_bytes": 41621504,
+          "committed_bytes": 50819533,
+          "total_tokens_debited": 92461517,
+          "prov_outstanding": 0,
+          "admit_calls": 3559,
+          "delayed_calls": 3470,
+          "delay_ns_total": 291202376351,
+          "rpo_suppressed": 0
+        }
+      }
+    },
+    "meta_ext_rpo_1000ms_300s": {
+      "label": "meta_ext_rpo_1000ms_300s",
+      "duration_s": 300,
+      "sqlite": {
+        "tx": 144518,
+        "elapsed_s": 300.025,
+        "tps": 481.69,
+        "p50_ms": 1.48,
+        "p99_ms": 6.476
+      },
+      "atomicjson": {
+        "mode": "openloop",
+        "workload": "atomicjson",
+        "rate_hz": 80,
+        "target_ops": 240000,
+        "completed_ops": 7891,
+        "ops_per_s": 26.29,
+        "elapsed_s": 300.195,
+        "p50_ms": 36.673,
+        "p99_ms": 73.267
+      },
+      "mqttspool": {
+        "mode": "openloop",
+        "workload": "mqttspool",
+        "rate_hz": 80,
+        "target_ops": 240000,
+        "completed_ops": 14650,
+        "ops_per_s": 48.8,
+        "elapsed_s": 300.195,
+        "p50_ms": 20.0,
+        "p99_ms": 63.039
+      },
+      "atom_ops_s": 26.3,
+      "mqtt_ops_s": 48.83,
+      "total_bg_ops": 22541,
+      "total_bg_ops_s": 75.13,
+      "bg_journal_mib": 80.769,
+      "host_mib": 1958.672,
+      "host_gib": 1.912766,
+      "host_mibs": 6.529,
+      "meta_ext_delta": {
+        "admit_calls": 221655,
+        "tmpfs_bypassed": 1,
+        "delays_executed": 69788,
+        "delay_ns_total": 527249986456,
+        "io_uring_deferred": 0,
+        "io_uring_canceled": 0,
+        "ovl_copyup_admitted": 0,
+        "rpo_suppressed": 29837,
+        "locality_steered": 22541,
+        "kworker_reattributed": 4213,
+        "ckpt_home_charged": 20405,
+        "commits_settled": 1650,
+        "btrfs_tree_log_settled": 0,
+        "ext4_rsv_work_charged": 23349,
+        "policy_hotswaps": 0,
+        "lockdep_violations": 0,
+        "active_slots": 0,
+        "slots_reclaimed": 0,
+        "slot_alloc_fail": 0,
+        "ht_tombstones": 0
+      },
+      "bpf_global": {
+        "total_commits": 1650,
+        "total_commit_bytes": 108662784,
+        "total_flushes": 1650,
+        "ema_commit_ns": 8635461,
+        "aimd_rate_bps": 0,
+        "ring_overwrites": 0,
+        "participant_drops": 57,
+        "dev_slot_overflows": 0,
+        "active_devices": 1
+      },
+      "bpf_tenants": {
+        "db": {
+          "slot": 150,
+          "cgid": 16979,
+          "dirty_bytes": 17457152,
+          "kworker_bytes": 9691136,
+          "ckpt_home_bytes": 15767552,
+          "committed_bytes": 22176383,
+          "total_tokens_debited": 38079103,
+          "prov_outstanding": 0,
+          "admit_calls": 145816,
+          "delayed_calls": 0,
+          "delay_ns_total": 0,
+          "rpo_suppressed": 0
+        },
+        "atomic": {
+          "slot": 151,
+          "cgid": 17036,
+          "dirty_bytes": 44310528,
+          "kworker_bytes": 4419584,
+          "ckpt_home_bytes": 37662720,
+          "committed_bytes": 49316752,
+          "total_tokens_debited": 92357382,
+          "prov_outstanding": 3860727,
+          "admit_calls": 31565,
+          "delayed_calls": 30298,
+          "delay_ns_total": 271462994786,
+          "rpo_suppressed": 15483
+        },
+        "mqtt": {
+          "slot": 152,
+          "cgid": 17093,
+          "dirty_bytes": 31739904,
+          "kworker_bytes": 3026944,
+          "ckpt_home_bytes": 24240128,
+          "committed_bytes": 35375728,
+          "total_tokens_debited": 92351452,
+          "prov_outstanding": 4167955,
+          "admit_calls": 43951,
+          "delayed_calls": 39490,
+          "delay_ns_total": 255786991670,
+          "rpo_suppressed": 14354
+        }
+      }
+    }
+  },
+  "dmesg_warnings": 0
+}

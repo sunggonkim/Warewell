@@ -67,13 +67,18 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	__s64 tok = *(volatile __s64 *)&st->tokens;
 	if (tok < 0) {
 		__u64 deficit = (__u64)(-tok);
-		delay_ns = (deficit * META_NS_PER_SEC) / cfg->rate_bps;
+		delay_ns = (deficit > (256ULL << 20)) ? META_MAX_DELAY_NS
+						      : (deficit * META_NS_PER_SEC) / cfg->rate_bps;
 	}
-	if (gcfg && gst && gcfg->dev_cap_bps > 0 && gst->dev_tokens < 0) {
-		__u64 ddef = (__u64)(-gst->dev_tokens);
-		__u64 ddel = (ddef * META_NS_PER_SEC) / gcfg->dev_cap_bps;
-		if (ddel > delay_ns)
-			delay_ns = ddel;
+	if (gcfg && gst && gcfg->dev_cap_bps > 0) {
+		__s64 dtok = *(volatile __s64 *)&gst->dev_tokens;
+		if (dtok < 0) {
+			__u64 ddef = (__u64)(-dtok);
+			__u64 ddel = (ddef > (256ULL << 20)) ? META_MAX_DELAY_NS
+							     : (ddef * META_NS_PER_SEC) / gcfg->dev_cap_bps;
+			if (ddel > delay_ns)
+				delay_ns = ddel;
+		}
 	}
 	if (delay_ns > META_MAX_DELAY_NS)
 		delay_ns = META_MAX_DELAY_NS;

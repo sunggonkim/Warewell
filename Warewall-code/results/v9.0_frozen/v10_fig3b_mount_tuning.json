@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "kernel_release": "7.4.0-meta_ext+",
+    "kernel_version": "#37 SMP PREEMPT_DYNAMIC Tue Dec 29 12:31:02 KST 2026",
+    "arch": "aarch64",
+    "proc_lockdep_present": false,
+    "timestamp_utc": "2026-12-29T03:38:50Z"
+  },
+  "duration_s": 20.0,
+  "modes": {
+    "ordered": {
+      "mount_opts": "data=ordered",
+      "tps": 41.69,
+      "p50_ms": 22.063,
+      "p99_ms": 76.307,
+      "tx": 834,
+      "bg_ops_s": 22.34,
+      "host_mibs": 4.005
+    },
+    "writeback": {
+      "mount_opts": "data=writeback",
+      "tps": 41.37,
+      "p50_ms": 22.609,
+      "p99_ms": 74.935,
+      "tx": 828,
+      "bg_ops_s": 22.23,
+      "host_mibs": 3.966
+    },
+    "fast_commit": {
+      "mount_opts": "data=ordered",
+      "tps": 79.03,
+      "p50_ms": 13.998,
+      "p99_ms": 21.614,
+      "tx": 1581,
+      "bg_ops_s": 52.99,
+      "host_mibs": 4.197
+    },
+    "min_batch_15ms": {
+      "mount_opts": "data=ordered,min_batch_time=15000",
+      "tps": 50.7,
+      "p50_ms": 21.218,
+      "p99_ms": 38.005,
+      "tx": 1017,
+      "bg_ops_s": 24.73,
+      "host_mibs": 4.228
+    }
+  },
+  "dmesg_warnings": 0
+}

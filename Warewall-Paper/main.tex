@@ -21,9 +21,37 @@
 \usepackage{comment}
 \usepackage{algorithm}
 \usepackage[noend]{algpseudocode}
+\usepackage{listings}
 \graphicspath{{Figures/}}
 
+\definecolor{codekw}{HTML}{1E3A8A}
+\definecolor{codecm}{HTML}{0F766E}
+\definecolor{codebg}{HTML}{F8FAFC}
+\lstdefinestyle{sosplst}{
+  language=C,
+  basicstyle=\ttfamily\fontsize{6.8}{7.8}\selectfont,
+  keywordstyle=\bfseries\color{codekw},
+  commentstyle=\itshape\color{codecm},
+  backgroundcolor=\color{codebg},
+  frame=tb,
+  framerule=0.5pt,
+  rulecolor=\color{black!45},
+  numbers=left,
+  numberstyle=\tiny\color{black!45},
+  numbersep=4pt,
+  xleftmargin=10pt,
+  aboveskip=2pt,
+  belowskip=2pt,
+  lineskip=-0.6pt,
+  showstringspaces=false,
+  breaklines=true,
+  columns=fullflexible,
+  morekeywords={u32,u64,s64,__u32,__u64,__s64,unlikely,likely,smp_load_acquire,smp_store_release,WRITE_ONCE,SEC,BPF_STRUCT_OPS}
+}
+
 \setlength{\emergencystretch}{1em}
+\clubpenalty=10000
+\widowpenalty=10000
 
 \usepackage{titlesec}
 \titlespacing{\subsection}{0pt}{1.5pt}{0.8pt}
@@ -85,17 +113,16 @@
 
 \begin{abstract}
 Containerized edge gateways and multi-tenant servers routinely co-locate latency-critical databases alongside telemetry add-ons, message spools, and loggers on a shared filesystem.
-Although containers execute inside isolated namespaces and \texttt{cgroup v2} hierarchies, crash-consistent metadata updates converge inside shared kernel commit engines---including journaling threads, log pushers, checkpoint writers, and delayed-allocation flushers.
-Because these shared contexts execute in the root cgroup to avoid lock priority inversion, existing block-layer I/O controllers fail to isolate metadata interference or bound flash wear.
-On physical flash, \texttt{io.latency} and Meta's production \texttt{blk-iocost} (with flush accounting) leave co-located \textit{SQLite} throughput collapsed at 168.9 and 167.2~TPS (vs.\ 162.7~TPS unprotected) while leaking 7.66 to 7.74~MiB/s of host writes under saturation (and up to 8.17~MiB/s at 20~Hz), and mount-level journal tuning (\texttt{FastCommit}, commit batching) doubles P99 tail latency.
+Although containers execute inside isolated namespaces and \texttt{cgroup v2} hierarchies, crash-consistent metadata updates converge inside shared kernel commit engines---journaling threads, log pushers, checkpoint writers, and delayed-allocation flushers---that run in the root cgroup to avoid lock priority inversion.
+Consequently, block-layer controllers fail to isolate metadata interference or bound flash wear: on physical flash, \texttt{io.latency} and Meta's \texttt{blk-iocost} (even calibrated with Linux~7.4 \texttt{flushiops}) leave co-located \textit{SQLite} collapsed at 168.1 and 170.3~TPS (vs.\ 166.8~TPS unprotected) while leaking 8.25--8.45~MiB/s under saturation (7.92~MiB/s at 20~Hz), and global mount tuning (\texttt{FastCommit}, commit batching) doubles P99 latency.
 
-We present \METAEXT, an extensible kernel architecture that resolves this \emph{Shared-Metadata Isolation Trilemma} by decoupling \emph{zero-lock pre-admission} from \emph{cross-context causal charging} through verifier-checked eBPF \texttt{struct\_ops} policies.
-Before any filesystem lock is acquired across VFS, \texttt{OverlayFS}, \texttt{io\_uring}, and \texttt{mmap} write faults, \METAEXT queries the active policy, bypassing pseudo-filesystems (\texttt{tmpfs}, \texttt{procfs}) at noise-floor static-branch overhead (vs.\ 6.63 to 7.61~$\mu$s \texttt{seccomp\_unotify} IPC on the same kernel) and pacing throttled requests without holding superblock, inode, or journal locks (verified 12/12 PASS across tested paths under full lockdep and RCU debugging with zero violations).
-Downstream, lightweight adapters across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} propagate container identity across synchronous handles, asynchronous writeback workers, and checkpoint home-location writes without growing \texttt{journal\_head} or \texttt{io\_kiocb} object sizes, settling physical commit bytes proportionally across tenants.
-Centering on strict-POSIX durability (\METAEXT), this interface also supports SLO-guided closed-loop control (\METAAUTO), slack-reclaiming fairness, intra-container compaction shielding, global-flush DoS defense, and an exploratory opt-in \texttt{ext4} flush-coalescing policy (\METARPO).
+We present \METAEXT, an extensible kernel architecture that resolves this \emph{Shared-Metadata Isolation Trilemma} by decoupling \emph{zero-lock pre-admission} from \emph{cross-context causal charging} via verifier-checked eBPF \texttt{struct\_ops} policies.
+Before acquiring any filesystem lock across VFS, \texttt{OverlayFS}, \texttt{io\_uring} (including linked SQEs), and \texttt{mmap} write faults, \METAEXT queries the active policy, bypassing pseudo-filesystems (\texttt{tmpfs}, \texttt{procfs}) at noise-floor static-branch overhead (vs.\ 4.28--5.89~$\mu$s \texttt{seccomp\_unotify} IPC on the same kernel) and pacing throttled requests strictly outside superblock, inode, and journal locks (verified 14/14 ARM64 and 6/6 24-thread \texttt{x86\_64} under full lockdep and RCU debugging, zero violations).
+Downstream, lightweight adapters across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} propagate container identity across synchronous handles, asynchronous writeback workers, and checkpoint home-location writes with zero slab bloat (\texttt{journal\_head} 128~B, \texttt{io\_kiocb} 256~B), settling physical commit bytes proportionally.
+Centering on strict-POSIX durability (\METAEXT), the interface also supports SLO-guided control (\METAAUTO), slack-reclaiming fairness, intra-container shielding, global-flush DoS defense, and opt-in \texttt{ext4} flush coalescing (\METARPO).
 
-Evaluated across both ARM64 edge flash and bare-metal 24-thread \texttt{x86\_64} PCIe Gen4 NVMe and SATA SSDs, strict-POSIX \METAEXT lifts 45~s saturated \textit{SQLite} throughput 3.05 to 3.53$\times$ (3.85$\times$ in Docker \texttt{overlay2}), lowers 20~Hz host writes by 87.6\% via background pacing, accelerates all four filesystems (\texttt{ext4} 2.45$\times$, \texttt{XFS} 1.55$\times$, \texttt{F2FS} 4.86$\times$, \texttt{Btrfs} 1.72$\times$), beats \texttt{io.max} by 3.03$\times$ on metadata-only storms and up to 238.4$\times$ intra-container, defends against \texttt{sync}/\texttt{syncfs} DoS up to 4.16$\times$, and beats \texttt{io.max}-capped 4$\times$ LVM \texttt{dm-thin} by $-$32.4\% P99 with 4.00$\times$ less DRAM (64 vs.\ 256~MiB).
-For equal-work open-loop workloads (100\% completion), multi-writer ($M=4$) strict-POSIX \METAEXT lowers host bytes written per operation by 34.6\% to 41.5\% via block-group coalescing, while opt-in \METARPO lowers host writes up to 12.02$\times$ and passes 1,000/1,000 adversarial crash-integrity replays with zero corruption.
+Across ARM64 flash and 24-thread \texttt{x86\_64} NVMe/native SATA SSDs, strict-POSIX \METAEXT lifts saturated \textit{SQLite} 3.07$\times$ (3.62$\times$ in Docker \texttt{overlay2}), lifts 4-client \textit{PostgreSQL}~17 3.23$\times$ ($p{=}6{\times}10^{-4}$, $-$76.5\% P99 to 13.6~ms), cuts 20~Hz writes 87.9\%, accelerates all four filesystems on both architectures (up to 4.97$\times$ ARM64; 1.62--2.98$\times$ \texttt{x86\_64} incl.\ \texttt{Btrfs} 1.63$\times$), beats \texttt{io.max} 1.86$\times$ on metadata-only storms, 241.5$\times$ intra-container, and 8.42--8.55$\times$ bg/s on \texttt{x86\_64} NVMe/SATA, defends \texttt{sync}/\texttt{syncfs} DoS up to 3.08$\times$, and beats 4$\times$ \texttt{dm-thin} ($-$32.4\% P99, 4.00$\times$ less DRAM).
+On equal-work open-loop streams (100\% completion), $M{=}4$ strict-POSIX \METAEXT cuts host bytes/op 29.8--40.5\% (23.6\% steady on NVMe) via block-group coalescing, while opt-in \METARPO cuts writes 3.75--7.45$\times$ and passes 1,000/1,000 adversarial crash replays with zero corruption.
 \end{abstract}
 
 \input{1.Introduction}
@@ -106,6 +133,7 @@ For equal-work open-loop workloads (100\% completion), multi-writer ($M=4$) stri
 \input{5.RelatedWorks}
 \input{6.Conclusion}
 
+\clearpage
 {\small
 \let\oldthebibliography\thebibliography
 \renewcommand{\thebibliography}[1]{\oldthebibliography{#1}\setlength{\itemsep}{1.5pt plus 0.5pt}\setlength{\parskip}{0pt}}

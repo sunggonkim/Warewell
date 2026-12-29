@@ -7,7 +7,7 @@ Rather than modifying on-disk filesystem layouts, \METAEXT interposes cleanly at
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.90\textwidth]{fig4_overall_arch.pdf}
+\includegraphics[width=0.78\textwidth]{fig4_overall_arch.pdf}
 \caption{Overall architecture of \METAEXT. Container metadata requests enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems at noise-floor static-branch overhead and queries the active eBPF \texttt{struct\_ops} policy (\ding{182}) to enforce lock-free pacing or async timer deferral (\ding{183}). Four filesystem adapters report cross-context dirty (\ding{184}) and physical commit/checkpoint costs (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
@@ -40,7 +40,7 @@ The BPF verifier guarantees bounded execution and memory safety on read-only con
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.94\columnwidth]{fig5_preadmit_walkthrough.pdf}
+\includegraphics[width=0.86\columnwidth]{fig5_preadmit_walkthrough.pdf}
 \caption{Lock-boundary walkthrough across VFS, \texttt{io\_uring}, and \texttt{mmap} write faults. Every \METAEXT delay executes inside the 0-Lock Safe Sleep Zone, preserving zero priority inversion.}
 \label{fig:preadmit}
 \end{figure}
@@ -86,20 +86,48 @@ Because copy-up storms amplify single-byte attribute or file writes into full fi
 
 \noindent\textbf{Non-Blocking \texttt{io\_uring} Deferral.}
 Blocking an \texttt{io\_uring} submission or worker thread would stall co-running asynchronous reads sharing the same ring.
-Rather, \METAEXT intercepts metadata-generating SQEs (sync, allocation, sync/direct writes, and path opcodes, propagating container identity from ring creation for \texttt{SQPOLL} threads) and, when $\Delta t > 0$, allocates a detached timer from a dedicated slab cache (\bding{183}).
-The pointer shares a disjoint union inside the request structure, adding \textbf{0 bytes of slab bloat} (\texttt{io\_kiocb} remains 256~B).
-Returning \textsc{SkipComplete} releases the ring immediately; an atomic CAS state machine (\texttt{META\_TMR\_ARMED} $\to$ \texttt{FIRED} $|$ \texttt{CANCELING}, followed by lock-free cancel/free) coordinates soft-timer expiry (task-work resume with \texttt{REQ\_F\_META\_ADMITTED}) against \texttt{ASYNC\_CANCEL} and ring teardown with zero UAF.
+Rather, \METAEXT intercepts metadata SQEs (sync, allocation, sync/direct writes, \texttt{IOSQE\_IO\_LINK}, and path ops including \texttt{SYMLINKAT}, propagating \texttt{ctx->meta\_cgid} across \texttt{SQPOLL}/\texttt{ATTACH\_WQ}/\texttt{PF\_IO\_WORKER} through admission and \texttt{\_\_io\_issue\_sqe()}) and, when $\Delta t > 0$, allocates a detached slab timer (\bding{183}, failing open to VFS on OOM).
+The pointer shares a \texttt{REQ\_F\_DMABUF}-guarded union (\textbf{0~B slab bloat}, \texttt{io\_kiocb} 256~B), with file-scope \texttt{static\_assert(offsetof(...))} locking all six command layouts.
+Returning \textsc{SkipComplete} releases the ring immediately; an atomic CAS state machine (\texttt{META\_TMR\_ARMED} $\to$ \texttt{FIRED} $|$ \texttt{CANCELING}) re-checks \texttt{IO\_WQ\_WORK\_CANCEL} inside \texttt{meta\_timer\_lock} before arming (preventing lost cancels) and coordinates soft-timer expiry against \texttt{ASYNC\_CANCEL} and ring teardown with zero UAF.
+
+\begin{figure}[!t]
+\begin{lstlisting}[style=sosplst,caption={ARM64 Release/Acquire RPO Pinning (\texttt{fs/ext4/namei.c}) and Cancel-Safe \texttt{io\_uring} Arming (\texttt{io\_uring/io\_uring.c}).},label={lst:kernel}]
+/* (a) ext4_rename(): pin data before rename commit */
+if (unlikely(smp_load_acquire(&ei->i_meta_rpo_pending))) {
+  struct jbd2_inode *jinode = smp_load_acquire(&ei->jinode);
+  if (!WARN_ON_ONCE(!jinode)) {
+    retval = jbd2_journal_inode_ranged_write(
+                 handle, jinode, 0, LLONG_MAX);
+    if (unlikely(retval)) goto end_rename;
+    old_rpo_pinned = true; /* clear ONLY on retval == 0 */
+  }
+}
+/* (b) meta_ext_uring_admit(): atomic cancel re-check */
+spin_lock_irqsave(&ctx->meta_timer_lock, flags);
+if (unlikely(atomic_read(&req->work.flags)
+             & IO_WQ_WORK_CANCEL)) {
+  req->meta_timer = NULL;
+  spin_unlock_irqrestore(&ctx->meta_timer_lock, flags);
+  kmem_cache_free(meta_uring_timer_cache, mt);
+  return -ECANCELED;
+}
+list_add_tail(&mt->list, &ctx->meta_timer_list);
+hrtimer_start(&mt->timer, ns_to_ktime(delay),
+              HRTIMER_MODE_REL_SOFT);
+spin_unlock_irqrestore(&ctx->meta_timer_lock, flags);
+\end{lstlisting}
+\end{figure}
 
 \noindent\textbf{Shared-Memory Page Faults.}
 Memory-mapped writers bypass \texttt{write(2)} by dirtying \texttt{MAP\_SHARED} pages.
 \METAEXT intercepts shared write faults after unlocking the folio and prior to marking the page writable (\bding{184}).
-When a delay is required and retries are permitted (supporting both per-VMA locks and \texttt{mmap\_lock}), \METAEXT sets a single-retry guard on the task, releases the folio reference and fault lock, sleeps in the zero-lock zone, and returns \textsc{FaultRetry} so the kernel re-enters the fault cleanly without double-sleeping.
+When a delay is required and retries are permitted (supporting both per-VMA locks and \texttt{mmap\_lock}), \METAEXT sets a single-retry guard on the task, releases the folio reference and fault lock, sleeps in the zero-lock zone, and returns \textsc{FaultRetry} so the kernel re-enters the fault cleanly; \texttt{handle\_mm\_fault()} unconditionally clears the retry flag whenever a fault completes without \texttt{VM\_FAULT\_RETRY}, preventing sticky-flag leaks under concurrent thread races.
 
 \subsection{Cross-Context Causal Charging}\label{sec:design_charge}
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.94\columnwidth]{fig6_causal_lifecycle.pdf}
+\includegraphics[width=0.86\columnwidth]{fig6_causal_lifecycle.pdf}
 \caption{Cross-context causal charging lifecycle with a concrete running example. Synchronous handles (\ding{182}) and \texttt{kworker} writeback (\ding{183}) record per-tenant dirty bytes in a lockless transaction ring. At commit (\ding{184}), physical journal bytes settle proportionally, and checkpoint removal (\ding{185}) charges home-location writes.}
 \label{fig:lifecycle}
 \end{figure}
@@ -135,17 +163,17 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
 \end{algorithm}
 
 \noindent\textbf{Zero-Bloat Multi-Tenant Propagation Across Four Filesystems.}
-Every active container cgroup maps to a compact, reclaimable \texttt{u16} slot ID (with RCU grace-period recycling and generation tagging so stale in-flight transactions cannot mischarge a new cgroup, plus parent-cgroup inheritance so spawned sub-cgroups cannot escape parent quotas).
+Every active cgroup maps to a reclaimable \texttt{u16} slot (recycled via a static 1:1 \texttt{meta\_ext\_slot\_rcu\_pool} for OOM-proof RCU grace-period release and generation tagging, plus parent-cgroup inheritance so sub-cgroups cannot escape parent quotas).
 During background writeback (including \texttt{ext4} buffered/\texttt{iomap} writeback and unwritten-extent conversion), the worker propagates the writeback control's cgroup onto the current task before invoking metadata allocations.
 Inside \texttt{ext4/jbd2}, each \texttt{journal\_head} stores a compact 4-slot tag array (\texttt{u16[4]} = 8~B), fitting within the existing 128~B SLUB object with \textbf{0\% slab bloat}.
 When up to four containers co-dirty a shared bitmap or inode-table block, checkpoint removal (\ding{185}) splits the home-writeback bytes across all tagged slots without taking any cgroup lock under journal list locks, preserving home-writeback telemetry strictly disjoint from journal dirty bytes (any fifth or later co-dirtying tenant still receives immediate dirty and commit settlement).
 The exact same two-callback contract extends across \texttt{XFS} (CIL insertion and write chains), \texttt{F2FS} (node updates, roll-forward \texttt{fsync}, checkpoints, and GC tagged separately), and \texttt{Btrfs} (delayed tree references, tree-log fast paths, ordered I/O completion, and a scalar backing-device hook for multi-device volumes).
 
 \noindent\textbf{Lockless Per-Device Settlement.}
-Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs (834~KiB total map memory), paired with a 136~KiB lockless transaction ring (256 active transactions $\times$ 64 atomic-CAS participants) and a 256-slot linear-probed per-device state table sharded by device ID.
+Inside eBPF, policies store per-cgroup quotas and token buckets in flat lockless arrays indexed by \texttt{u16} slot IDs, totaling 834~KiB of BPF map memory (698~KiB per-slot and 256-slot per-device arrays plus a 136~KiB lockless transaction ring of 256 active transactions $\times$ 64 atomic-CAS participants).
 Algorithm~\ref{alg:charge} enforces three invariants across \texttt{phys\_bytes}, $\text{share}_i$, and enforced debits $\max(d_i, \text{share}_i)$:
 (I1)~\emph{Conservation:} $\sum_i \text{share}_i \in [\text{phys\_bytes}-k_E, \text{phys\_bytes}]$ ($k_E \le 64$ participants, $\le 64$~B rounding on retained $E$);
-(I2)~\emph{Token safety:} non-refundable $d_i$ prevents free metadata on overwrite (empirically 1.273 to 1.60$\times$ on merged commits);
+(I2)~\emph{Token safety:} non-refundable $d_i$ prevents free metadata on overwrite (empirically 1.148 to 1.60$\times$ on merged commits);
 (I3)~\emph{Disjoint home-WB:} \texttt{u16[4]} splits checkpoint writes without double-counting dirty bytes, and generation-tagged RCU slots isolate recycled cgroups.
 Per-device sharding prevents cross-SSD interference, while bounded \texttt{bpf\_loop()} scales cleanly to 64+ cgroups.
 
@@ -153,16 +181,48 @@ Per-device sharding prevents cross-SSD interference, while bounded \texttt{bpf\_
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.94\columnwidth]{fig7_coalesce_modes.pdf}
+\includegraphics[width=0.86\columnwidth]{fig7_coalesce_modes.pdf}
 \caption{Two-tier host-write reduction in \METAEXT. (a) Strict-POSIX \METAEXT steers concurrent background allocations into a shared coalesce block group ($G_{\text{coal}}$), reducing bitmap/inode-table scatter. (b) Opt-in \METARPO decouples data ordering from barrier frequency while pinning source (replacing) inodes for crash atomicity.}
 \label{fig:coalesce}
 \end{figure}
 
 Separating mechanism from policy allows operators to load and atomically hot-swap (\texttt{BPF\_LINK\_UPDATE}) specialized eBPF policies tailored to workload SLOs and durability requirements, summarized in Table~\ref{tab:policies}.
+Listing~\ref{lst:bpf} illustrates the FS-agnostic \texttt{TailGuard} hot path: a single \texttt{volatile} snapshot of \texttt{st->tokens} prevents multi-threaded underflow races, overflow-safe scaling caps delays at 200~ms, and a kernel-supplied \texttt{META\_FL\_COW\_META} flag keeps policies free of filesystem magic hardcoding (while helper CAS loops and ARM64-safe \texttt{BPF\_CMPXCHG} barriers maintain bounded token ceilings and multi-device isolation).
+
+\begin{figure}[!t]
+\begin{lstlisting}[style=sosplst,caption={FS-Agnostic \texttt{TailGuard} Pre-Admission Hot Path (\texttt{bpf\_tailguard.bpf.c}, Single-Snapshot Lock-Free Token Bucket).},label={lst:bpf}]
+SEC("struct_ops/admit")
+__u64 BPF_PROG(tailguard_admit,
+               const struct meta_admit_ctx *mctx) {
+  /* Prio-0 DB: 0 delay, mark per-device FG active */
+  if (cfg->priority == 0) {
+    if (gst) gst->last_fg_ns = now;
+    return 0;
+  }
+  refill_tokens(st, eff_rate, burst, now);
+  debit_provisional(st, calc_provisional(mctx), ...);
+  __s64 tok = *(volatile __s64 *)&st->tokens; /* 1 load */
+  __u64 delay_ns = 0;
+  if (tok < 0) {
+    __u64 def = (__u64)(-tok);
+    delay_ns = (def > (256ULL << 20)) ? META_MAX_DELAY_NS
+             : (def * META_NS_PER_SEC) / eff_rate;
+    if (delay_ns > META_MAX_DELAY_NS)
+      delay_ns = META_MAX_DELAY_NS;
+  }
+  if (fg_active && gcfg->coalesce_ns > 0 &&
+      (mctx->op_class == META_OP_SYNC_BARRIER ||
+       ((mctx->flags & META_FL_COW_META) &&
+        mctx->op_class == META_OP_RENAME_LINK)))
+    delay_ns = max(delay_ns, gcfg->coalesce_ns);
+  return meta_pack_v((__u32)delay_ns, loc, 0);
+}
+\end{lstlisting}
+\end{figure}
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{0.95}
-\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 674~LOC of Lockless Slot/Ring Helpers)}
+\renewcommand{\arraystretch}{0.92}
+\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 713~LOC of Common ABI and Lockless Slot/Ring Helpers)}
 \label{tab:policies}
 \centering
 \scriptsize
@@ -171,11 +231,11 @@ Separating mechanism from policy allows operators to load and atomically hot-swa
 \toprule
 \textbf{Policy} & \textbf{LOC} & \textbf{Isolation \& Persistence Strategy} \\
 \midrule
-\textbf{\METAEXT} (\texttt{TailGuard}) & 107 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
-\textbf{\METAAUTO} (\texttt{AutoTail}) & 148 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
-\textbf{\texttt{WearBudget}} (POSIX/RPO) & 131 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
-\texttt{ElasticFair} & 100 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
-\texttt{AppAware} & 107 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
+\textbf{\METAEXT} (\texttt{TailGuard}) & 113 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
+\textbf{\METAAUTO} (\texttt{AutoTail}) & 152 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
+\textbf{\texttt{WearBudget}} (POSIX/RPO) & 137 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
+\texttt{ElasticFair} & 104 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
+\texttt{AppAware} & 111 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
 \end{tabularx}
@@ -190,7 +250,7 @@ Second, when a policy returns a positive locality hint on file creation, the \te
 \noindent\textbf{Opt-In Bounded-RPO Ordered Flush Coalescing (\METARPO).}
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
 As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled.
-When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency).
+When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency; \texttt{ext4\_freeze()} rolls back \texttt{s\_meta\_rpo\_frozen} on freeze errors).
 Crucially, to guarantee crash-atomic single-file replacement (recovering either the pre-replacement file or the complete post-replacement file, never zero-byte or partial data) even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source (replacing) inode's full byte range to the active journal transaction, ensuring its data blocks persist strictly before the rename metadata commits (multi-file databases, \texttt{O\_TMPFILE}, hard links, and cross-directory moves remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits flush co-located RPO handles early without harming atomicity).
 
 \begin{table}[!t]
@@ -206,7 +266,7 @@ Crucially, to guarantee crash-atomic single-file replacement (recovering either 
 \midrule
 \textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
 \textbf{Kernel} & Per-Verdict Bound & Delay $\le 200$~ms, instant fatal wakeup (bound $N$-thread storms via \texttt{pids.max} / serialized queue). \\
-\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} \texttt{data=ordered}, barriers, and \texttt{!FAST\_COMMIT} (opt-in policy scope: single-file replace). \\
+\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} ordered-data, barriers, and \texttt{!FAST\_COMMIT} (opt-in policy: single-file replace). \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule
@@ -221,8 +281,8 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \subsection{Implementation}\label{sec:design_impl}
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{0.95}
-\caption{Implementation Breakdown of \METAEXT (2,340 Kernel LOC)}
+\renewcommand{\arraystretch}{0.92}
+\caption{Implementation Breakdown of \METAEXT (2,448 Kernel LOC)}
 \label{tab:loc}
 \centering
 \scriptsize
@@ -231,17 +291,17 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \toprule
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \midrule
-Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,232 \\
-Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (3) & 660 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 262 \\
+Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,231 \\
+Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (6) & 716 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 315 \\
 \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (1), \texttt{F2FS} (5), \texttt{Btrfs} (7) adapters & 186 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 43 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,340} \\
-BPF \& Control CLI & Lockless helpers (674), 6 policies (694), \texttt{libbpf} CLI (330) & 1,698 \\
+\textbf{Kernel Total} & \textbf{2 new + 46 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,448} \\
+BPF \& Control CLI & Shared ABI/helpers (713), 6 policies (718), \texttt{libbpf} CLI (352) & 1,783 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:loc} summarizes our implementation: 2,340 added kernel lines (27 deleted across 45 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
-All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 330-line \texttt{libbpf} control utility.
+Table~\ref{tab:loc} summarizes our implementation: 2,448 added kernel lines (27 deleted across 48 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
+All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 352-line \texttt{libbpf} control utility.
 For appliances unable to boot custom kernels, we also evaluate a 3,439-line stock-kernel userspace baseline (\METAUSER) combining \texttt{seccomp\_unotify} with \texttt{jbd2} tracepoints.

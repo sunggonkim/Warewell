@@ -1,0 +1,121 @@
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+
+\begin{document}
+\begin{tikzpicture}
+% (a) 20 Hz Intermittent Host Write Rate
+\begin{axis}[
+    name=i1,
+    width=5.3cm, height=3.65cm,
+    ybar=0pt,
+    bar width=9.5pt,
+    ymin=0, ymax=10.8,
+    ytick={0,3,6,9},
+    ylabel={Host Write MiB/s ($\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4,5},
+    xticklabels={\texttt{Linux},\texttt{iocost},\texttt{io.max},\textbf{\texttt{meta\_ext}},\textbf{RPO}},
+    xticklabel style={font=\scriptsize, rotate=38, anchor=east},
+    enlarge x limits=0.16,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(a) 20 Hz Host Writes ($n=3$, $\pm$95\% CI)},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cLinux, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(1,8.14) +- (0,0.56)};
+\addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(2,7.92) +- (0,0.85)};
+\addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(3,3.07) +- (0,0.05)};
+\addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(4,0.98) +- (0,0.01)};
+\addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(5,1.00) +- (0,0.03)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,8.8) {8.14};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,8.8) {7.92};
+\node[font=\scriptsize, anchor=south] at (axis cs:3,3.2) {3.07};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:4,1.1) {0.98};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:5,1.1) {1.00};
+\end{axis}
+
+% (b) 20 Hz Intermittent SQLite P50 Latency (n=3, +-95% CI)
+\begin{axis}[
+    name=i2,
+    at={(i1.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=5.3cm, height=3.65cm,
+    ybar=0pt,
+    bar width=9.5pt,
+    ymin=0, ymax=16.5,
+    ytick={0,5,10,15},
+    ylabel={SQLite P50 (ms, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    xtick={1,2,3,4,5},
+    xticklabels={\texttt{Linux},\texttt{iocost},\texttt{io.max},\textbf{\texttt{meta\_ext}},\textbf{RPO}},
+    xticklabel style={font=\scriptsize, rotate=38, anchor=east},
+    enlarge x limits=0.16,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(b) 20 Hz SQLite P50 ($n=3$, $\pm$95\% CI)},
+    title style={font=\scriptsize\bfseries, yshift=-3pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cLinux, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(1,11.35) +- (0,2.19)};
+\addplot[ybar, bar shift=0pt, fill=cIocost, postaction={pattern=north east lines}, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(2,11.01) +- (0,2.03)};
+\addplot[ybar, bar shift=0pt, fill=cIomax, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(3,6.99) +- (0,0.40)};
+\addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(4,4.77) +- (0,0.16)};
+\addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(5,4.81) +- (0,0.32)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,13.6) {11.4};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,13.1) {11.0};
+\node[font=\scriptsize, anchor=south] at (axis cs:3,7.5) {7.0};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:4,5.0) {4.8};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:5,5.2) {4.8};
+\end{axis}
+
+% (c) 4-Filesystem Generalization (n=3, +-95% CI, ALL on frozen #34)
+\begin{axis}[
+    name=i3,
+    at={(i2.outer east)}, anchor=outer west, xshift=0.25cm,
+    width=5.8cm, height=3.65cm,
+    ybar=3pt,
+    bar width=7.5pt,
+    ymin=0, ymax=260,
+    ytick={0,80,160,240},
+    ylabel={SQLite TPS ($\uparrow$)},
+    ylabel style={font=\footnotesize, yshift=-3pt},
+    yticklabel style={font=\scriptsize},
+    symbolic x coords={ext4,XFS,F2FS,Btrfs},
+    xtick=data,
+    xticklabel style={font=\scriptsize},
+    enlarge x limits=0.18,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!65, line width=0.65pt},
+    title={(c) 4-FS Generalization ($n=3$, $\pm$95\% CI)},
+    title style={font=\scriptsize\bfseries, yshift=9pt},
+    legend style={at={(0.5,1.01)}, anchor=south, legend columns=2, font=\scriptsize, draw=none, fill=none},
+]
+\addplot[fill=cLinux, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(ext4,67.4) +- (0,22.0) (XFS,117.7) +- (0,29.3) (F2FS,33.0) +- (0,3.0) (Btrfs,31.9) +- (0,3.3)};
+\addplot[fill=cMeta, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(ext4,173.3) +- (0,23.4) (XFS,167.2) +- (0,31.0) (F2FS,164.1) +- (0,24.6) (Btrfs,43.8) +- (0,3.9)};
+\node[font=\tiny, anchor=south, xshift=-5pt] at (axis cs:ext4,93) {67.4};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=6pt] at (axis cs:ext4,200) {173.3};
+\node[font=\tiny, anchor=south, xshift=-6pt] at (axis cs:XFS,150) {117.7};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=6pt] at (axis cs:XFS,202) {167.2};
+\node[font=\tiny, anchor=south, xshift=-6pt] at (axis cs:F2FS,40) {33.0};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=6pt] at (axis cs:F2FS,192) {164.1};
+\node[font=\tiny, anchor=south, xshift=-7pt] at (axis cs:Btrfs,39) {31.9};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=7pt] at (axis cs:Btrfs,52) {43.8};
+\legend{\texttt{Linux}, \textbf{\texttt{meta\_ext}}}
+\end{axis}
+\end{tikzpicture}
+\end{document}

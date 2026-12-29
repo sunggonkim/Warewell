@@ -17,7 +17,7 @@ Equivalent shared-context convergence governs all major Linux filesystems. \text
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.90\textwidth]{fig2_trilemma.pdf}
+\includegraphics[width=0.78\textwidth]{fig2_trilemma.pdf}
 \caption{The Shared-Metadata Isolation Trilemma across the Linux storage stack. (a) Shared commit workers execute in the root cgroup, blinding block controllers. (b) Throttling inside the filesystem stalls open transactions retaining global locks. (c) Userspace interposition incurs microsecond IPC on \texttt{tmpfs}, misses \texttt{io\_uring} and \texttt{kworker}, and cannot reduce open-loop flash wear.}
 \label{fig:trilemma}
 \end{figure*}
@@ -44,14 +44,14 @@ However, Figure~\ref{fig:trilemma}(c) highlights four structural walls (\ding{18
 First, monotonic syscall trapping incurs a dual context-switch IPC round-trip on every trapped call, degrading high-rate \texttt{tmpfs} workloads and fast NVMe flushes.
 Second, asynchronous \texttt{io\_uring} engines~\cite{axboe2019iouring} submit metadata operations via shared ring buffers without per-operation syscalls, bypassing \texttt{seccomp} entirely.
 Third, userspace supervisors cannot track asynchronous \texttt{kworker} delayed allocation or checkpoint home-location writes.
-Fourth, rate pacing merely stretches operations over time. For open-loop workloads that must complete 100\% of offered updates, every update still triggers a full journal commit and flash barrier (83.3~KiB/op on \texttt{ext4}).
+Fourth, rate pacing merely stretches operations over time. For open-loop workloads that must complete 100\% of offered updates, every update still triggers a full journal commit and flash barrier (80.4~KiB/op on \texttt{ext4}).
 
 \subsection{Why Userspace Trapping and Mount Tuning Fail}\label{sec:bg_quant}
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.90\columnwidth]{fig3_motivation.pdf}
-\caption{Why userspace trapping and global mount tuning fail. (a) On the same Linux 7.4.0 kernel, userspace \texttt{seccomp\_unotify} costs 6,629 to 7,612~ns P50 per call (5,944 to 6,927~ns net over 685~ns untrapped \texttt{tmpfs}) versus noise-floor static-branch bypass for \METAEXT (marked at a 10~ns log-axis floor for the $-$32.3~ns measured delta). (b) Global \texttt{ext4} commit batching (\texttt{min\_batch\_time}) and \texttt{FastCommit} double \textit{SQLite} P99 tail latency.}
+\includegraphics[width=0.82\columnwidth]{fig3_motivation.pdf}
+\caption{Why userspace trapping and global mount tuning fail. (a) On the same frozen Linux~7.4.0 kernel, userspace \texttt{seccomp\_unotify} costs 4,278 to 5,889~ns P50 total per call (4,056 to 5,667~ns net over 222~ns untrapped \texttt{tmpfs}) versus noise-floor static-branch bypass for \METAEXT ($+$96~ns mean delta within $\pm$180~ns 95\% CI). (b) Global \texttt{ext4} commit batching (\texttt{min\_batch\_time}) and \texttt{FastCommit} double \textit{SQLite} P99 tail latency.}
 \label{fig:motivation}
 \end{figure}
 
@@ -59,9 +59,9 @@ Figure~\ref{fig:motivation} quantifies why neither userspace interposition nor g
 
 \noindent\textbf{The Userspace IPC Cliff.}
 Figure~\ref{fig:motivation}(a) compares per-call fast-path overhead on ARM64 edge hardware.
-Trapping a \texttt{tmpfs} \texttt{fdatasync} through \texttt{seccomp\_unotify} on Linux 7.4.0 costs 6,629~ns at P50 (5,944~ns net over 685~ns untrapped), rising to 7,612~ns when resolving \texttt{/proc/pid/fd} paths in userspace to exempt \texttt{tmpfs}.
-On a 90,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle, a 6.6~$\mu$s trap saturates an entire CPU core in IPC overhead alone.
-In contrast, \METAEXT's in-kernel backing-device check bypasses pseudo-filesystems at noise-floor overhead ($-$32.3~ns delta at 451k~ops/s), eliminating the IPC cliff.
+Trapping a \texttt{tmpfs} \texttt{fdatasync} through \texttt{seccomp\_unotify} on Linux~7.4.0 costs 4,278~ns total at P50 (4,056~ns net over 222~ns untrapped), rising to 5,889~ns (5,667~ns net) when resolving \texttt{/proc/pid/fd} paths in userspace to exempt \texttt{tmpfs}.
+On a 91,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle, a 5.9~$\mu$s trap burns over a full CPU core in IPC overhead alone.
+In contrast, \METAEXT's in-kernel backing-device check bypasses pseudo-filesystems at noise-floor overhead ($+$95.8$\pm$179.5~ns 95\% CI across 5$\times$50k \texttt{open+close} calls, overlapping zero), eliminating the IPC cliff.
 
 \noindent\textbf{Global Filesystem Mount Tunables Hurt Tail Latency.}
 Operators often attempt to amortize metadata commits using global mount options~\cite{linux2026ext4,shirwadkar2024fastcommit}.

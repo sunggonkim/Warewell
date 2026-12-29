@@ -1,0 +1,25 @@
+{
+  "global": {
+    "total_commits": 2335,
+    "total_commit_bytes": 49876992,
+    "total_flushes": 2335,
+    "ema_commit_ns": 6091798,
+    "aimd_rate_bps": 0,
+    "ring_overwrites": 8,
+    "participant_drops": 0,
+    "dev_slot_overflows": 0,
+    "active_devices": 2
+  },
+  "devices": [
+    {"dev_id": 187695106, "total_commits": 1549, "total_commit_bytes": 20615168, "ema_commit_ns": 6091798, "aimd_rate_bps": 0, "dev_tokens": 0},
+    {"dev_id": 7340033, "total_commits": 786, "total_commit_bytes": 29261824, "ema_commit_ns": 2182890, "aimd_rate_bps": 0, "dev_tokens": 0}
+  ],
+  "tenants": [
+    {"slot": 1, "cgid": 7282, "dirty_bytes": 4096, "kworker_bytes": 0, "ckpt_home_bytes": 4096, "committed_bytes": 10240, "total_tokens_debited": 14336, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 160, "cgid": 17696, "dirty_bytes": 151552, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 1114112, "total_tokens_debited": 1134592, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 161, "cgid": 17786, "dirty_bytes": 65536, "kworker_bytes": 0, "ckpt_home_bytes": 65536, "committed_bytes": 126156, "total_tokens_debited": 191692, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 162, "cgid": 1, "dirty_bytes": 8261632, "kworker_bytes": 0, "ckpt_home_bytes": 7593984, "committed_bytes": 20482866, "total_tokens_debited": 28474162, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 163, "cgid": 17831, "dirty_bytes": 23576576, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 24592384, "total_tokens_debited": 24772608, "prov_outstanding": 0, "admit_calls": 674, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 164, "cgid": 17888, "dirty_bytes": 3768320, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 3538944, "total_tokens_debited": 3818496, "prov_outstanding": 50176, "admit_calls": 277, "delayed_calls": 210, "delay_ns_total": 11422624964, "rpo_suppressed": 0}
+  ]
+}

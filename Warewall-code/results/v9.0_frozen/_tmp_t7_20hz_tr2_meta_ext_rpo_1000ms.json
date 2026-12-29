@@ -1,0 +1,25 @@
+{
+  "global": {
+    "total_commits": 517,
+    "total_commit_bytes": 20672512,
+    "total_flushes": 517,
+    "ema_commit_ns": 8950393,
+    "aimd_rate_bps": 0,
+    "ring_overwrites": 0,
+    "participant_drops": 0,
+    "dev_slot_overflows": 0,
+    "active_devices": 1
+  },
+  "devices": [
+    {"dev_id": 187695106, "total_commits": 517, "total_commit_bytes": 20672512, "ema_commit_ns": 8950393, "aimd_rate_bps": 0, "dev_tokens": 514904}
+  ],
+  "tenants": [
+    {"slot": 1, "cgid": 7282, "dirty_bytes": 4096, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 4344, "total_tokens_debited": 4344, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 8, "cgid": 534, "dirty_bytes": 12288, "kworker_bytes": 12288, "ckpt_home_bytes": 12288, "committed_bytes": 13198, "total_tokens_debited": 25486, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 150, "cgid": 16979, "dirty_bytes": 7942144, "kworker_bytes": 5787648, "ckpt_home_bytes": 7688192, "committed_bytes": 10759133, "total_tokens_debited": 18447325, "prov_outstanding": 0, "admit_calls": 635, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 151, "cgid": 17036, "dirty_bytes": 4247552, "kworker_bytes": 610304, "ckpt_home_bytes": 4063232, "committed_bytes": 4928548, "total_tokens_debited": 9408744, "prov_outstanding": 416964, "admit_calls": 881, "delayed_calls": 850, "delay_ns_total": 29720797103, "rpo_suppressed": 412},
+    {"slot": 152, "cgid": 17093, "dirty_bytes": 4046848, "kworker_bytes": 577536, "ckpt_home_bytes": 3805184, "committed_bytes": 4749008, "total_tokens_debited": 9404671, "prov_outstanding": 850479, "admit_calls": 1021, "delayed_calls": 984, "delay_ns_total": 29605839364, "rpo_suppressed": 314},
+    {"slot": 161, "cgid": 17786, "dirty_bytes": 176128, "kworker_bytes": 0, "ckpt_home_bytes": 151552, "committed_bytes": 218036, "total_tokens_debited": 369588, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 2044, "cgid": 169358, "dirty_bytes": 20480, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 0, "total_tokens_debited": 20480, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0}
+  ]
+}

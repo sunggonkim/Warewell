@@ -52,14 +52,17 @@ __u64 BPF_PROG(tailguard_admit, const struct meta_admit_ctx *mctx)
 	__s64 tok = *(volatile __s64 *)&st->tokens;
 	if (tok < 0) {
 		__u64 deficit = (__u64)(-tok);
-		delay_ns = (deficit * META_NS_PER_SEC) / eff_rate;
+		if (deficit > (256ULL << 20))
+			delay_ns = META_MAX_DELAY_NS;
+		else
+			delay_ns = (deficit * META_NS_PER_SEC) / eff_rate;
 		if (delay_ns > META_MAX_DELAY_NS)
 			delay_ns = META_MAX_DELAY_NS;
 	}
 
 	if (fg_active && gcfg && gcfg->coalesce_ns > 0 &&
 	    (mctx->op_class == META_OP_SYNC_BARRIER ||
-	     (mctx->fs_magic == META_BTRFS_SUPER_MAGIC && mctx->op_class == META_OP_RENAME_LINK))) {
+	     ((mctx->flags & META_FL_COW_META) && mctx->op_class == META_OP_RENAME_LINK))) {
 		if (delay_ns < gcfg->coalesce_ns)
 			delay_ns = gcfg->coalesce_ns;
 	}

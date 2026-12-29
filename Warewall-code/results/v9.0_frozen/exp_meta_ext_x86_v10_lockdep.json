@@ -1,0 +1,52 @@
+{
+  "kernel": "7.4.0-meta_ext-lockdep",
+  "arch": "x86_64",
+  "cpus": 24,
+  "lockdep_active": true,
+  "paths": {
+    "p1_6policies_8t_stress": {
+      "pass": true,
+      "ops": {
+        "bpf_tailguard.bpf.o": 325,
+        "bpf_autotailguard.bpf.o": 566,
+        "bpf_wearbudget.bpf.o": 192,
+        "bpf_elasticfair.bpf.o": 151,
+        "bpf_appaware.bpf.o": 148,
+        "bpf_syncshield.bpf.o": 157
+      }
+    },
+    "p2_20_hotswaps_under_8t_io": {
+      "pass": true,
+      "hotswaps": 20,
+      "concurrent_ops": 1329
+    },
+    "p3_24thread_vfs_mmap_pwritev2": {
+      "pass": true,
+      "ops": 381
+    },
+    "p4_overlayfs_copyup_setattr_100": {
+      "pass": true,
+      "ovl_copyup_admitted_delta": 100
+    },
+    "p5_4fs_lockdep_stress": {
+      "pass": true,
+      "ops": {
+        "xfs": 562,
+        "f2fs": 563,
+        "btrfs": 131
+      }
+    },
+    "p6_10k_ephem_rcu_rehash": {
+      "pass": true,
+      "cgroups": 10000,
+      "elapsed_s": 1.49,
+      "slots_reclaimed_delta": 0,
+      "slot_alloc_fail_delta": 0
+    }
+  },
+  "dmesg_splat_count": 0,
+  "dmesg_splats": [],
+  "meta_ext_lockdep_violations": 0,
+  "admit_calls_delta": 44185,
+  "overall_pass": true
+}

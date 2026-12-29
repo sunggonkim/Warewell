@@ -104,6 +104,13 @@ get_dev_state(__u32 dev_id)
 			return gst;
 		}
 	}
+	/* Record explicit telemetry on 8-probe saturation before falling back */
+	{
+		__u32 z = 0;
+		struct meta_global_state *g0 = bpf_map_lookup_elem(&global_state_map, &z);
+		if (g0)
+			__sync_fetch_and_add(&g0->dev_slot_overflows, 1);
+	}
 	return bpf_map_lookup_elem(&global_state_map, &base);
 #endif
 }
@@ -409,6 +416,9 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 		{ struct tx_zero_ctx zctx = { .ts = ts }; bpf_loop(META_TX_MAX_PARTIC, tx_zero_cb, &zctx, 0); }
 		__sync_lock_test_and_set(&ts->tx_seq, tx_seq);
 	}
+	/* Re-verify tx_seq wasn't concurrently sealed (bit-63) or recycled by commit */
+	if (*(volatile __u64 *)&ts->tx_seq != tx_seq)
+		return;
 	__sync_fetch_and_add(&ts->total_dirty, bytes);
 
 	struct tx_add_ctx actx = {

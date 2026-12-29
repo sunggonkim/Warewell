@@ -1,0 +1,128 @@
+{
+  "kernel": "7.4.0-meta_ext+",
+  "version": "#35 SMP PREEMPT_DYNAMIC Tue Dec 29 11:11:59 KST 2026",
+  "proc_lockdep_present": true,
+  "configs": [
+    "CONFIG_PROVE_LOCKING=y",
+    "CONFIG_DEBUG_ATOMIC_SLEEP=y",
+    "CONFIG_PROVE_RCU=y"
+  ],
+  "paths": {
+    "p01_vfs_32thread": {
+      "threads": 32,
+      "cgroups": 8,
+      "ops": 672,
+      "admit_delta": 3398,
+      "errors": 0,
+      "pass": true
+    },
+    "p02_ovl_setattr_120": {
+      "files": 120,
+      "ovl_copyup_admitted_delta": 120,
+      "pass": true
+    },
+    "p03_uring_p0k1": {
+      "async_ecanceled": 100,
+      "async_cancel_ok": 100,
+      "sel_a_canceled": 4,
+      "sel_b_ok": 4,
+      "exit_races": 200,
+      "dirfd_openat_ok": 20,
+      "io_uring_canceled_delta": 896,
+      "admit_delta": 970,
+      "stdout": "P0K1 async_ecanceled=100 async_cancel_ok=100 sel_a_canceled=4 sel_b_ok=4 exit_races=200 dirfd_openat_ok=20",
+      "pass": true
+    },
+    "p04_sync_xattr_linkat": {
+      "admit_delta": 8,
+      "pass": true
+    },
+    "p05_f2fs_rollforward": {
+      "dirty_bytes": 352256,
+      "committed_bytes": 352256,
+      "settle_ratio": 1.0,
+      "pass": true
+    },
+    "p06_tierb_dynamic_rpo": {
+      "rpo_ms": 300,
+      "rpo_suppressed_delta": 4,
+      "idle_commits_delta": 1,
+      "pass": true
+    },
+    "p07_all_6_bpf_policies": {
+      "policies": [
+        "bpf_tailguard.bpf.o",
+        "bpf_autotailguard.bpf.o",
+        "bpf_wearbudget.bpf.o",
+        "bpf_elasticfair.bpf.o",
+        "bpf_appaware.bpf.o",
+        "bpf_syncshield.bpf.o"
+      ],
+      "count": 6,
+      "pass": true
+    },
+    "p08_live_hotswap_20": {
+      "swaps_attempted": 20,
+      "swaps_ok": 20,
+      "policy_hotswaps_delta": 20,
+      "pass": true
+    },
+    "p09_mmap_16thread_30s": {
+      "threads": 16,
+      "secs": 30,
+      "total_iters": 192,
+      "admit_delta": 12406,
+      "pass": true
+    },
+    "p10_reclaim_30k_and_kworker": {
+      "ephemeral_cgroups": 10000,
+      "elapsed_s": 3.86,
+      "slots_reclaimed_delta": 10000,
+      "slot_alloc_fail_delta": 0,
+      "ht_tombstones": 1426,
+      "tombstone_pct": 17.41,
+      "parent_kworker_bytes": 8192,
+      "parent_dirty_bytes": 28672,
+      "pass": true
+    },
+    "p11_fsfreeze_remount_ro_50": {
+      "iterations": 50,
+      "pass": true
+    },
+    "p12_xfs_btrfs_ovl_open": {
+      "xfs": {
+        "dirty_bytes": 78324,
+        "committed_bytes": 76864,
+        "ema_commit_ns": 2775354
+      },
+      "btrfs": {
+        "dirty_bytes": 720896,
+        "committed_bytes": 655360,
+        "ema_commit_ns": 3737174
+      },
+      "ovl_open_copyup_delta": 30,
+      "pass": true
+    },
+    "p13_uring_link_symlink_cancel_race": {
+      "link_ok": 16,
+      "symlinkat_ok": 20,
+      "iowq_cancel_races": 100,
+      "io_uring_deferred_delta": 42,
+      "io_uring_canceled_delta": 0,
+      "pass": true
+    },
+    "p14_ext4_rename_retry_and_mmap_race": {
+      "enotempty_caught": 20,
+      "rename_retry_ok": 20,
+      "rpo_suppressed_delta": 17,
+      "pass": true
+    }
+  },
+  "dmesg_splat_count": 0,
+  "dmesg_splats": [],
+  "meta_ext_lockdep_violations": 0,
+  "passed_paths": 14,
+  "total_paths": 14,
+  "all_14_paths_pass": true,
+  "overall_pass": true
+}

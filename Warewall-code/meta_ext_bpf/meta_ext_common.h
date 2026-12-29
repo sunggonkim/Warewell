@@ -31,6 +31,7 @@
 #define META_FL_RPO_UNSUPPORTED		(1U << 6)
 #define META_FL_SYNCFS_GLOBAL		(1U << 7)
 #define META_FL_DATASYNC_CLEAN		(1U << 8)
+#define META_FL_COW_META		(1U << 9)
 #define META_FL_FLAGS_MASK		0x0000FFFFU
 #define META_FL_SLOT_SHIFT		16
 
@@ -96,7 +97,7 @@ struct meta_global_cfg {
 
 struct meta_global_state {
 	__u32 dev_id;
-	__u32 _dev_pad;
+	__u32 dev_slot_overflows;
 	__u64 last_fg_ns;
 	__s64 dev_tokens;
 	__u64 last_dev_refill_ns;
@@ -149,8 +150,8 @@ static __always_inline __u64 calc_provisional(const struct meta_admit_ctx *mctx)
 	else if (mctx->op_class == META_OP_CREATE_UNLINK)
 		cost = 1024ULL;
 
-	/* Btrfs rename + dir fsync triggers full CoW transaction commit */
-	if (mctx->fs_magic == META_BTRFS_SUPER_MAGIC &&
+	/* CoW filesystems (flagged by FS adapter via META_FL_COW_META) amplify rename/sync metadata */
+	if ((mctx->flags & META_FL_COW_META) &&
 	    (mctx->op_class == META_OP_RENAME_LINK ||
 	     mctx->op_class == META_OP_SYNC_BARRIER))
 		cost = 32768ULL;

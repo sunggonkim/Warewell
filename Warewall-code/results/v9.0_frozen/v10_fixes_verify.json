@@ -1,0 +1,61 @@
+{
+  "all_pass": true,
+  "checks": {
+    "P0-1": {
+      "pass": true,
+      "worker": {
+        "ops": 402,
+        "p50_ms": 80.0,
+        "p99_ms": 93.1,
+        "max_ms": 93.56,
+        "over_200ms_count": 0
+      },
+      "admit_calls": 410,
+      "delayed_calls": 346,
+      "avg_delay_ms": 78.66
+    },
+    "P0-2": {
+      "pass": true,
+      "cgroups_churned": 10000,
+      "fresh_bind": "459894 199",
+      "residual_state": 0,
+      "slots_reclaimed_delta": 64,
+      "slot_alloc_fail_delta": 0
+    },
+    "P1-1": {
+      "pass": true,
+      "run": {
+        "ring_a_rc": 0,
+        "ring_b_rc": 0
+      },
+      "cg_a": {
+        "cgid": 459909,
+        "admit_calls": 61,
+        "dirty_bytes": 258048
+      },
+      "cg_b": {
+        "cgid": 459966,
+        "admit_calls": 61,
+        "dirty_bytes": 331776
+      }
+    },
+    "P1-2": {
+      "pass": true,
+      "missing_assertions": [],
+      "dead_helpers_found": [],
+      "missing_objects": []
+    },
+    "P1-3": {
+      "pass": true,
+      "freeze_cycles": 10,
+      "rpo_suppressed_bpf": 24,
+      "rpo_suppressed_kernel_delta": 24
+    },
+    "P1-4": {
+      "pass": true,
+      "processes": 8,
+      "total_slot_bind_warns": 0,
+      "lockfile_created": true
+    }
+  }
+}

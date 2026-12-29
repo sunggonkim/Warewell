@@ -10,11 +10,13 @@
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <unistd.h>
 #include "meta_ext_common.h"
 
@@ -47,25 +49,43 @@ static int parse_u64_strict(const char *s, uint64_t *out)
 
 static uint16_t bind_kernel_slot(uint64_t cgid)
 {
-	FILE *f = fopen("/sys/kernel/meta_ext/slot_bind", "w");
-	if (!f) {
-		perror("fopen /sys/kernel/meta_ext/slot_bind (w)");
-		return 0;
+	int lfd = open("/run/meta_ext_slot_bind.lock", O_CREAT | O_RDWR, 0644);
+	if (lfd >= 0) {
+		while (flock(lfd, LOCK_EX) < 0 && errno == EINTR)
+			;
 	}
-	fprintf(f, "%llu\n", (unsigned long long)cgid);
-	fclose(f);
 
-	f = fopen("/sys/kernel/meta_ext/slot_bind", "r");
-	if (!f) {
-		perror("fopen /sys/kernel/meta_ext/slot_bind (r)");
-		return 0;
+	uint16_t bound = 0;
+	for (int attempt = 0; attempt < 3; attempt++) {
+		FILE *f = fopen("/sys/kernel/meta_ext/slot_bind", "w");
+		if (!f) {
+			perror("fopen /sys/kernel/meta_ext/slot_bind (w)");
+			continue;
+		}
+		fprintf(f, "%llu\n", (unsigned long long)cgid);
+		fclose(f);
+
+		f = fopen("/sys/kernel/meta_ext/slot_bind", "r");
+		if (!f) {
+			perror("fopen /sys/kernel/meta_ext/slot_bind (r)");
+			continue;
+		}
+		unsigned long long out_cg = 0;
+		unsigned int out_slot = 0;
+		int matched = (fscanf(f, "%llu %u", &out_cg, &out_slot) == 2 &&
+			       out_cg == (unsigned long long)cgid && out_slot > 0);
+		fclose(f);
+		if (matched) {
+			bound = (uint16_t)out_slot;
+			break;
+		}
 	}
-	unsigned long long out_cg = 0;
-	unsigned int out_slot = 0;
-	if (fscanf(f, "%llu %u", &out_cg, &out_slot) != 2 || out_cg != (unsigned long long)cgid)
-		out_slot = 0;
-	fclose(f);
-	return (uint16_t)out_slot;
+
+	if (lfd >= 0) {
+		flock(lfd, LOCK_UN);
+		close(lfd);
+	}
+	return bound;
 }
 
 static void dump_json(struct bpf_object *obj, const char *path)
@@ -92,6 +112,7 @@ static void dump_json(struct bpf_object *obj, const char *path)
 			gst.total_flushes += ds.total_flushes;
 			gst.ring_overwrites += ds.ring_overwrites;
 			gst.participant_drops += ds.participant_drops;
+			gst.dev_slot_overflows += ds.dev_slot_overflows;
 			if (ds.total_commits > best_commits ||
 			    (best_commits == 0 && ds.ema_commit_ns > gst.ema_commit_ns)) {
 				best_commits = ds.total_commits;
@@ -112,6 +133,7 @@ static void dump_json(struct bpf_object *obj, const char *path)
 	fprintf(f, "    \"aimd_rate_bps\": %llu,\n", (unsigned long long)gst.aimd_rate_bps);
 	fprintf(f, "    \"ring_overwrites\": %llu,\n", (unsigned long long)gst.ring_overwrites);
 	fprintf(f, "    \"participant_drops\": %llu,\n", (unsigned long long)gst.participant_drops);
+	fprintf(f, "    \"dev_slot_overflows\": %u,\n", gst.dev_slot_overflows);
 	fprintf(f, "    \"active_devices\": %d\n", n_devs);
 	fprintf(f, "  },\n  \"devices\": [\n");
 	for (int i = 0; i < n_devs; i++) {

@@ -80,7 +80,7 @@ def run_slo_trial(fg_cg, bg_cg, fg_cgid, bg_cgid, slo_ms, dur=12):
     p99 = round(lats[int(len(lats)*0.99)], 2) if lats else 0.0
     bg_ops = int(bg_cnt.read_text().strip() or "0")
     aimd = read_aimd_kibs(dump_p)
-    return {"tps": round(k/el, 2), "p99_ms": p99, "bg_ops_s": round(bg_ops/el, 2)}
+    return {"tps": round(k/el, 2), "p99_ms": p99, "bg_ops_s": round(bg_ops/el, 2), "aimd_kibs": aimd}
 
 def run_1hz_trace(fg_cg, bg_cg, fg_cgid, bg_cgid, slo_ms=12):
     """36-second 1 Hz trace: 0-12s FG burst, 12-24s FG idle, 24-36s FG burst."""

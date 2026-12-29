@@ -55,7 +55,10 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 	__s64 tok = *(volatile __s64 *)&st->tokens;
 	if (tok < 0) {
 		__u64 deficit = (__u64)(-tok);
-		delay_ns = (deficit * META_NS_PER_SEC) / eff_rate;
+		if (deficit > (256ULL << 20))
+			delay_ns = META_MAX_DELAY_NS;
+		else
+			delay_ns = (deficit * META_NS_PER_SEC) / eff_rate;
 		if (delay_ns > META_MAX_DELAY_NS)
 			delay_ns = META_MAX_DELAY_NS;
 	}

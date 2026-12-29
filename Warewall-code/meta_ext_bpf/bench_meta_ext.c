@@ -21,7 +21,10 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
+#include <signal.h>
 #include <unistd.h>
+static volatile sig_atomic_t g_openloop_stop = 0;
+static void on_openloop_sig(int sig) { (void)sig; g_openloop_stop = 1; }
 
 static uint64_t now_ns(void)
 {
@@ -103,8 +106,11 @@ static int run_openloop(const char *dir, const char *workload, int rate_hz, int 
 	uint64_t interval_ns = 1000000000ULL / (uint64_t)(rate_hz > 0 ? rate_hz : 1);
 	uint64_t t_start = now_ns();
 	int completed = 0;
+	g_openloop_stop = 0;
+	signal(SIGTERM, on_openloop_sig);
+	signal(SIGINT, on_openloop_sig);
 
-	for (int i = 0; i < total_target; i++) {
+	for (int i = 0; i < total_target && !g_openloop_stop; i++) {
 		uint64_t target_ns = t_start + (uint64_t)i * interval_ns;
 		uint64_t cur = now_ns();
 		if (cur < target_ns) {
@@ -147,12 +153,12 @@ static int run_openloop(const char *dir, const char *workload, int rate_hz, int 
 				completed++;
 			}
 		}
-		lats[i] = now_ns() - op_s;
+		if (completed > 0) lats[completed - 1] = now_ns() - op_s;
 	}
 	uint64_t dt = now_ns() - t_start;
 	qsort(lats, (size_t)completed, sizeof(uint64_t), cmp_u64);
-	printf("{\"mode\":\"openloop\",\"workload\":\"%s\",\"rate_hz\":%d,\"target_ops\":%d,\"completed_ops\":%d,\"elapsed_s\":%.3f,\"p50_ms\":%.3f,\"p99_ms\":%.3f}\n",
-	       workload, rate_hz, total_target, completed, (double)dt / 1e9,
+	printf("{\"mode\":\"openloop\",\"workload\":\"%s\",\"rate_hz\":%d,\"target_ops\":%d,\"completed_ops\":%d,\"ops_per_s\":%.2f,\"elapsed_s\":%.3f,\"p50_ms\":%.3f,\"p99_ms\":%.3f}\n",
+	       workload, rate_hz, total_target, completed, dt > 0 ? (double)completed / ((double)dt / 1e9) : 0.0, (double)dt / 1e9,
 	       completed ? (double)lats[completed / 2] / 1e6 : 0.0,
 	       completed ? (double)lats[(completed * 99) / 100] / 1e6 : 0.0);
 	free(lats);

@@ -1,0 +1,24 @@
+{
+  "global": {
+    "total_commits": 546,
+    "total_commit_bytes": 22118400,
+    "total_flushes": 546,
+    "ema_commit_ns": 5364720,
+    "aimd_rate_bps": 0,
+    "ring_overwrites": 0,
+    "participant_drops": 0,
+    "dev_slot_overflows": 0,
+    "active_devices": 1
+  },
+  "devices": [
+    {"dev_id": 187695106, "total_commits": 546, "total_commit_bytes": 22118400, "ema_commit_ns": 5364720, "aimd_rate_bps": 0, "dev_tokens": 0}
+  ],
+  "tenants": [
+    {"slot": 1, "cgid": 7282, "dirty_bytes": 4096, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 4681, "total_tokens_debited": 4681, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 150, "cgid": 16979, "dirty_bytes": 8609792, "kworker_bytes": 6332416, "ckpt_home_bytes": 7534592, "committed_bytes": 11462604, "total_tokens_debited": 18997196, "prov_outstanding": 0, "admit_calls": 635, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 151, "cgid": 17036, "dirty_bytes": 4411392, "kworker_bytes": 671744, "ckpt_home_bytes": 4265984, "committed_bytes": 5193182, "total_tokens_debited": 9459166, "prov_outstanding": 0, "admit_calls": 329, "delayed_calls": 319, "delay_ns_total": 29821463076, "rpo_suppressed": 0},
+    {"slot": 152, "cgid": 17093, "dirty_bytes": 4485120, "kworker_bytes": 593920, "ckpt_home_bytes": 4300800, "committed_bytes": 5284970, "total_tokens_debited": 9585770, "prov_outstanding": 0, "admit_calls": 253, "delayed_calls": 243, "delay_ns_total": 30182665927, "rpo_suppressed": 0},
+    {"slot": 161, "cgid": 17786, "dirty_bytes": 126976, "kworker_bytes": 0, "ckpt_home_bytes": 126976, "committed_bytes": 172725, "total_tokens_debited": 299701, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0},
+    {"slot": 2044, "cgid": 169358, "dirty_bytes": 20480, "kworker_bytes": 0, "ckpt_home_bytes": 0, "committed_bytes": 0, "total_tokens_debited": 20480, "prov_outstanding": 0, "admit_calls": 0, "delayed_calls": 0, "delay_ns_total": 0, "rpo_suppressed": 0}
+  ]
+}

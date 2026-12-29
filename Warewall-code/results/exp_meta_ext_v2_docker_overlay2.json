@@ -1,21 +1,21 @@
 {
   "kernel": "7.4.0-meta_ext+",
   "unprotected": {
-    "tps": 124.65,
-    "p99_ms": 23.22,
-    "host_mibs": 8.355,
+    "tps": 138.29,
+    "p99_ms": 29.1,
+    "host_mibs": 8.11,
     "admit_calls": 0,
     "delays_executed": 0,
     "lockdep_violations": 0
   },
   "meta_ext": {
-    "tps": 479.69,
-    "p99_ms": 7.19,
-    "host_mibs": 5.42,
-    "admit_calls": 10816,
-    "delays_executed": 808,
+    "tps": 501.09,
+    "p99_ms": 7.37,
+    "host_mibs": 5.767,
+    "admit_calls": 10772,
+    "delays_executed": 630,
     "lockdep_violations": 0
   },
-  "tps_gain": 3.85,
+  "tps_gain": 3.62,
   "pass": true
 }
