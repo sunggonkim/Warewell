@@ -1,0 +1,111 @@
+{
+  "schema": "meta_ext_x86_v12_lockdep_v1",
+  "timestamp_utc": "2026-12-29T10:09:50Z",
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext-lockdep #5 SMP PREEMPT_DYNAMIC Tue Dec 29 14:13:32 KST 2026 x86_64 x86_64 x86_64 GNU/Linux",
+  "lockdep_active": true,
+  "base_suite": {
+    "kernel": "7.4.0-meta_ext-lockdep",
+    "arch": "x86_64",
+    "cpus": 24,
+    "lockdep_active": true,
+    "paths": {
+      "p1_6policies_8t_stress": {
+        "pass": true,
+        "ops": {
+          "bpf_tailguard.bpf.o": 293,
+          "bpf_autotailguard.bpf.o": 456,
+          "bpf_wearbudget.bpf.o": 190,
+          "bpf_elasticfair.bpf.o": 154,
+          "bpf_appaware.bpf.o": 147,
+          "bpf_syncshield.bpf.o": 156
+        }
+      },
+      "p2_20_hotswaps_under_8t_io": {
+        "pass": true,
+        "hotswaps": 20,
+        "concurrent_ops": 1259
+      },
+      "p3_24thread_vfs_mmap_pwritev2": {
+        "pass": true,
+        "ops": 362
+      },
+      "p4_overlayfs_copyup_setattr_100": {
+        "pass": true,
+        "ovl_copyup_admitted_delta": 50
+      },
+      "p5_4fs_lockdep_stress": {
+        "pass": true,
+        "ops": {
+          "xfs": 563,
+          "f2fs": 566,
+          "btrfs": 131
+        }
+      },
+      "p6_10k_ephem_rcu_rehash": {
+        "pass": true,
+        "cgroups": 10000,
+        "elapsed_s": 1.5,
+        "slots_reclaimed_delta": 0,
+        "slot_alloc_fail_delta": 0
+      }
+    },
+    "dmesg_splat_count": 0,
+    "dmesg_splats": [],
+    "meta_ext_lockdep_violations": 0,
+    "admit_calls_delta": 42112,
+    "overall_pass": true
+  },
+  "p6_real_slot_bind_rcu_rehash": {
+    "cgroups_bound": 3000,
+    "post_rehash_bound": 100,
+    "slots_reclaimed_delta": 3100,
+    "slot_rehashes_delta": 0,
+    "elapsed_s": 3.53,
+    "new_splats": 0,
+    "pass": true,
+    "ht_tombstones_post": 1054,
+    "rcu_rehash_verified": true
+  },
+  "p7_chown_fchown_throttled": {
+    "ops": 100,
+    "rate_kibs": 10,
+    "admit_delta": 107,
+    "delays_delta": 36,
+    "kstats_delta": {
+      "admit_calls": 107,
+      "tmpfs_bypassed": 1,
+      "delays_executed": 36,
+      "delay_ns_total": 1786035152
+    },
+    "elapsed_ms": 1824.47,
+    "new_splats": 0,
+    "pass": true,
+    "delay_ns_delta": 1786035152
+  },
+  "total_dmesg_splats": 0,
+  "dmesg_splats": [],
+  "all_pass": true,
+  "final_kstats": {
+    "policy": "tailguard",
+    "admit_calls": 42503,
+    "tmpfs_bypassed": 26218,
+    "delays_executed": 17683,
+    "delay_ns_total": 114299904072,
+    "io_uring_deferred": 0,
+    "io_uring_canceled": 0,
+    "ovl_copyup_admitted": 50,
+    "rpo_suppressed": 2398,
+    "locality_steered": 0,
+    "kworker_reattributed": 2696,
+    "ckpt_home_charged": 15809,
+    "commits_settled": 5118,
+    "btrfs_tree_log_settled": 219,
+    "ext4_rsv_work_charged": 4140,
+    "policy_hotswaps": 20,
+    "lockdep_violations": 0,
+    "active_slots": 10,
+    "slots_reclaimed": 3102,
+    "slot_alloc_fail": 0,
+    "ht_tombstones": 1054
+  }
+}

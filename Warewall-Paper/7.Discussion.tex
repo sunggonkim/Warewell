@@ -1,13 +1,12 @@
 \vspace{-4pt}\section{Discussion and Failure Anatomy}\label{sec:discussion}
 
 \noindent\textbf{Boundary Anatomy: Where \METAEXT Stops.}
-Three physical boundaries govern isolation and wear reduction:
-(1)~\emph{Single-writer strict-POSIX floor:} one sequential \texttt{fsync} writer cannot batch barriers (+8.5\%), whereas $M{=}4$ writers with $G_{\text{coal}}$ consolidate metadata and opt-in \METARPO cuts atomic-replace writes 3.75--7.45$\times$ (excluding multi-file DBs, \texttt{O\_TMPFILE}, hard links, cross-dir moves).
-(2)~\emph{Per-verdict clamp:} capping per-request delay at 200~ms prevents starvation, allowing $N$-thread bursts up to $N/0.2$~ops/s unless paired with \texttt{pids.max} or a per-cgroup wait queue.
+(1)~\emph{Single-writer POSIX floor:} one sequential \texttt{fsync} writer cannot batch barriers (+8.5\%), whereas $M{=}4$ + $G_{\text{coal}}$ consolidates metadata and opt-in \METARPO cuts atomic-replace writes 3.93--7.45$\times$ (excl.\ multi-file DBs, \texttt{O\_TMPFILE}, hard links, cross-dir moves).
+(2)~\emph{Per-verdict clamp:} the 200~ms delay cap prevents starvation, bounding $N$-thread bursts to $N/0.2$~ops/s unless paired with \texttt{pids.max}.
 (3)~\emph{SSD SLC dynamics:} TLC/SLC write-cache exhaustion shifts baseline throughput mid-soak, requiring warm-up and interleaved trials.
 
 \noindent\textbf{Concurrency Hardening and Multi-FS Lessons.}
-\texttt{PROVE\_LOCKING=y} and line-level audit caught re-entrant syncs, \texttt{OverlayFS} copy-up, \texttt{chown\_common} \texttt{sb\_writers} sleep, non-RCU lookups, and spinlock jump-label bugs, hardening \texttt{io\_uring}, \texttt{ext4\_rename} RPO, and ARM64 BPF barriers (14/14 ARM64 + 6/6 \texttt{x86\_64} lockdep + 6/6 regressions, 0 splats).
+\texttt{PROVE\_LOCKING=y} and line-level audit caught re-entrant syncs, \texttt{OverlayFS} copy-up, \texttt{chown\_common} \texttt{sb\_writers} sleep, non-RCU lookups, and spinlock jump-label bugs, hardening \texttt{io\_uring}, \texttt{ext4\_rename} RPO, and ARM64 BPF barriers (14/14 ARM64 + 8/8 \texttt{x86\_64} lockdep (incl.\ live 3,100-cg \texttt{slot\_bind} RCU rehash and 36 throttled \texttt{chown}/\texttt{fchown} sleeps) + 6/6 regressions, 0 splats).
 
 \noindent\textbf{Hardware Scope and Future Work.}
-We measure host block writes (not private FTL counters) on ARM64 flash and 24-thread \texttt{x86\_64} NVMe/native SATA; 128-core raw NVMe, \texttt{XFS}/\texttt{F2FS} locality, and per-cgroup wait queues remain future work.
+We measure host writes (not FTL counters) on ARM64 flash and 24-thread \texttt{x86\_64} NVMe/SATA; 128-core NVMe, \texttt{XFS}/\texttt{F2FS} locality, and per-cgroup wait queues are future work.

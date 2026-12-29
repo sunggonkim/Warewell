@@ -1,7 +1,7 @@
 \vspace{-3pt}\section{Related Work}\label{sec:related}
 
 \noindent\textbf{Extensible eBPF Kernel Subsystems.}
-Recent OS subsystems delegate policy to verifier-checked eBPF via \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} and custom hooks, including \texttt{sched\_ext}~\cite{linux2024schedext} (CPU), \texttt{cache\_ext}~\cite{zussman2025cacheext} (page cache), \texttt{bpf\_fault}~\cite{zussman2026bpffault} (page faults), and I/O dataplanes~\cite{zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}.
+Recent OS subsystems delegate policy to eBPF \texttt{struct\_ops} and hooks: \texttt{sched\_ext}~\cite{linux2024schedext}, \texttt{cache\_ext}~\cite{zussman2025cacheext}, \texttt{bpf\_fault}~\cite{zussman2026bpffault}, and I/O dataplanes~\cite{zhong2022xrp,kaffes2021syrup,ghigoff2021bmc}.
 \METAEXT extends this paradigm to multi-filesystem metadata admission and cross-context journal charging; unlike \texttt{bpf\_fault}'s per-VMA handlers, our \texttt{mmap} hook drops folio and VMA locks before sleeping.
 \texttt{KFlex}~\cite{dwivedi2024kflex}, \texttt{Rex}~\cite{jia2025rex}, \texttt{BCF}~\cite{sun2025bcf}, and \texttt{DepSurf}~\cite{zhong2025depsurf} motivate our stable 4-callback \texttt{struct\_ops} ABI over fragile tracepoints.
 
