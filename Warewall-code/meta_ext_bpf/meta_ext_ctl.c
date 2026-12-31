@@ -30,6 +30,7 @@ struct tenant_arg {
 	uint32_t flags;
 	uint32_t rpo_ms;
 	uint32_t loc;
+	uint32_t wal_dev_id;
 	uint64_t wal_ino;
 	uint64_t db_ino;
 };
@@ -218,13 +219,13 @@ int main(int argc, char **argv)
 			memset(t, 0, sizeof(*t));
 			t->loc = 1;
 			unsigned long long cg = 0, rk = 0, wino = 0, dino = 0;
-			unsigned int pr = 0, fl = 0, rpo = 0, loc = 1;
-			int n = sscanf(argv[++i], "%llu:%llu:%u:%u:%u:%u:%llu:%llu",
-				       &cg, &rk, &pr, &fl, &rpo, &loc, &wino, &dino);
+			unsigned int pr = 0, fl = 0, rpo = 0, loc = 1, wdev = 0;
+			int n = sscanf(argv[++i], "%llu:%llu:%u:%u:%u:%u:%llu:%llu:%u",
+				       &cg, &rk, &pr, &fl, &rpo, &loc, &wino, &dino, &wdev);
 			if (n >= 3) {
 				t->cgid = cg; t->rate_kibs = rk; t->priority = pr;
 				t->flags = fl; t->rpo_ms = rpo; t->loc = loc;
-				t->wal_ino = wino; t->db_ino = dino;
+				t->wal_ino = wino; t->db_ino = dino; t->wal_dev_id = wdev;
 				n_tenants++;
 			} else {
 				fprintf(stderr, "ERROR: invalid --tenant spec: %s\n", argv[i]);
@@ -279,10 +280,11 @@ int main(int argc, char **argv)
 				.rate_bps = tenants[i].rate_kibs * 1024ULL,
 				.burst_bytes = (tenants[i].rate_kibs > 0) ?
 					       (tenants[i].rate_kibs * 1024ULL / 2) : 131072ULL,
-				.priority = tenants[i].priority,
-				.flags = tenants[i].flags | META_CFG_F_CONFIGURED,
-				.rpo_ms = tenants[i].rpo_ms,
-				.locality_hint = tenants[i].loc ? tenants[i].loc : 1,
+				.priority = (uint16_t)tenants[i].priority,
+				.flags = (uint16_t)(tenants[i].flags | META_CFG_F_CONFIGURED),
+				.rpo_ms = (uint16_t)tenants[i].rpo_ms,
+				.locality_hint = (uint16_t)(tenants[i].loc ? tenants[i].loc : 1),
+				.wal_dev_id = tenants[i].wal_dev_id,
 				.wal_ino = tenants[i].wal_ino,
 				.db_ino = tenants[i].db_ino,
 			};

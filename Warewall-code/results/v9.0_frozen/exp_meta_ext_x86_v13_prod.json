@@ -436,12 +436,14 @@
     "mann_whitney_u": {
       "posix_gcoal_vs_linux": {
         "u_stat": 0.0,
-        "p_value": 0.00018267179110955002,
+        "p_value": 1.082508822446903e-05,
+        "asymptotic_p_value": 0.00018267179110955002,
         "method": "scipy_exact"
       },
       "rpo_500ms_vs_linux": {
         "u_stat": 0.0,
-        "p_value": 0.00018267179110955002,
+        "p_value": 1.082508822446903e-05,
+        "asymptotic_p_value": 0.00018267179110955002,
         "method": "scipy_exact"
       }
     }

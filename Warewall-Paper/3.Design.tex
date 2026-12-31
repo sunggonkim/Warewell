@@ -78,7 +78,7 @@ To eliminate lock priority inversion across all modern Linux I/O interfaces, \ME
 \end{algorithm}
 
 \noindent\textbf{VFS Syscalls and Stacked \texttt{OverlayFS}.}
-Across 28 zero-lock pre-admission hooks (24 VFS, 1 \texttt{OverlayFS}, 2 \texttt{mm}, 1 \texttt{io\_uring}) (covering \texttt{fsync}, \texttt{sync\_file\_range}, \texttt{open}, \texttt{unlink}, \texttt{rename}, \texttt{truncate}, \texttt{fallocate}, \texttt{xattr}, and synchronous \texttt{write}/\texttt{writev}), \METAEXT invokes Algorithm~\ref{alg:preadmit} strictly before acquiring superblock write protection or directory locks (plain buffered \texttt{write()} is charged asynchronously via \texttt{kworker} writeback in \S\ref{sec:design_charge}, draining the tenant's bucket to pace subsequent admissions).
+Across 29 zero-lock pre-admission hooks (25 VFS, 1 \texttt{OverlayFS}, 2 \texttt{mm}, 1 \texttt{io\_uring}) (covering \texttt{fsync}, \texttt{sync\_file\_range}, \texttt{open}, \texttt{unlink}, \texttt{rename}, \texttt{truncate}, \texttt{fallocate}, \texttt{xattr}, and synchronous \texttt{write}/\texttt{writev}), \METAEXT invokes Algorithm~\ref{alg:preadmit} strictly before acquiring superblock write protection or directory locks (plain buffered \texttt{write()} is charged asynchronously via \texttt{kworker} writeback in \S\ref{sec:design_charge}, draining the tenant's bucket to pace subsequent admissions).
 For path lookups running under RCU, \METAEXT queries the sleep-free BPF policy first and exits RCU traversal lazily only when $\Delta t > 0$, preserving multicore lookup scalability for unthrottled workloads.
 When a sync request is delayed, \METAEXT initiates a non-blocking data pre-flush before sleeping (\bding{182}) so dirty data pages flush to storage in parallel with admission pacing.
 For stacked container filesystems (\texttt{OverlayFS}), whose virtual superblock has no direct block device, a filesystem callback resolves the underlying upper-layer device safely (returning empty for read-only overlays).
@@ -222,7 +222,7 @@ __u64 BPF_PROG(tailguard_admit,
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 721~LOC of Common ABI and Lockless Slot/Ring Helpers)}
+\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 723~LOC of Common ABI and Lockless Slot/Ring Helpers)}
 \label{tab:policies}
 \centering
 \scriptsize
@@ -235,7 +235,7 @@ __u64 BPF_PROG(tailguard_admit,
 \textbf{\METAAUTO} (\texttt{AutoTail}) & 154 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} (POSIX/RPO) & 144 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
 \texttt{ElasticFair} & 106 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
-\texttt{AppAware} & 111 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
+\texttt{AppAware} & 112 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
 \end{tabularx}
@@ -282,7 +282,7 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Implementation Breakdown of \METAEXT (2,525 Kernel LOC)}
+\caption{Implementation Breakdown of \METAEXT (2,568 Kernel LOC)}
 \label{tab:loc}
 \centering
 \scriptsize
@@ -291,17 +291,17 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \toprule
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \midrule
-Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,240 \\
-Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 772 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 327 \\
+Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,230 \\
+Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 811 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 341 \\
 \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (1), \texttt{F2FS} (5), \texttt{Btrfs} (7) adapters & 186 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,525} \\
-BPF \& Control CLI & Shared ABI/helpers (721), 6 policies (720), \texttt{libbpf} CLI (352) & 1,802 \\
+\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,568} \\
+BPF \& Control CLI & Shared ABI/helpers (723), 6 policies (730), \texttt{libbpf} CLI (354) & 1,807 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:loc} summarizes our implementation: 2,525 added kernel lines (27 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
-All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 352-line \texttt{libbpf} control utility.
+Table~\ref{tab:loc} summarizes our implementation: 2,568 added kernel lines (27 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
+All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 354-line \texttt{libbpf} control utility.
 For appliances unable to boot custom kernels, we also evaluate a 3,439-line stock-kernel userspace baseline (\METAUSER) combining \texttt{seccomp\_unotify} with \texttt{jbd2} tracepoints.

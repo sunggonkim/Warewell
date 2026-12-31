@@ -122,7 +122,7 @@ Downstream, lightweight adapters across \texttt{ext4}, \texttt{XFS}, \texttt{F2F
 Centering on strict-POSIX durability (\METAEXT), the interface also supports SLO-guided control (\METAAUTO), slack-reclaiming fairness, intra-container shielding, global-flush DoS defense, and opt-in \texttt{ext4} flush coalescing (\METARPO).
 
 Across ARM64 flash and 24-thread \texttt{x86\_64} NVMe/native SATA SSDs, strict-POSIX \METAEXT lifts saturated \textit{SQLite} 3.07$\times$ (3.62$\times$ in Docker \texttt{overlay2}), lifts 4-client \textit{PostgreSQL}~17 3.23$\times$ ($-$76.5\% P99), cuts 20~Hz writes 87.9\%, and accelerates all four filesystems on both architectures (1.37--4.97$\times$ ARM64; 1.58--2.91$\times$ single-build \texttt{x86\_64}) while outperforming \texttt{blk-iocost}, \texttt{io.max}, and 4$\times$ \texttt{dm-thin} (4.00$\times$ less DRAM).
-On equal-work open-loop streams (100\% completion), $M{=}4$ strict-POSIX \METAEXT cuts host bytes/op 24.0--40.5\% ($p{=}1.8{\times}10^{-4}$ Mann--Whitney on NVMe) via block-group coalescing, while opt-in \METARPO cuts writes 3.73--7.45$\times$ and passes 1,000/1,000 adversarial crash replays with zero corruption.
+On equal-work open-loop streams (100\% completion), $M{=}4$ strict-POSIX \METAEXT cuts host bytes/op 24.0--40.5\% ($p{=}1.1{\times}10^{-5}$ Mann--Whitney on NVMe) via block-group coalescing, while opt-in \METARPO cuts writes 3.73--7.45$\times$ and passes 1,000/1,000 adversarial crash replays with zero corruption.
 \end{abstract}
 
 \input{1.Introduction}

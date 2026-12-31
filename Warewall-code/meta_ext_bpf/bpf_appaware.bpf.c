@@ -21,8 +21,8 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 	struct meta_tenant_cfg *cfg = get_tenant_cfg(slot);
 	struct meta_tenant_state *st;
 	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
-	struct meta_global_state *gst = get_dev_state(mctx->dev_id);
 	__u64 now = bpf_ktime_get_ns();
+	struct meta_global_state *gst = get_dev_state(mctx->dev_id, now);
 
 	if (!cfg || !(cfg->flags & META_CFG_F_CONFIGURED))
 		return 0;
@@ -31,9 +31,10 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	/* Intra-container WAL/DB fast-path: WAL and DB inodes get 0 delay even inside throttled cgroup! */
-	if ((cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino) ||
-	    (cfg->db_ino != 0 && mctx->ino == cfg->db_ino)) {
+	/* Intra-container WAL/DB fast-path: match (dev_id, ino) when wal_dev_id != 0 to prevent cross-FS inode aliasing */
+	if ((cfg->wal_dev_id == 0 || mctx->dev_id == cfg->wal_dev_id) &&
+	    ((cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino) ||
+	     (cfg->db_ino != 0 && mctx->ino == cfg->db_ino))) {
 		if (gst)
 			gst->last_fg_ns = now;
 		return 0;

@@ -42,11 +42,12 @@ struct {
 } global_state_map SEC(".maps");
 
 static __always_inline struct meta_global_state *
-get_dev_state(__u32 dev_id)
+get_dev_state(__u32 dev_id, __u64 now)
 {
 #ifdef META_UNSHARDED_TEST
 	__u32 dslot = 0;
 	struct meta_global_state *gst = bpf_map_lookup_elem(&global_state_map, &dslot);
+	(void)now;
 	if (gst && gst->dev_id == 0 && dev_id != 0)
 		__sync_bool_compare_and_swap(&gst->dev_id, 0, dev_id);
 	return gst;
@@ -57,7 +58,6 @@ get_dev_state(__u32 dev_id)
 		return bpf_map_lookup_elem(&global_state_map, &z);
 	}
 	/* Slot 0 reserved for dev_id==0 (ksys_sync); probe slots 1..255 */
-	__u64 now = bpf_ktime_get_ns();
 	__u32 base = 1U + ((((dev_id * 2654435761U) >> 24) & 0xFFU) % (META_MAX_DEVS - 1));
 #pragma unroll
 	for (int i = 0; i < 8; i++) {
@@ -353,7 +353,7 @@ common_charge_dirty(__u64 cgid, __u32 dev_id, __u64 tx_seq, __u64 bytes, __u32 s
 {
 	__u32 z = 0;
 	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
-	struct meta_global_state *gst = get_dev_state(dev_id);
+	struct meta_global_state *gst = get_dev_state(dev_id, bpf_ktime_get_ns());
 	__u16 slot = (__u16)(slot_flags >> META_FL_SLOT_SHIFT);
 	__u32 flags = slot_flags & META_FL_FLAGS_MASK;
 	struct meta_tenant_state *st;
@@ -503,7 +503,7 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 {
 	__u32 z = 0;
 	struct meta_global_cfg *gcfg = bpf_map_lookup_elem(&global_cfg_map, &z);
-	struct meta_global_state *gst = get_dev_state(dev_id);
+	struct meta_global_state *gst = get_dev_state(dev_id, bpf_ktime_get_ns());
 	__u32 flushes = flushes_kind & 0xFFFFU;
 
 	if (gst) {

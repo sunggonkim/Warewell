@@ -59,10 +59,12 @@
 struct meta_tenant_cfg {
 	__u64 rate_bps;		/* 0 = unlimited (Prio-0 foreground) */
 	__u64 burst_bytes;
-	__u32 priority;		/* 0 = foreground DB, 1 = background */
-	__u32 flags;		/* META_CFG_F_* */
-	__u32 rpo_ms;		/* Tier B bounded RPO window (ms) */
-	__u32 locality_hint;	/* Non-zero G_coal group hint */
+	__u16 priority;		/* 0 = foreground DB, 1 = background */
+	__u16 flags;		/* META_CFG_F_* */
+	__u16 rpo_ms;		/* Tier B bounded RPO window (ms) */
+	__u16 locality_hint;	/* Non-zero G_coal group hint */
+	__u32 wal_dev_id;	/* AppAware: backing dev_id (0=wildcard for compat) */
+	__u32 _pad;		/* Preserves exact 48 B struct size (0 B map bloat) */
 	__u64 wal_ino;		/* AppAware: foreground WAL inode (0=disabled) */
 	__u64 db_ino;		/* AppAware: foreground main DB inode (0=disabled) */
 };
