@@ -1,0 +1,98 @@
+{
+  "schema": "meta_ext_x86_v14_corner_cases_v1",
+  "timestamp_utc": "2026-12-31T23:10:55Z",
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext-lockdep #7 SMP PREEMPT_DYNAMIC Fri Jan  1 08:03:59 KST 2027 x86_64 x86_64 x86_64 GNU/Linux",
+  "lockdep_active": true,
+  "c1_uring_async_iowq_verdict": {
+    "async_rpo_out": "ok=40",
+    "async_rpo_deferred": 34,
+    "async_rpo_suppressed": 28,
+    "async_gcoal_out": "ok=40",
+    "async_gcoal_deferred": 40,
+    "async_gcoal_steered": 40,
+    "cancel_race_out": "rings=200",
+    "cancel_race_canceled": 0,
+    "new_splats": 0,
+    "pass": true
+  },
+  "c2_uring_preattach_sqpoll": {
+    "out": "ok=20",
+    "rc": 0,
+    "io_uring_deferred": 19,
+    "elapsed_ms": 3963.93,
+    "new_splats": 0,
+    "pass": true
+  },
+  "c3_jbd2_cmpxchg64_codirty": {
+    "tenants": {
+      "t0": {
+        "dirty_bytes": 327680,
+        "committed_bytes": 468304,
+        "ckpt_home_bytes": 309246
+      },
+      "t1": {
+        "dirty_bytes": 937984,
+        "committed_bytes": 1258837,
+        "ckpt_home_bytes": 892925
+      },
+      "t2": {
+        "dirty_bytes": 339968,
+        "committed_bytes": 450750,
+        "ckpt_home_bytes": 311294
+      },
+      "t3": {
+        "dirty_bytes": 327680,
+        "committed_bytes": 431245,
+        "ckpt_home_bytes": 305150
+      }
+    },
+    "all_4_attributed": true,
+    "new_splats": 0,
+    "pass": true
+  },
+  "c4_appaware_dev_ino_and_6policies": {
+    "all_6_policies_loaded": {
+      "bpf_tailguard.bpf.o": true,
+      "bpf_autotailguard.bpf.o": true,
+      "bpf_wearbudget.bpf.o": true,
+      "bpf_elasticfair.bpf.o": true,
+      "bpf_appaware.bpf.o": true,
+      "bpf_syncshield.bpf.o": true
+    },
+    "wal_dev_k": 7340053,
+    "wal_ino": 16547,
+    "matching_dev_wal_ms": 67.44,
+    "other_dev_throttled_ms": 682.07,
+    "ratio_other_vs_wal": 10.11,
+    "new_splats": 0,
+    "pass": true
+  },
+  "c5_slub_and_lockdep": {
+    "slub": {
+      "io_kiocb_objsize": {
+        "cache": "io_kiocb",
+        "slabinfo_objsize": 256,
+        "sysfs_object_size": 256,
+        "sysfs_slab_size": 256,
+        "sysfs_resolved_cache": "io_kiocb",
+        "effective_objsize": 256,
+        "slabinfo_line": "io_kiocb             104    128    256   32    2 : tunables    0    0    0 : slabdata      4      4      0"
+      },
+      "jbd2_journal_head_objsize": {
+        "cache": "jbd2_journal_head",
+        "slabinfo_objsize": 192,
+        "sysfs_object_size": 184,
+        "sysfs_slab_size": 192,
+        "sysfs_resolved_cache": "jbd2_journal_head",
+        "effective_objsize": 192,
+        "slabinfo_line": "jbd2_journal_head   1620   1680    192   42    2 : tunables    0    0    0 : slabdata     40     40      0"
+      }
+    },
+    "total_dmesg_splats": 0,
+    "lockdep_violations": 0,
+    "pass": true,
+    "note": "Run on CONFIG_PROVE_LOCKING=y debug kernel (lockdep_map enlarges spinlock_t); production SLUB 0% bloat (io_kiocb=256B, jbd2_journal_head=128B) is verified in exp_meta_ext_x86_v13_prod.json."
+  },
+  "all_pass": true,
+  "completed_utc": "2026-12-31T23:11:19Z"
+}
