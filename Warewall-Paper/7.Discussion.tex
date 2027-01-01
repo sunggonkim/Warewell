@@ -1,4 +1,4 @@
-\vspace{-6pt}\section{Discussion and Failure Anatomy}\label{sec:discussion}
+\section{Discussion and Failure Anatomy}\label{sec:discussion}
 
 \noindent\textbf{Boundary Anatomy: Where \METAEXT Stops.}
 (1)~\emph{Single-writer POSIX floor:} one sequential \texttt{fsync} writer cannot batch barriers (+8.5\%), whereas $M{=}4$ + $G_{\text{coal}}$ consolidates metadata and opt-in \METARPO cuts atomic-replace writes 3.73--7.45$\times$ (excl.\ multi-file DBs, \texttt{O\_TMPFILE}, hard links, cross-dir moves).
@@ -6,7 +6,7 @@
 (3)~\emph{SSD SLC dynamics:} TLC/SLC write-cache exhaustion shifts baseline throughput mid-soak, requiring warm-up and interleaved trials.
 
 \noindent\textbf{Concurrency Hardening and Multi-FS Lessons.}
-\texttt{PROVE\_LOCKING=y} and line-level audit caught re-entrant syncs, \texttt{OverlayFS} copy-up, \texttt{chown\_common} \texttt{sb\_writers} sleep, non-RCU lookups, and spinlock jump-label bugs, hardening \texttt{io\_uring}, \texttt{ext4\_rename} RPO, and ARM64 BPF barriers (14/14 ARM64 + 9/9 \texttt{x86\_64} lockdep (incl.\ live 3,100-cg RCU rehash and 36 \texttt{chown}/36 \texttt{chmod} sleeps) + 6/6 regressions, 0 splats).
+\texttt{PROVE\_LOCKING=y} and line-level audit caught re-entrant syncs, \texttt{OverlayFS} copy-up, \texttt{chown\_common} \texttt{sb\_writers} sleep, non-RCU lookups, and spinlock jump-label bugs, hardening \texttt{io\_uring}, \texttt{ext4\_rename} RPO, and ARM64 BPF barriers (14/14 ARM64 + 9/9 \texttt{x86\_64} lockdep + 6/6 + 4/4 dual-arch regressions, 0 splats).
 
 \noindent\textbf{Hardware Scope and Future Work.}
-We measure host writes (not FTL counters) on ARM64 flash and 24-thread \texttt{x86\_64} NVMe/SATA; 128-core NVMe, \texttt{XFS}/\texttt{F2FS} locality, and per-cgroup wait queues are future work.
+We measure host writes (not FTL counters) on ARM64 flash and 24-thread \texttt{x86\_64} NVMe/SATA; 128-core NVMe, \texttt{XFS}/\texttt{F2FS} locality, per-cgroup wait queues, and replacing stateful \texttt{slot\_bind} \texttt{sysfs} with a stateless BPF kfunc/\texttt{ioctl} remain future work.

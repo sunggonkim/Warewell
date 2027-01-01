@@ -1,0 +1,166 @@
+{
+  "meta": {
+    "script": "run_v15_2ssd_slc_sharding.py",
+    "kernel": "7.4.0-meta_ext",
+    "policy_obj": "bpf_wearbudget.bpf.o",
+    "precond_sec": 60,
+    "trials": 3,
+    "duration_sec": 20,
+    "timestamp_utc": "2027-01-01T00:18:41Z"
+  },
+  "slc_preconditioning": {
+    "sata": {
+      "elapsed_s": 60.07,
+      "total_64k_syncs": 68128
+    },
+    "nvme": {
+      "elapsed_s": 60.08,
+      "total_64k_syncs": 40453
+    }
+  },
+  "summary": {
+    "fg_solo_tps": {
+      "n": 3,
+      "mean": 655.776,
+      "sd": 6.71,
+      "ci95": 16.669,
+      "values": [
+        660.105,
+        659.176,
+        648.046
+      ]
+    },
+    "fg_storm_tps": {
+      "n": 3,
+      "mean": 650.318,
+      "sd": 5.734,
+      "ci95": 14.244,
+      "values": [
+        656.694,
+        648.674,
+        645.585
+      ]
+    },
+    "fg_drift_pct": {
+      "n": 3,
+      "mean": -0.83,
+      "sd": 0.664,
+      "ci95": 1.65,
+      "values": [
+        -0.517,
+        -1.593,
+        -0.38
+      ]
+    },
+    "sata_bg_solo_ops_s": {
+      "n": 3,
+      "mean": 63.0,
+      "sd": 9.38,
+      "ci95": 23.3,
+      "values": [
+        52.7,
+        65.25,
+        71.05
+      ]
+    },
+    "sata_bg_storm_ops_s": {
+      "n": 3,
+      "mean": 61.967,
+      "sd": 2.126,
+      "ci95": 5.282,
+      "values": [
+        59.55,
+        62.8,
+        63.55
+      ]
+    },
+    "bg_crosstalk_pct": {
+      "n": 3,
+      "mean": -0.438,
+      "sd": 12.122,
+      "ci95": 30.114,
+      "values": [
+        12.998,
+        -3.755,
+        -10.556
+      ]
+    }
+  },
+  "trials": [
+    {
+      "trial": 1,
+      "order": [
+        "sata_fg_solo",
+        "sata_fg_with_nvme_storm"
+      ],
+      "sata_fg_solo": {
+        "fg_tps": 660.105,
+        "fg_p50_ms": 1.278,
+        "fg_p99_ms": 5.013,
+        "sata_bg_ops_s": 52.7,
+        "nvme_bg_ops_s": 0.0,
+        "active_devices": 2
+      },
+      "sata_fg_with_nvme_storm": {
+        "fg_tps": 656.694,
+        "fg_p50_ms": 1.276,
+        "fg_p99_ms": 5.161,
+        "sata_bg_ops_s": 59.55,
+        "nvme_bg_ops_s": 205.7,
+        "active_devices": 3
+      },
+      "fg_drift_pct": -0.517,
+      "bg_crosstalk_pct": 12.998
+    },
+    {
+      "trial": 2,
+      "order": [
+        "sata_fg_with_nvme_storm",
+        "sata_fg_solo"
+      ],
+      "sata_fg_solo": {
+        "fg_tps": 659.176,
+        "fg_p50_ms": 1.28,
+        "fg_p99_ms": 5.062,
+        "sata_bg_ops_s": 65.25,
+        "nvme_bg_ops_s": 0.0,
+        "active_devices": 2
+      },
+      "sata_fg_with_nvme_storm": {
+        "fg_tps": 648.674,
+        "fg_p50_ms": 1.284,
+        "fg_p99_ms": 5.241,
+        "sata_bg_ops_s": 62.8,
+        "nvme_bg_ops_s": 202.3,
+        "active_devices": 3
+      },
+      "fg_drift_pct": -1.593,
+      "bg_crosstalk_pct": -3.755
+    },
+    {
+      "trial": 3,
+      "order": [
+        "sata_fg_solo",
+        "sata_fg_with_nvme_storm"
+      ],
+      "sata_fg_solo": {
+        "fg_tps": 648.046,
+        "fg_p50_ms": 1.281,
+        "fg_p99_ms": 5.107,
+        "sata_bg_ops_s": 71.05,
+        "nvme_bg_ops_s": 0.0,
+        "active_devices": 2
+      },
+      "sata_fg_with_nvme_storm": {
+        "fg_tps": 645.585,
+        "fg_p50_ms": 1.283,
+        "fg_p99_ms": 5.348,
+        "sata_bg_ops_s": 63.55,
+        "nvme_bg_ops_s": 205.35,
+        "active_devices": 3
+      },
+      "fg_drift_pct": -0.38,
+      "bg_crosstalk_pct": -10.556
+    }
+  ]
+}

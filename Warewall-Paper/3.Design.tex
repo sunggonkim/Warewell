@@ -222,7 +222,7 @@ __u64 BPF_PROG(tailguard_admit,
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 723~LOC of Common ABI and Lockless Slot/Ring Helpers)}
+\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 737~LOC of Common ABI and Lockless Slot/Ring Helpers)}
 \label{tab:policies}
 \centering
 \scriptsize
@@ -235,7 +235,7 @@ __u64 BPF_PROG(tailguard_admit,
 \textbf{\METAAUTO} (\texttt{AutoTail}) & 154 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} (POSIX/RPO) & 144 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
 \texttt{ElasticFair} & 106 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
-\texttt{AppAware} & 112 & Intra-container WAL/DB inode bypass shielding foreground commits from same-cgroup compaction writes. \\
+\texttt{AppAware} & 113 & Intra-container (\texttt{wal\_dev\_id}, \texttt{wal\_ino}) and (\texttt{db\_dev\_id}, \texttt{db\_ino}) bypass (48~B, 0~B bloat) shielding DB commits. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
 \end{tabularx}
@@ -249,7 +249,7 @@ Second, when a policy returns a positive locality hint on file creation, the \te
 
 \noindent\textbf{Opt-In Bounded-RPO Ordered Flush Coalescing (\METARPO).}
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
-As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled.
+As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled, gated by a 4-guard \texttt{meta\_rpo\_supported(sb)} superblock callback (excluding \texttt{ext2}, \texttt{data=writeback}, \texttt{nobarrier}, and \texttt{fast\_commit}).
 When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency; \texttt{ext4\_freeze()} rolls back \texttt{s\_meta\_rpo\_frozen} on freeze errors).
 Crucially, to guarantee crash-atomic single-file replacement (recovering either the pre-replacement file or the complete post-replacement file, never zero-byte or partial data) even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source (replacing) inode's full byte range to the active journal transaction, ensuring its data blocks persist strictly before the rename metadata commits (multi-file databases, \texttt{O\_TMPFILE}, hard links, and cross-directory moves remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits flush co-located RPO handles early without harming atomicity).
 
@@ -282,7 +282,7 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Implementation Breakdown of \METAEXT (2,568 Kernel LOC)}
+\caption{Implementation Breakdown of \METAEXT (2,633 Kernel LOC)}
 \label{tab:loc}
 \centering
 \scriptsize
@@ -291,17 +291,17 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \toprule
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \midrule
-Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,230 \\
-Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 811 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 341 \\
+Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,239 \\
+Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 858 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 350 \\
 \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (1), \texttt{F2FS} (5), \texttt{Btrfs} (7) adapters & 186 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,568} \\
-BPF \& Control CLI & Shared ABI/helpers (723), 6 policies (730), \texttt{libbpf} CLI (354) & 1,807 \\
+\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,633} \\
+BPF \& Control CLI & Shared ABI/helpers (737), 6 policies (731), \texttt{libbpf} CLI (357) & 1,825 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:loc} summarizes our implementation: 2,568 added kernel lines (27 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
-All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 354-line \texttt{libbpf} control utility.
+Table~\ref{tab:loc} summarizes our implementation: 2,633 added kernel lines (30 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
+All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 357-line \texttt{libbpf} control utility.
 For appliances unable to boot custom kernels, we also evaluate a 3,439-line stock-kernel userspace baseline (\METAUSER) combining \texttt{seccomp\_unotify} with \texttt{jbd2} tracepoints.

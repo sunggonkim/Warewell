@@ -22,6 +22,14 @@
 \usepackage{algorithm}
 \usepackage[noend]{algpseudocode}
 \usepackage{listings}
+\hypersetup{
+  hidelinks,
+  pdftitle={meta\_ext: Extensible Cross-Context Storage Metadata Isolation and Pre-Lock Coalescing},
+  pdfauthor={},
+  pdfcreator={},
+  pdfproducer={}
+}
+\pdfsuppressptexinfo=15
 \graphicspath{{Figures/}}
 
 \definecolor{codekw}{HTML}{1E3A8A}
@@ -56,12 +64,12 @@
 \usepackage{titlesec}
 \titlespacing{\subsection}{0pt}{1.5pt}{0.8pt}
 \titlespacing{\section}{0pt}{2.5pt}{0.8pt}
-\setlength{\textfloatsep}{2.2pt plus 0.8pt minus 0.8pt}
-\setlength{\floatsep}{2.2pt plus 0.8pt minus 0.8pt}
-\setlength{\intextsep}{2.2pt plus 0.8pt minus 0.8pt}
-\setlength{\dbltextfloatsep}{2.2pt plus 0.8pt minus 0.8pt}
-\setlength{\dblfloatsep}{2.2pt plus 0.8pt minus 0.8pt}
-\captionsetup{font=small, skip=2pt}
+\setlength{\textfloatsep}{5.0pt plus 1.5pt minus 1.0pt}
+\setlength{\floatsep}{5.0pt plus 1.5pt minus 1.0pt}
+\setlength{\intextsep}{5.0pt plus 1.5pt minus 1.0pt}
+\setlength{\dbltextfloatsep}{5.5pt plus 1.5pt minus 1.0pt}
+\setlength{\dblfloatsep}{5.5pt plus 1.5pt minus 1.0pt}
+\captionsetup{font=small, skip=3pt}
 
 \makeatletter
 \def\@maketitle{\newpage
@@ -121,7 +129,7 @@ Before acquiring any filesystem lock across VFS, \texttt{OverlayFS}, \texttt{io\
 Downstream, lightweight adapters across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs} propagate container identity across synchronous handles, asynchronous writeback workers, and checkpoint home-location writes with zero slab bloat (\texttt{journal\_head} 128~B, \texttt{io\_kiocb} 256~B), settling physical commit bytes proportionally.
 Centering on strict-POSIX durability (\METAEXT), the interface also supports SLO-guided control (\METAAUTO), slack-reclaiming fairness, intra-container shielding, global-flush DoS defense, and opt-in \texttt{ext4} flush coalescing (\METARPO).
 
-Across ARM64 flash and 24-thread \texttt{x86\_64} NVMe/native SATA SSDs, strict-POSIX \METAEXT lifts saturated \textit{SQLite} 3.07$\times$ (3.62$\times$ in Docker \texttt{overlay2}), lifts 4-client \textit{PostgreSQL}~17 3.23$\times$ ($-$76.5\% P99), cuts 20~Hz writes 87.9\%, and accelerates all four filesystems on both architectures (1.37--4.97$\times$ ARM64; 1.58--2.91$\times$ single-build \texttt{x86\_64}) while outperforming \texttt{blk-iocost}, \texttt{io.max}, and 4$\times$ \texttt{dm-thin} (4.00$\times$ less DRAM).
+Across ARM64 flash and 24-thread \texttt{x86\_64} NVMe and native SATA SSDs, strict-POSIX \METAEXT lifts saturated \textit{SQLite} 3.07$\times$ (3.62$\times$ in Docker \texttt{overlay2}), lifts 4-client \textit{PostgreSQL}~17 3.23$\times$ ($-$76.5\% P99), cuts 20~Hz writes 87.9\%, and accelerates all four filesystems on both architectures (1.37--4.97$\times$ ARM64; 1.58--2.91$\times$ single-build \texttt{x86\_64}) while outperforming \texttt{blk-iocost}, \texttt{io.max}, and 4$\times$ \texttt{dm-thin} (4.00$\times$ less DRAM).
 On equal-work open-loop streams (100\% completion), $M{=}4$ strict-POSIX \METAEXT cuts host bytes/op 24.0--40.5\% ($p{=}1.1{\times}10^{-5}$ Mann--Whitney on NVMe) via block-group coalescing, while opt-in \METARPO cuts writes 3.73--7.45$\times$ and passes 1,000/1,000 adversarial crash replays with zero corruption.
 \end{abstract}
 

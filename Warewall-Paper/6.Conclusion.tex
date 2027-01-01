@@ -1,5 +1,5 @@
-\vspace{-6pt}\section{Conclusion}\label{sec:conclusion}
+\section{Conclusion}\label{sec:conclusion}
 
-\METAEXT resolves the Shared-Metadata Isolation Trilemma by decoupling zero-lock pre-admission (dual-arch full lockdep, zero splats) from four-filesystem causal charging with zero on-disk changes or slab bloat.
-Across ARM64 flash and 24-thread \texttt{x86\_64} NVMe/SATA SSDs, \METAEXT eliminates lock inversion (23.02$\times$), accelerates all four filesystems on both architectures, outperforms \texttt{blk-iocost}, \texttt{io.max}, and 4$\times$ \texttt{dm-thin}, and cuts open-loop host writes up to 40.5\% (strict-POSIX) and 7.45$\times$ (\METARPO, 1,000/1,000 crash replays).
+\METAEXT resolves the Shared-Metadata Isolation Trilemma by decoupling zero-lock pre-admission (dual-arch lockdep, 0 splats) from four-FS causal charging with zero on-disk changes or slab bloat.
+Across ARM64 flash and 24-thread \texttt{x86\_64} NVMe/SATA, \METAEXT eliminates lock inversion (23.02$\times$), accelerates all four FSes on both architectures, beats \texttt{blk-iocost}, \texttt{io.max}, and 4$\times$ \texttt{dm-thin}, and cuts open-loop host writes up to 40.5\% (POSIX) and 7.45$\times$ (\METARPO, 1,000/1,000 crash replays).
 All artifacts will be open-sourced.

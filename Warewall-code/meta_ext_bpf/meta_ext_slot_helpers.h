@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * meta_ext_slot_helpers.h — v3.3 Lock-Free BPF_MAP_TYPE_ARRAY Settlement,
- *                           Bounded-Floor Atomic Token Buckets (P0-BPF1/BPF2),
+ * meta_ext_slot_helpers.h — Lock-Free BPF_MAP_TYPE_ARRAY Settlement,
+ *                           Bounded-Floor Atomic Token Buckets,
  *                           and Multi-Device (dev_id, tx_seq) Ring.
  *
  * ZERO BPF_MAP_TYPE_HASH lookups in admit(), charge_dirty(), or charge_commit()!
@@ -217,17 +217,30 @@ refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 n
 			credit_tokens_bounded(&st->tokens, add, burst);
 		}
 	}
-	/* Decay/refund stale unreconciled provisional debits after 100 ms */
-	__u64 rem = st->prov_outstanding;
+	/* Decay/refund stale unreconciled provisional debits on fixed 100 ms epochs */
 	__u64 lp = st->last_prov_ns;
-	if (rem > 0 && lp > 0 && now > lp + 100000000ULL) {
-		if (__sync_val_compare_and_swap(&st->prov_outstanding, rem, 0) == rem) {
-			credit_tokens_bounded(&st->tokens, rem, burst);
-			__u64 deb = st->total_tokens_debited;
-			if (deb >= rem)
-				__sync_val_compare_and_swap(&st->total_tokens_debited,
-							    deb, deb - rem);
+	if (lp > 0 && now > lp + 100000000ULL &&
+	    __sync_val_compare_and_swap(&st->last_prov_ns, lp, now) == lp) {
+		__u64 refunded = 0;
+#pragma unroll
+		for (int i = 0; i < 4; i++) {
+			__u64 rem = *(volatile __u64 *)&st->prov_outstanding;
+			if (rem == 0)
+				break;
+			if (__sync_val_compare_and_swap(&st->prov_outstanding, rem, 0) == rem) {
+				refunded = rem;
+				break;
+			}
 		}
+		if (refunded > 0) {
+			credit_tokens_bounded(&st->tokens, refunded, burst);
+			__u64 deb = st->total_tokens_debited;
+			if (deb >= refunded)
+				__sync_val_compare_and_swap(&st->total_tokens_debited,
+							    deb, deb - refunded);
+		}
+		if (*(volatile __u64 *)&st->prov_outstanding == 0)
+			st->last_prov_ns = 0;
 	}
 }
 
@@ -269,7 +282,8 @@ debit_provisional(struct meta_tenant_state *st, __u64 prov, __u64 burst, __u64 n
 	__u64 prev = __sync_fetch_and_add(&st->prov_outstanding, prov);
 	if (prev + prov > 4194304ULL)
 		__sync_val_compare_and_swap(&st->prov_outstanding, prev + prov, 4194304ULL);
-	st->last_prov_ns = now;
+	if (st->last_prov_ns == 0)
+		st->last_prov_ns = now;
 }
 
 /*
@@ -538,7 +552,7 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 	};
 	bpf_loop(META_TX_MAX_PARTIC, tx_settle_cb, &sctx, 0);
 
-	/* P0-BPF1: Deduct ONLY background tenant committed bytes from dev_tokens
+	/* Deduct ONLY background tenant committed bytes from dev_tokens
 	 * with bounded negative floor (-dev_burst), so Prio-0 DB commits never
 	 * starve background policies into a 200 ms clamp!
 	 */

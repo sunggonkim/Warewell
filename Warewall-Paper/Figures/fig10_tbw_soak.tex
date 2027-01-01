@@ -15,17 +15,17 @@
 % (a) Open-Loop 100% Completion Host Writes (KiB/op, 1T & M=4)
 \begin{axis}[
     name=s1,
-    width=6.6cm, height=3.05cm,
+    width=6.6cm, height=3.20cm,
     ybar=0pt,
     bar width=9pt,
-    ymin=0, ymax=114,
+    ymin=0, ymax=122,
     ytick={0,30,60,90},
     ylabel={Host Writes (KiB/op, $\downarrow$)},
-    ylabel style={font=\footnotesize, yshift=-3pt},
+    ylabel style={font=\footnotesize, yshift=-2pt},
     yticklabel style={font=\scriptsize},
     xtick={1,2,3,4.2,5.2,6.2},
-    xticklabels={Lin 1T,POSIX 1T,RPO 1s,Lin M4,M4 $G_{\text{coal}}$,M4 RPO .5s},
-    xticklabel style={font=\tiny, rotate=25, anchor=east},
+    xticklabels={Lin 1T,POSIX 1T,RPO 1s,Lin M4,$G_{\text{coal}}$ M4,RPO M4},
+    xticklabel style={font=\tiny, rotate=22, anchor=east},
     enlarge x limits=0.14,
     ymajorgrids=true,
     grid style={dashed, gray!40},
@@ -37,25 +37,25 @@
 \addplot[ybar, bar shift=0pt, fill=cMeta!75, postaction={pattern=north east lines}, draw=black!85] coordinates {(2,87.17)(5.2,31.85)};
 \addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85] coordinates {(3,10.79)(6.2,7.75)};
 
-\node[font=\tiny, anchor=south] at (axis cs:1,80.4) {80.4};
-\node[font=\tiny, anchor=south] at (axis cs:2,87.2) {87.2};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,10.8) {10.8};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,20.0) {(7.5$\times$)};
-\node[font=\tiny, anchor=south] at (axis cs:4.2,45.4) {45.4};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:5.2,31.9) {31.9};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:5.2,41.0) {(-30\%)};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:6.2,7.8) {7.8};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:6.2,17.0) {(5.9$\times$)};
+\node[font=\tiny, anchor=south] at (axis cs:1,82.0) {80.4};
+\node[font=\tiny, anchor=south] at (axis cs:2,89.0) {87.2};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,12.5) {10.8};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,28.5) {(7.5$\times$)};
+\node[font=\tiny, anchor=south] at (axis cs:4.2,47.0) {45.4};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:5.2,33.5) {31.9};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:5.2,49.5) {(-30\%)};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:6.2,9.5) {7.8};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:6.2,25.5) {(5.9$\times$)};
 \end{axis}
 
 % (b) 300 s Soak SQLite Throughput
 \begin{axis}[
     name=s2,
     at={(s1.outer east)}, anchor=outer west, xshift=0.35cm,
-    width=4.8cm, height=3.05cm,
+    width=4.8cm, height=3.20cm,
     ybar=0pt,
     bar width=14pt,
-    ymin=0, ymax=820,
+    ymin=0, ymax=880,
     ytick={0,200,400,600},
     ylabel={SQLite TPS ($\uparrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
@@ -74,20 +74,20 @@
 \addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85] coordinates {(2,521.35)};
 \addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85] coordinates {(3,481.69)};
 
-\node[font=\tiny, anchor=south] at (axis cs:1,177.4) {177.4};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,521.4) {521.4};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,625) {(2.94$\times$)};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,481.7) {481.7};
+\node[font=\tiny, anchor=south] at (axis cs:1,185) {177.4};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,530) {521.4};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,645) {(2.94$\times$)};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,490) {481.7};
 \end{axis}
 
 % (c) 300 s Soak Cumulative Host Writes (exact IEC GiB)
 \begin{axis}[
     name=s3,
     at={(s2.outer east)}, anchor=outer west, xshift=0.35cm,
-    width=4.8cm, height=3.05cm,
+    width=4.8cm, height=3.20cm,
     ybar=0pt,
     bar width=14pt,
-    ymin=0, ymax=3.10,
+    ymin=0, ymax=3.55,
     ytick={0,0.8,1.6,2.4},
     ylabel={Total Host Writes (GiB, $\downarrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
@@ -106,11 +106,11 @@
 \addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85] coordinates {(2,2.001)};
 \addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85] coordinates {(3,1.913)};
 
-\node[font=\tiny, anchor=south] at (axis cs:1,2.298) {2.30};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,2.001) {2.00};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,2.40) {(-12.9\%)};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,1.913) {1.91};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,2.31) {(-16.8\%)};
+\node[font=\tiny, anchor=south] at (axis cs:1,2.34) {2.30};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,2.04) {2.00};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2,2.50) {(-12.9\%)};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,1.95) {1.91};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,2.41) {(-16.8\%)};
 \end{axis}
 \end{tikzpicture}
 \end{document}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_wearbudget.bpf.c — v3.0 WearBudget-Adaptive (DWPD + Tier A G_coal + Safe Tier B RPO)
+ * bpf_wearbudget.bpf.c — WearBudget-Adaptive Policy (DWPD + Tier A G_coal + Tier B RPO)
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>

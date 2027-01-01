@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * meta_ext_common.h — Shared v3.0 ABI between Linux 7.4 kernel, eBPF policies,
+ * meta_ext_common.h — Shared ABI between Linux 7.4 kernel, eBPF policies,
  *                     and libbpf userspace controller (meta_ext_ctl).
  */
 #ifndef _META_EXT_COMMON_H
@@ -63,8 +63,8 @@ struct meta_tenant_cfg {
 	__u16 flags;		/* META_CFG_F_* */
 	__u16 rpo_ms;		/* Tier B bounded RPO window (ms) */
 	__u16 locality_hint;	/* Non-zero G_coal group hint */
-	__u32 wal_dev_id;	/* AppAware: backing dev_id (0=wildcard for compat) */
-	__u32 _pad;		/* Preserves exact 48 B struct size (0 B map bloat) */
+	__u32 wal_dev_id;	/* AppAware: WAL backing dev_id (0=wildcard for compat) */
+	__u32 db_dev_id;	/* AppAware: DB backing dev_id (0=wildcard; 48 B total, 0 B bloat) */
 	__u64 wal_ino;		/* AppAware: foreground WAL inode (0=disabled) */
 	__u64 db_ino;		/* AppAware: foreground main DB inode (0=disabled) */
 };
@@ -74,9 +74,9 @@ struct meta_tenant_state {
 	__s64 tokens;
 	__u64 last_refill_ns;
 	__u64 last_rpo_flush_ns;
-	__u64 prov_outstanding;		/* Unreconciled provisional debit (Bug 1 fix!) */
+	__u64 prov_outstanding;		/* Unreconciled provisional debit */
 	__u64 last_prov_ns;
-	__u64 total_tokens_debited;	/* Exact net tokens debited (for Gate V1 audit!) */
+	__u64 total_tokens_debited;	/* Net tokens debited for accounting audit */
 	__u64 dirty_bytes;
 	__u64 kworker_bytes;
 	__u64 ckpt_home_bytes;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_autotailguard.bpf.c — v3.0 Zero-Tuning Closed-Loop SLO AIMD Controller
+ * bpf_autotailguard.bpf.c — Zero-Tuning Closed-Loop SLO AIMD Controller
  *
  * Operators specify ONLY target_slo_ns (e.g. 8 ms on microSD, 0.5 ms on NVMe) —
  * NO manual rate_bps! charge_commit() feeds real hardware commit_ns into an

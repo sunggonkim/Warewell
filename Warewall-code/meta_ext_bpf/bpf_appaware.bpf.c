@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_appaware.bpf.c — v3.0 AppAware-CompactionShield
+ * bpf_appaware.bpf.c — AppAware-CompactionShield Policy
  *
  * Differentiates foreground WAL fsyncs (mctx->ino == cfg->wal_ino -> 0 delay)
  * from background compaction/SSTable/checkpoint metadata INSIDE the SAME container!
@@ -31,10 +31,11 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	/* Intra-container WAL/DB fast-path: match (dev_id, ino) when wal_dev_id != 0 to prevent cross-FS inode aliasing */
-	if ((cfg->wal_dev_id == 0 || mctx->dev_id == cfg->wal_dev_id) &&
-	    ((cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino) ||
-	     (cfg->db_ino != 0 && mctx->ino == cfg->db_ino))) {
+	/* Intra-container WAL/DB fast-path: match (dev_id, ino) when dev_id != 0 to prevent cross-FS inode aliasing */
+	if ((cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino &&
+	     (cfg->wal_dev_id == 0 || mctx->dev_id == cfg->wal_dev_id)) ||
+	    (cfg->db_ino != 0 && mctx->ino == cfg->db_ino &&
+	     (cfg->db_dev_id == 0 || mctx->dev_id == cfg->db_dev_id))) {
 		if (gst)
 			gst->last_fg_ns = now;
 		return 0;

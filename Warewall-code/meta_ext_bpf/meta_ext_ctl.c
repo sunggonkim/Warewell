@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * meta_ext_ctl.c — v3.0 libbpf Userspace Controller for meta_ext struct_ops
+ * meta_ext_ctl.c — libbpf Userspace Controller for meta_ext struct_ops
  *
  * - Binds each tenant cgroup via /sys/kernel/meta_ext/slot_bind so kernel and BPF
  *   share the exact unified reclaimable u16 slot (and child cgroups inherit!)
@@ -31,6 +31,7 @@ struct tenant_arg {
 	uint32_t rpo_ms;
 	uint32_t loc;
 	uint32_t wal_dev_id;
+	uint32_t db_dev_id;
 	uint64_t wal_ino;
 	uint64_t db_ino;
 };
@@ -219,13 +220,14 @@ int main(int argc, char **argv)
 			memset(t, 0, sizeof(*t));
 			t->loc = 1;
 			unsigned long long cg = 0, rk = 0, wino = 0, dino = 0;
-			unsigned int pr = 0, fl = 0, rpo = 0, loc = 1, wdev = 0;
-			int n = sscanf(argv[++i], "%llu:%llu:%u:%u:%u:%u:%llu:%llu:%u",
-				       &cg, &rk, &pr, &fl, &rpo, &loc, &wino, &dino, &wdev);
+			unsigned int pr = 0, fl = 0, rpo = 0, loc = 1, wdev = 0, ddev = 0;
+			int n = sscanf(argv[++i], "%llu:%llu:%u:%u:%u:%u:%llu:%llu:%u:%u",
+				       &cg, &rk, &pr, &fl, &rpo, &loc, &wino, &dino, &wdev, &ddev);
 			if (n >= 3) {
 				t->cgid = cg; t->rate_kibs = rk; t->priority = pr;
 				t->flags = fl; t->rpo_ms = rpo; t->loc = loc;
-				t->wal_ino = wino; t->db_ino = dino; t->wal_dev_id = wdev;
+				t->wal_ino = wino; t->db_ino = dino;
+				t->wal_dev_id = wdev; t->db_dev_id = ddev;
 				n_tenants++;
 			} else {
 				fprintf(stderr, "ERROR: invalid --tenant spec: %s\n", argv[i]);
@@ -285,6 +287,7 @@ int main(int argc, char **argv)
 				.rpo_ms = (uint16_t)tenants[i].rpo_ms,
 				.locality_hint = (uint16_t)(tenants[i].loc ? tenants[i].loc : 1),
 				.wal_dev_id = tenants[i].wal_dev_id,
+				.db_dev_id = tenants[i].db_dev_id,
 				.wal_ino = tenants[i].wal_ino,
 				.db_ino = tenants[i].db_ino,
 			};

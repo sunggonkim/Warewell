@@ -1,0 +1,41 @@
+{
+  "all_pass": true,
+  "checks": {
+    "v15_c1_eagain_non_async": {
+      "pass": true,
+      "fsync_ok": 30,
+      "openat_ok": 25,
+      "bpf_rpo_suppressed": 29,
+      "kern_rpo_suppressed_delta": 29,
+      "kern_locality_steered_delta": 26
+    },
+    "v15_c2_delay0_clean_meta_timer": {
+      "pass": true,
+      "fsync_ok": 200,
+      "spurious_rpo": 0,
+      "spurious_locality": 0
+    },
+    "v15_c3_nested_sqpoll_inherit": {
+      "pass": true,
+      "sqpoll_ok": 40,
+      "parent_admit_calls": 41,
+      "parent_delayed_calls": 39
+    },
+    "v15_c4_appaware_split_dev": {
+      "pass": true,
+      "matching_wal_delayed_calls": 0,
+      "mismatched_db_delayed_calls": 3,
+      "kdev_real": 8388626,
+      "kdev_fake": 8388627
+    }
+  },
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext-lockdep #8 SMP PREEMPT_DYNAMIC Fri Jan  1 08:55:51 KST 2027 x86_64 x86_64 x86_64 GNU/Linux",
+  "timestamp_utc": "2027-01-01T00:23:44Z",
+  "lockdep_config": {
+    "PROVE_LOCKING": "y",
+    "DEBUG_ATOMIC_SLEEP": "y",
+    "PROVE_RCU": "y"
+  },
+  "dmesg_splats": 0,
+  "lockdep_violations": 0
+}

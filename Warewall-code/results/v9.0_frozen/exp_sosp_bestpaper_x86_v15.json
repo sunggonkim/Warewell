@@ -1,0 +1,348 @@
+{
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext #6 SMP PREEMPT_DYNAMIC Fri Jan  1 08:48:55 KST 2027 x86_64 x86_64 x86_64 GNU/Linux",
+  "timestamp_utc": "2027-01-01T00:02:58Z",
+  "sec1_sata_steady_state": {
+    "precond_s": 60,
+    "trials": 5,
+    "dur_s": 30,
+    "summary": {
+      "linux": {
+        "tps": {
+          "n": 5,
+          "mean": 347.976,
+          "sd": 2.767,
+          "ci95": 3.435,
+          "shapiro_wilk_p": 0.743705,
+          "raw": [
+            348.86,
+            351.52,
+            347.68,
+            347.99,
+            343.83
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 7.79,
+          "sd": 0.312,
+          "ci95": 0.388,
+          "shapiro_wilk_p": 0.189262,
+          "raw": [
+            7.603,
+            8.315,
+            7.775,
+            7.512,
+            7.746
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 269.2,
+          "sd": 3.062,
+          "ci95": 3.801,
+          "shapiro_wilk_p": 0.009684,
+          "raw": [
+            270.93,
+            263.8,
+            270.37,
+            271.1,
+            269.8
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 17.911,
+          "sd": 0.233,
+          "ci95": 0.29,
+          "shapiro_wilk_p": 0.899251,
+          "raw": [
+            17.96,
+            17.584,
+            17.972,
+            18.221,
+            17.818
+          ]
+        }
+      },
+      "iomax_w20": {
+        "tps": {
+          "n": 5,
+          "mean": 681.762,
+          "sd": 3.614,
+          "ci95": 4.487,
+          "shapiro_wilk_p": 0.213772,
+          "raw": [
+            682.72,
+            675.79,
+            682.63,
+            682.06,
+            685.61
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 4.683,
+          "sd": 0.163,
+          "ci95": 0.203,
+          "shapiro_wilk_p": 0.740257,
+          "raw": [
+            4.856,
+            4.436,
+            4.779,
+            4.618,
+            4.728
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 40.186,
+          "sd": 0.031,
+          "ci95": 0.039,
+          "shapiro_wilk_p": 0.000131,
+          "raw": [
+            40.2,
+            40.2,
+            40.2,
+            40.13,
+            40.2
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 8.574,
+          "sd": 0.142,
+          "ci95": 0.176,
+          "shapiro_wilk_p": 0.856944,
+          "raw": [
+            8.596,
+            8.6,
+            8.779,
+            8.502,
+            8.395
+          ]
+        }
+      },
+      "meta_ext_tailguard": {
+        "tps": {
+          "n": 5,
+          "mean": 745.742,
+          "sd": 3.25,
+          "ci95": 4.036,
+          "shapiro_wilk_p": 0.620984,
+          "raw": [
+            750.84,
+            745.93,
+            742.0,
+            745.69,
+            744.25
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 3.468,
+          "sd": 0.027,
+          "ci95": 0.034,
+          "shapiro_wilk_p": 0.255653,
+          "raw": [
+            3.463,
+            3.5,
+            3.442,
+            3.492,
+            3.443
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 10.266,
+          "sd": 1.435,
+          "ci95": 1.782,
+          "shapiro_wilk_p": 0.377907,
+          "raw": [
+            9.8,
+            8.93,
+            12.6,
+            9.43,
+            10.57
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 7.401,
+          "sd": 0.128,
+          "ci95": 0.159,
+          "shapiro_wilk_p": 0.039227,
+          "raw": [
+            7.299,
+            7.306,
+            7.525,
+            7.556,
+            7.319
+          ]
+        }
+      },
+      "meta_ext_rpo_500ms": {
+        "tps": {
+          "n": 5,
+          "mean": 748.318,
+          "sd": 1.946,
+          "ci95": 2.416,
+          "shapiro_wilk_p": 0.352014,
+          "raw": [
+            750.25,
+            750.43,
+            747.82,
+            746.09,
+            747.0
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 3.444,
+          "sd": 0.04,
+          "ci95": 0.05,
+          "shapiro_wilk_p": 0.475151,
+          "raw": [
+            3.391,
+            3.413,
+            3.488,
+            3.463,
+            3.466
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 45.626,
+          "sd": 1.17,
+          "ci95": 1.453,
+          "shapiro_wilk_p": 0.511205,
+          "raw": [
+            46.63,
+            43.9,
+            45.47,
+            46.8,
+            45.33
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 7.217,
+          "sd": 0.046,
+          "ci95": 0.057,
+          "shapiro_wilk_p": 0.043089,
+          "raw": [
+            7.297,
+            7.217,
+            7.2,
+            7.186,
+            7.187
+          ]
+        }
+      }
+    },
+    "statistical_tests": {
+      "tailguard_vs_linux_tps": {
+        "welch_t": 208.379,
+        "welch_p": 6.79319816615565e-16,
+        "mann_whitney_u": 25.0,
+        "mann_whitney_exact_p": 0.007936507936507936,
+        "mann_whitney_method": "exact"
+      },
+      "tailguard_vs_linux_p99": {
+        "welch_t": -30.8349,
+        "welch_p": 5.725759274510888e-06,
+        "mann_whitney_u": 0.0,
+        "mann_whitney_exact_p": 0.007936507936507936,
+        "mann_whitney_method": "exact"
+      },
+      "rpo_vs_linux_tps": {
+        "welch_t": 264.6667,
+        "welch_p": 1.377749582103288e-15,
+        "mann_whitney_u": 25.0,
+        "mann_whitney_exact_p": 0.007936507936507936,
+        "mann_whitney_method": "exact"
+      },
+      "rpo_vs_linux_p99": {
+        "welch_t": -30.8627,
+        "welch_p": 4.795866008665807e-06,
+        "mann_whitney_u": 0.0,
+        "mann_whitney_exact_p": 0.007936507936507936,
+        "mann_whitney_method": "exact"
+      },
+      "rpo_vs_iomax_bg_ops_s": {
+        "welch_t": 10.3914,
+        "welch_p": 0.00048072769780899247,
+        "mann_whitney_u": 25.0,
+        "mann_whitney_exact_p": 0.007936507936507936,
+        "mann_whitney_method": "exact"
+      }
+    }
+  },
+  "sec2_pcore_tmpfs_fdatasync": {
+    "orig_governor": "powersave",
+    "base_ns": {
+      "n": 5,
+      "mean": 58.948,
+      "sd": 0.465,
+      "ci95": 0.578,
+      "shapiro_wilk_p": 0.007616,
+      "raw": [
+        58.125,
+        59.084,
+        59.1,
+        59.254,
+        59.179
+      ]
+    },
+    "meta_ext_ns": {
+      "n": 5,
+      "mean": 60.357,
+      "sd": 0.176,
+      "ci95": 0.219,
+      "shapiro_wilk_p": 0.958162,
+      "raw": [
+        60.573,
+        60.292,
+        60.437,
+        60.382,
+        60.1
+      ]
+    },
+    "delta_ns": 1.409,
+    "statistical_tests": {
+      "welch_t": 6.3307,
+      "welch_p": 0.0013266074061329405,
+      "mann_whitney_u": 25.0,
+      "mann_whitney_exact_p": 0.007936507936507936,
+      "mann_whitney_method": "exact"
+    },
+    "pass": true
+  },
+  "sec3_ext4_rpo_30s": {
+    "duration_s": 30,
+    "total_ops": 6042,
+    "rpo_suppressed": 12024,
+    "prov_outstanding_bytes": 0,
+    "prov_outstanding_kib": 0.0,
+    "dirty_bytes": 6778880,
+    "committed_bytes": 7729152,
+    "ckpt_home_bytes": 5367808,
+    "pass": true,
+    "device": "/dev/sda (native ext4 data=ordered,barrier)"
+  },
+  "sec4_unsupported_rpo_mounts": {
+    "ext4_writeback": {
+      "mount_opts": "data=writeback",
+      "admit_calls": 51,
+      "rpo_suppressed": 0,
+      "pass": true
+    },
+    "ext2": {
+      "mount_opts": "defaults",
+      "admit_calls": 51,
+      "rpo_suppressed": 0,
+      "pass": true
+    },
+    "all_pass": true
+  },
+  "dmesg_warnings_delta": 0
+}

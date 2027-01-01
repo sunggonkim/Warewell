@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_syncshield.bpf.c — v3.3 SyncShield Global-Flush DoS & Epoch-Pacing Policy
+ * bpf_syncshield.bpf.c — SyncShield Global-Flush DoS & Epoch-Pacing Policy
  *
  * Defends shared-journal storage against sync(2)/syncfs(2) global-flush DoS
  * storms from untrusted or unconfigured containers by pacing their sync/barrier

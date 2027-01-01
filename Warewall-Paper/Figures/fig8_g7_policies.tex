@@ -16,7 +16,7 @@
 
 \begin{document}
 \begin{tikzpicture}
-\node[anchor=south, font=\scriptsize] at (9.15, 3.25) {%
+\node[anchor=south, font=\scriptsize] at (9.15, 2.75) {%
   \tikz{\draw[fill=cLinux,draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{Linux}\hspace{6pt}%
   \tikz{\draw[fill=cIolat,postaction={pattern=dots},draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{io.latency}\hspace{6pt}%
   \tikz{\draw[fill=cIocost,postaction={pattern=north east lines},draw=black!80] (0,0) rectangle (0.20,0.14);}~\texttt{blk-iocost}\hspace{6pt}%
@@ -30,10 +30,10 @@
 % (a) SQLite TPS
 \begin{axis}[
     name=g1,
-    width=6.6cm, height=3.75cm,
+    width=6.6cm, height=3.45cm,
     ybar=0pt,
     bar width=8.5pt,
-    ymin=0, ymax=700,
+    ymin=0, ymax=760,
     ytick={0,200,400,600},
     ylabel={SQLite TPS ($\uparrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
@@ -61,20 +61,20 @@
 \node[font=\tiny, anchor=south] at (axis cs:2,168) {168};
 \node[font=\tiny, anchor=south] at (axis cs:3,170) {170};
 \node[font=\tiny, anchor=south] at (axis cs:4,363) {363};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=-2pt] at (axis cs:5,513) {513};
-\node[font=\tiny, anchor=south, xshift=2pt] at (axis cs:6,494) {494};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:7,462) {462};
-\node[font=\tiny, anchor=south] at (axis cs:8,416) {416};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=-2pt] at (axis cs:5,520) {513};
+\node[font=\tiny, anchor=south, xshift=3pt] at (axis cs:6,502) {494};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:7,468) {462};
+\node[font=\tiny, anchor=south] at (axis cs:8,422) {416};
 \end{axis}
 
 % (b) SQLite P99 Latency
 \begin{axis}[
     name=g2,
     at={(g1.outer east)}, anchor=outer west, xshift=0.35cm,
-    width=6.6cm, height=3.75cm,
+    width=6.6cm, height=3.45cm,
     ybar=0pt,
     bar width=8.5pt,
-    ymin=0, ymax=42,
+    ymin=0, ymax=46,
     ytick={0,10,20,30,40},
     ylabel={SQLite P99 (ms, $\downarrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
@@ -102,21 +102,21 @@
 \node[font=\tiny, anchor=south] at (axis cs:2,31.4) {31.4};
 \node[font=\tiny, anchor=south] at (axis cs:3,25.9) {25.9};
 \node[font=\tiny, anchor=south] at (axis cs:4,10.5) {10.5};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:5,6.7) {6.7};
-\node[font=\tiny, anchor=south, yshift=5pt] at (axis cs:6,6.8) {6.8};
-\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:7,7.5) {7.5};
-\node[font=\tiny, anchor=south, yshift=3pt] at (axis cs:8,8.7) {8.7};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south, xshift=-2pt] at (axis cs:5,7.2) {6.7};
+\node[font=\tiny, anchor=south, xshift=2pt, yshift=5pt] at (axis cs:6,7.2) {6.8};
+\node[font=\tiny\bfseries, text=cMetaRPO, anchor=south] at (axis cs:7,8.0) {7.5};
+\node[font=\tiny, anchor=south, yshift=3pt] at (axis cs:8,9.2) {8.7};
 \end{axis}
 
 % (c) n=5 Interleaved Pareto Frontier (P99 vs App-Level Bg ops/s)
 \begin{axis}[
     name=g3,
     at={(g2.outer east)}, anchor=outer west, xshift=0.35cm,
-    width=5.4cm, height=3.75cm,
+    width=5.4cm, height=3.45cm,
     xmode=log,
     log basis x=10,
     xmin=1.8, xmax=78,
-    ymin=0, ymax=35,
+    ymin=0, ymax=38,
     xtick={2,5,10,25,60},
     xticklabels={2,5,10,25,60},
     ytick={0,10,20,30},
@@ -129,12 +129,12 @@
     xmajorgrids=true,
     grid style={dashed, gray!35},
     axis line style={draw=black!65, line width=0.65pt},
-    title={(c) $n=5$ Pareto ($\pm$95\% CI)},
+    title={(c) $n{=}5$ Pareto ($\pm$95\% CI)},
     title style={font=\scriptsize\bfseries, yshift=-3pt},
 ]
 % Uncontended FG-only reference line (6.77 ms on #34)
 \addplot[dashed, black!70, line width=0.75pt, domain=2.0:75] {6.77};
-\node[font=\tiny, text=black!75, anchor=north east] at (axis cs:72,5.3) {FG-only 6.77 ms};
+\node[font=\tiny, text=black!75, anchor=north east] at (axis cs:72,6.2) {FG-only 6.77 ms};
 
 % io.max trade-off line (wiops=4 -> wiops=10) with exact 95% CI
 \addplot[color=cIomax, line width=0.9pt, mark=square*, mark size=2.1pt, error bars/.cd, y dir=both, y explicit]
@@ -150,10 +150,10 @@
 % meta_ext strict-POSIX frontier (Wear/TailG, Auto, ElasticFair) with exact 95% CI
 \addplot[color=cMeta, line width=1.0pt, mark=*, mark size=2.2pt, error bars/.cd, y dir=both, y explicit]
   coordinates {(2.83,6.89) +- (0,0.18) (3.85,7.29) +- (0,0.35) (11.27,7.63) +- (0,0.41)};
-\node[font=\tiny\bfseries, text=cMeta, anchor=north west] at (axis cs:1.95,4.9) {TailG/Wear};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south east] at (axis cs:3.7,13.5) {Auto};
-\draw[cMeta!75, line width=0.45pt] (axis cs:3.5,13.5) -- (axis cs:3.82,7.9);
-\node[font=\tiny\bfseries, text=cElast, anchor=north] at (axis cs:12.5,5.0) {Elast};
+\node[font=\tiny\bfseries, text=cMeta, anchor=north west] at (axis cs:1.95,6.0) {TailG/Wear};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south east] at (axis cs:3.7,14.5) {Auto};
+\draw[cMeta!75, line width=0.45pt] (axis cs:3.5,14.5) -- (axis cs:3.82,7.9);
+\node[font=\tiny\bfseries, text=cElast, anchor=north] at (axis cs:12.5,6.0) {Elast};
 
 % meta_ext-RPO (exploratory opt-in) with exact 95% CI
 \addplot[only marks, mark=diamond*, mark size=2.8pt, color=cMetaRPO, error bars/.cd, y dir=both, y explicit]

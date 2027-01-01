@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_elasticfair.bpf.c — v3.0 HierFair-DRF Work-Conserving Elastic Fair Share
+ * bpf_elasticfair.bpf.c — Work-Conserving Elastic Fair Share Policy
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>

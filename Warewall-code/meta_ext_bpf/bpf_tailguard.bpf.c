@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * bpf_tailguard.bpf.c — v3.0 TailGuard Policy (Provisional Reconciliation + Btrfs CoW aware)
+ * bpf_tailguard.bpf.c — TailGuard Policy (Provisional Reconciliation + Btrfs CoW aware)
  */
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>

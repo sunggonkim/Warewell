@@ -8,32 +8,28 @@ We evaluate \METAEXT across two bare-metal architectures to answer five question
 (5)~multi-threaded \textit{PostgreSQL}~17, \texttt{x86\_64} PCIe Gen4 NVMe, multi-SSD sharding, \texttt{dm-thin}, and Docker/\texttt{etcd} (\S\ref{sec:eval_user}).
 
 \noindent\textbf{Experimental Setup.}
-ARM64 benchmarks run on frozen production builds (\texttt{Linux 7.4.0-meta\_ext+}, \texttt{CONFIG\_LOCKDEP=n}, \texttt{0} warnings; core suite \#34, hardened regressions and per-tx \textit{PostgreSQL}~17 P99 \#37, hardening \#38) on a Raspberry Pi~5 (4-core Cortex-A76, 8~GiB RAM, 256~GiB microSD \texttt{/dev/mmcblk0}); cross-architecture scaling runs on a 24-thread \texttt{x86\_64} Intel i9-12900K (46~GiB RAM, Samsung PM9A1 PCIe Gen4 NVMe \texttt{/dev/nvme0n1} via \DIRECTIO loop preserving host OS data, plus native zero-loop Samsung 870~EVO SATA \texttt{/dev/sda}).
-Lock-order, atomic-sleep, and RCU invariants are independently verified on both architectures with \texttt{PROVE\_LOCKING=y}, \texttt{DEBUG\_ATOMIC\_SLEEP=y}, and \texttt{PROVE\_RCU=y} (\S\ref{sec:eval_micro}).
-Both platforms verify 0\% SLUB slab bloat (\texttt{io\_kiocb == 256~B}, \texttt{jbd2\_journal\_head == 128~B}).
-All persistent workloads run on physical flash, write metrics report host block-layer bytes (\texttt{/sys/block/*/stat}), multi-trial plots report unified mean $\pm$ 95\% CI with exact Welch Student-$t$ tests (\texttt{scipy}), and an automated audit enforces exact binary IEC conversions (\texttt{1~GiB = 1,024~MiB}, 0.00\% discrepancy).
+ARM64 runs on frozen \texttt{Linux 7.4.0-meta\_ext+} (\texttt{CONFIG\_LOCKDEP=n}, 0 warnings) on a Raspberry Pi~5 (4-core Cortex-A76, 8~GiB RAM, 256~GiB microSD \texttt{/dev/mmcblk0}); \texttt{x86\_64} runs on a 24-thread Intel i9-12900K (46~GiB RAM, Samsung PM9A1 PCIe Gen4 NVMe via \DIRECTIO loop preserving host data, plus native zero-loop Samsung 870~EVO SATA \texttt{/dev/sda}).
+Lock-order, atomic-sleep, and RCU invariants are verified on both architectures with \texttt{PROVE\_LOCKING=y}, \texttt{DEBUG\_ATOMIC\_SLEEP=y}, and \texttt{PROVE\_RCU=y} (\S\ref{sec:eval_micro}), with 0\% SLUB bloat (\texttt{io\_kiocb == 256~B}, \texttt{jbd2\_journal\_head == 128~B}).
+Persistent workloads run on physical flash, writes report host block-layer bytes (\texttt{/sys/block/*/stat}), multi-trial results report mean$\pm$95\% CI with Welch-$t$/exact Mann--Whitney tests (\texttt{scipy}), and binary IEC units (\texttt{1~GiB = 1,024~MiB}) are audited.
 
-\noindent\textbf{Workloads and Competitor Suite.}
-We evaluate six persistence idioms:
-foreground Priority-0 \textit{SQLite} WAL (\texttt{synchronous=FULL}, warm WAL), multi-threaded 4-client \textit{PostgreSQL}~17 (\texttt{pgbench} TPC-B, \texttt{synchronous\_commit=on}), and \texttt{etcd}~3.5.16 Raft KV \texttt{Put} (5/25/50~Hz);
-background add-ons \texttt{AtomicJSON} (1~KiB \texttt{open+write+fsync+rename+fsync(dir)}) and \texttt{MQTTSpool} (256~B \texttt{open+write+fsync+unlink});
-and asynchronous \texttt{io\_uring} (including \texttt{IOSQE\_IO\_LINK} and \texttt{SYMLINKAT}) plus \texttt{MAP\_SHARED} \texttt{mmap} faults.
-We compare \METAEXT (\texttt{TailGuard}, \METAAUTO, \METARPO, \texttt{ElasticFair}, \texttt{AppAware}, \texttt{SyncShield}) against \texttt{Linux} (unprotected), \texttt{io.latency} (5~ms + \texttt{blk-wbt}~\cite{axboe2016blkwbt}), \texttt{blk-iocost}~\cite{heo2022iocost,linux2026flushiops} (auto and calibrated \texttt{flushiops=218}), \texttt{BFQ}~\cite{valente2010bfq}+\texttt{io.max}, \texttt{io.max} (\texttt{wiops=4, 10, 20, 100}), \METAUSER (\texttt{seccomp\_unotify}), and 4$\times$ LVM \texttt{dm-thin}.
+\noindent\textbf{Workloads and Baselines.}
+We evaluate foreground Priority-0 \textit{SQLite} WAL (\texttt{synchronous=FULL}), 4-client \textit{PostgreSQL}~17 (\texttt{pgbench} TPC-B), and \texttt{etcd}~3.5.16 (5/25/50~Hz); background \texttt{AtomicJSON} (1~KiB \texttt{open+write+fsync+rename+fsync(dir)}) and \texttt{MQTTSpool} (256~B \texttt{open+write+fsync+unlink}); plus \texttt{io\_uring} (\texttt{IOSQE\_IO\_LINK}/\texttt{SYMLINKAT}) and \texttt{MAP\_SHARED} \texttt{mmap} faults.
+We compare all six \METAEXT policies against \texttt{Linux}, \texttt{io.latency} (5~ms+\texttt{blk-wbt}~\cite{axboe2016blkwbt}), \texttt{blk-iocost}~\cite{heo2022iocost,linux2026flushiops} (auto/\texttt{flushiops=218}), \texttt{BFQ}~\cite{valente2010bfq}+\texttt{io.max}, \texttt{io.max} (\texttt{wiops=4--100}), \METAUSER, and 4$\times$ \texttt{dm-thin}.
 
 
 \subsection{Overhead, Causal Accuracy, and Lock Safety}\label{sec:eval_micro}
 
 \noindent\textbf{Noise-Floor Bypass and Enabled-No-Delay Overhead.}
-Across $n=5\times 50\text{k}$ interleaved \texttt{tmpfs} \texttt{open+close} trials, per-call latency shifts from 2,130.6$\pm$17.9 to 2,226.4$\pm$179.5~ns ($+$95.8~ns mean delta within 95\% CI, overlapping zero vs.\ 4,278--5,889~ns \METAUSER on the same kernel), and \texttt{tmpfs} \texttt{fdatasync} ($n{=}5{\times}50\text{k}$) incurs only $+$2.31~ns via inline backing-device bypass (196.9 vs.\ 194.6~ns, 5.08M~ops/s).
-On native \texttt{ext4} microSD (30~s solo), enabling \METAEXT with zero delay sustains \textbf{524.99~TPS} (1.34/6.75~ms P50/P99) vs.\ 500.22~TPS (1.34/6.77~ms) stock.
+Across $n{=}5{\times}50\text{k}$ \texttt{tmpfs} \texttt{open+close} trials, latency shifts from 2,130.6$\pm$17.9 to 2,226.4$\pm$179.5~ns ($+$95.8~ns within 95\% CI vs.\ 4,278--5,889~ns \METAUSER), and \texttt{tmpfs} \texttt{fdatasync} adds $+$2.31~ns (196.9 vs.\ 194.6~ns, 5.08M/s).
+On native \texttt{ext4} microSD (30~s solo), zero-delay \METAEXT sustains \textbf{524.99~TPS} (1.34/6.75~ms P50/P99) vs.\ 500.22~TPS (1.34/6.77~ms) stock.
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{0.94}
+\renewcommand{\arraystretch}{0.88}
 \caption{Multi-Cgroup In-Kernel Attribution Ledger During 32~MiB Buffered \texttt{delalloc} Writeback (\texttt{fsync=0}, All Active Cgroups)}
 \label{tab:delalloc_ledger}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3.0pt}
+\setlength{\tabcolsep}{2.3pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
@@ -51,14 +47,14 @@ On native \texttt{ext4} microSD (30~s solo), enabling \METAEXT with zero delay s
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.64\textwidth]{fig8_g7_policies.pdf}
-\caption{Saturated 4-tenant isolation on microSD flash. (a)–(b) 45~s throughput (3.07$\times$) and P99 ($-$77.5\%) vs.\ Linux, \texttt{io.latency}, calibrated \texttt{blk-iocost}, and \texttt{io.max}. (c) $n{=}5$ interleaved Pareto ($\pm$95\% CI, lower-right is better; Linux P99 CI $\pm$24.0~ms clipped at $y{=}35$): strict-POSIX \METAEXT tracks FG-only (6.77~ms) with 3.3--6.5$\times$ tighter CI, while \METARPO delivers 6.49$\times$ bg/s vs.\ \texttt{w4} ($p{=}2{\times}10^{-6}$).}
+\includegraphics[width=0.80\textwidth]{fig8_g7_policies.pdf}
+\caption{Saturated 4-tenant isolation on microSD. (a)–(b) 45~s TPS (3.07$\times$) and P99 ($-$77.5\%) vs.\ Linux, \texttt{io.latency}, calibrated \texttt{blk-iocost}, and \texttt{io.max}. (c) $n{=}5$ Pareto ($\pm$95\% CI, lower-right better; Linux CI $\pm$24~ms clipped at $y{=}35$): POSIX tracks FG-only (6.77~ms, 3.3--6.5$\times$ tighter CI); \METARPO yields 6.49$\times$ bg/s vs.\ \texttt{w4} ($p{=}2{\times}10^{-6}$).}
 \label{fig:g7}
 \end{figure*}
 
 \begin{table*}[!t]
-\renewcommand{\arraystretch}{0.94}
-\caption{Foreground Database and Measured App-Level Background Breakdown Across All Storage Controllers and \METAEXT Modes (45~s Saturated Run on Physical MicroSD Flash, Single Frozen Build; All Rows Measure Direct App-Level Background \texttt{ops/s})}
+\renewcommand{\arraystretch}{0.88}
+\caption{Foreground Database and Measured App-Level Background Breakdown Across Storage Controllers and \METAEXT Modes (45~s Saturated Flash Run)}
 \label{tab:g7_full}
 \centering
 \scriptsize
@@ -90,13 +86,11 @@ On native \texttt{ext4} microSD (30~s solo), enabling \METAEXT with zero delay s
 \METAEXT attributes 6 \texttt{kworker} re-attributions (24,576~B) and 5 active-slot home-WB blocks (20,480~B; +1 unlisted bg-cgroup block in kernel total) with \textbf{exact 0~B conservation error} across the 77,824~B commit (72,960 + 4,864 = 77,824~B; \texttt{cg 12398} reflects uncommitted Tx~2 dirty blocks).
 Across 4,000 buffered 8~KiB files (\texttt{delalloc\_4000}), Algorithm~\ref{alg:charge}'s non-refundable provisional debit bounds the debit-to-physical-metadata ratio to \textbf{1.148$\times$} (3.97~MiB debited across 4,001 admits vs.\ 2.38~MiB committed + 1.08~MiB home-WB = 3.46~MiB physical metadata).
 
-\noindent\textbf{Production \texttt{io\_uring}, \texttt{mmap}, 64-Cgroup Scaling, and 14-Path Lockdep.}
-On the frozen production kernel (\texttt{CONFIG\_LOCKDEP=n}), a mixed \texttt{io\_uring} ring issuing 16 throttled \texttt{IORING\_OP\_FSYNC} SQEs (204.9~ms) alongside 64 \texttt{IORING\_OP\_READ} SQEs completes reads at \textbf{15.7~$\mu$s P99} with zero ring head-of-line stalls.
-Linked SQEs (\texttt{IOSQE\_IO\_LINK} \texttt{FSYNC}+\texttt{NOP}, 16/16 ok) pace \textbf{32.36$\times$} (59.1 to 1,912.6~ms) and \texttt{IORING\_OP\_SYMLINKAT} succeeds 20/20 (36/36 deferred via detached soft-timers).
-All five path/sync opcodes (\texttt{OPENAT}, \texttt{WRITEV(RWF\_DSYNC)}, \texttt{RENAMEAT}, \texttt{UNLINKAT}, \texttt{MKDIRAT}, 50/50 ok) pace cleanly in normal (57.8 to 7,072.1~ms) and \texttt{SQPOLL} (116.0 to 7,697.4~ms) modes, while cancellation stress passes \textbf{100/100 \texttt{-ECANCELED}}, 4/4 selective \texttt{CANCEL\_FD}, 200 ring-exit races, and 20/20 \texttt{dirfd OPENAT} (896 timers canceled, 0 UAF).
-\texttt{MAP\_SHARED} write faults pace 17.09$\times$ (102.1 to 1,744.3~ms, passing pipe kernel-fault and 2-thread retry-flag race checks), and \texttt{pwritev2(RWF\_DSYNC)} paces 48.75$\times$ (130.5 to 6,360.1~ms).
-Scaling to \textbf{64 concurrent cgroups} on RAM-backed \texttt{ext4} sustains \textbf{59,869.8~fsync ops/s} (666,994 fsyncs, 6,917 commits, 782 participant drops [0.12\%], 1 ring overwrite [0.014\%], 0 \texttt{dev\_slot\_overflows}, 0 kernel warnings).
-Finally, under \texttt{PROVE\_LOCKING}+\texttt{DEBUG\_ATOMIC\_SLEEP}+\texttt{PROVE\_RCU}, our 14-path ARM64 suite (32-thread VFS, 120/120 \texttt{ovl\_setattr}, \texttt{io\_uring} cancel/200 exit races, \texttt{sync}/\texttt{syncfs}/\texttt{xattr}/\texttt{linkat}, \texttt{F2FS}, RPO watchdog, 6 policies, 20 hot-swaps, 16-thread \texttt{MAP\_SHARED} \texttt{FOLL\_NOWAIT}, 10k reclaims, 50$\times$ \texttt{fsfreeze}, \texttt{XFS}/\texttt{Btrfs}/\texttt{ovl\_open}, \texttt{IOSQE\_IO\_LINK}+\texttt{SYMLINKAT}+\texttt{IO\_WQ\_WORK\_CANCEL}, and \texttt{-ENOTEMPTY} RPO retry) passes \textbf{14/14} and our 24-thread \texttt{x86\_64} suite (6 policies, 20 hot-swaps, 24-thread VFS+\texttt{mmap}+\texttt{pwritev2}, 100/100 \texttt{OverlayFS} \texttt{copy\_up}, 4-FS, 10k cgroups, live 3,100-cg \texttt{slot\_bind} RCU rehash in 3.52~s [\texttt{ht\_tombstones=1,052}], and 36 throttled \texttt{chown}/\texttt{fchown} + 36 \texttt{chmod}/\texttt{fchmod} sleeps; 41,320 base admits) passes \textbf{9/9}, alongside a 6-path concurrency regression suite (8-thread device-cap, static RCU pool, \texttt{ATTACH\_WQ} dual-ring attribution, file-scope \texttt{static\_assert}, 10$\times$ \texttt{fsfreeze} RPO, 8-way \texttt{flock} bind) passing \textbf{6/6} on both architectures (\textbf{0 lockdep violations, 0 \texttt{dmesg} splats}).
+\noindent\textbf{Production \texttt{io\_uring}, \texttt{mmap}, 64-Cgroup Scaling, and Dual-Arch Lockdep.}
+On the frozen production kernel (\texttt{CONFIG\_LOCKDEP=n}), mixed \texttt{io\_uring} (16 throttled \texttt{FSYNC}s, 204.9~ms, alongside 64 \texttt{READ}s) finishes reads at \textbf{15.7~$\mu$s P99} with zero head-of-line stalls; \texttt{IOSQE\_IO\_LINK} (\texttt{FSYNC}+\texttt{NOP}, 16/16) paces \textbf{32.36$\times$} (59.1 to 1,912.6~ms), \texttt{SYMLINKAT} passes 20/20 (36/36 soft-timers), all five path/sync opcodes (50/50) pace in normal (57.8 to 7,072.1~ms) and \texttt{SQPOLL} (116.0 to 7,697.4~ms) modes, and cancellation stress passes \textbf{100/100 \texttt{-ECANCELED}}, 4/4 \texttt{CANCEL\_FD}, 200 ring-exit races, and 20/20 \texttt{dirfd OPENAT} (896 timers canceled, 0 UAF).
+\texttt{MAP\_SHARED} write faults pace 17.09$\times$ (102.1 to 1,744.3~ms, passing pipe-fault and retry-race checks) and \texttt{pwritev2(RWF\_DSYNC)} paces 48.75$\times$ (130.5 to 6,360.1~ms).
+At \textbf{64 concurrent cgroups} on RAM-backed \texttt{ext4}, \METAEXT sustains \textbf{59,869.8~fsync ops/s} (666,994 fsyncs, 6,917 commits, 0.12\% participant drops, 0.014\% ring overwrites, 0 \texttt{dev\_slot\_overflows}).
+Under \texttt{PROVE\_LOCKING}+\texttt{DEBUG\_ATOMIC\_SLEEP}+\texttt{PROVE\_RCU}, our full ARM64 suite (32-thread VFS, 120/120 \texttt{ovl\_setattr}, \texttt{io\_uring} cancel/exit/link, \texttt{sync}/\texttt{syncfs}/\texttt{xattr}/\texttt{linkat}, 4-FS, RPO watchdog, 6 policies, 20 hot-swaps, 16-thread \texttt{FOLL\_NOWAIT}, 10k reclaims, 50$\times$ \texttt{fsfreeze}, \texttt{-ENOTEMPTY} retry) passes \textbf{14/14}, our 24-thread \texttt{x86\_64} suite (incl.\ live 3,100-cg \texttt{slot\_bind} RCU rehash in 3.52~s [\texttt{ht\_tombstones=1,052}] and 36 \texttt{chown}+36 \texttt{chmod} sleeps) passes \textbf{9/9}, and our 6-path concurrency plus 4-path \texttt{io\_uring}/\texttt{AppAware} corner-case suites (non-\texttt{IOSQE\_ASYNC} \texttt{-EAGAIN} 1:1 29/29 RPO + 26 $G_{\text{coal}}$, \texttt{delay=0} 0/200 spurious, nested child \texttt{SQPOLL} 40/40 inheritance, split-dev \texttt{AppAware}) pass \textbf{6/6 + 4/4} on both architectures (\textbf{0 lockdep violations, 0 \texttt{dmesg} splats}).
 
 \subsection{Isolation Against Production I/O Controllers}\label{sec:eval_g7}
 
@@ -104,14 +98,14 @@ Finally, under \texttt{PROVE\_LOCKING}+\texttt{DEBUG\_ATOMIC\_SLEEP}+\texttt{PRO
 Figure~\ref{fig:g7} and Table~\ref{tab:g7_full} evaluate saturated 4-tenant contention over 45~s on physical microSD flash, recording direct app-level background \texttt{ops/s} for every baseline and \METAEXT mode.
 
 \noindent\textbf{Foreground Database Protection.}
-\texttt{io.latency} (168.13~TPS, 31.44~ms P99) and \texttt{blk-iocost}---both auto (163.93~TPS, 37.33~ms) and manually flash-calibrated (\texttt{flushiops=218}, 170.29~TPS, 25.86~ms)---fail to protect \textit{SQLite} over unprotected \texttt{Linux} (166.77~TPS, 29.79~ms, 95.78~bg ops/s) because root-cgroup journal commits evade per-tenant billing.
-Hard \texttt{io.max} (350~KiB/s, 20~wiops) and \texttt{BFQ+io.max} recover 363.13 and 352.57~TPS (10.46 and 12.30~ms P99) by capping data writes at 38.7--40.0~bg ops/s, yet leak 7.21--7.39~MiB/s.
-In contrast, strict-POSIX \METAEXT (\texttt{TailGuard}) achieves \textbf{512.52~TPS (3.07$\times$ vs.\ Linux, 1.41$\times$ vs.\ \texttt{io.max})} and \textbf{6.71~ms P99 ($-$77.5\%)}, while \METARPO sustains \textbf{461.53~TPS} (7.48~ms P99) at \textbf{70.24~bg ops/s} (1.76$\times$ higher background progress than \texttt{io.max} with lower host writes, 6.507~MiB/s, via 4,134 merged barriers).
+As Table~\ref{tab:g7_full} details, \texttt{io.latency} and \texttt{blk-iocost} (both auto and calibrated \texttt{flushiops=218}) leave \textit{SQLite} collapsed at 163.9--170.3~TPS (vs.\ 166.8~TPS unprotected) because root-cgroup journal commits evade per-tenant billing.
+Hard \texttt{io.max} and \texttt{BFQ+io.max} recover 352.6--363.1~TPS by capping data writes to 38.7--40.0~bg/s, yet leak 7.21--7.39~MiB/s.
+In contrast, strict-POSIX \METAEXT (\texttt{TailGuard}) reaches \textbf{512.52~TPS (3.07$\times$ Linux, 1.41$\times$ \texttt{io.max})} and \textbf{6.71~ms P99 ($-$77.5\%)}, while \METARPO sustains \textbf{461.53~TPS} at \textbf{70.24~bg/s} (1.76$\times$ \texttt{io.max} background progress at lower host writes, 6.507~MiB/s, via 4,134 merged barriers).
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.64\textwidth]{fig9_intermittent_4fs.pdf}
-\caption{Intermittent 20~Hz \textit{SQLite} ($n{=}3{\times}30$~s, $\pm$95\% CI) and 4-FS generalization ($n{=}3{\times}15$~s, $\pm$95\% CI). (a)–(b) \METAEXT cuts 20~Hz host writes 87.9\% (0.981 vs.\ 8.142~MiB/s) and P50 58.0\% (4.77 vs.\ 11.35~ms). (c) Identical BPF policy lifts \textit{SQLite} 2.57$\times$ (\texttt{ext4}), 1.42$\times$ (\texttt{XFS}), 4.97$\times$ (\texttt{F2FS}), and 1.37$\times$ (\texttt{Btrfs}).}
+\includegraphics[width=0.80\textwidth]{fig9_intermittent_4fs.pdf}
+\caption{Intermittent 20~Hz \textit{SQLite} ($n{=}3{\times}30$~s, $\pm$95\% CI) and 4-FS ($n{=}3{\times}15$~s). (a)–(b) Writes $-$87.9\% (0.981 vs.\ 8.142~MiB/s), P50 $-$58.0\% (4.77 vs.\ 11.35~ms). (c) Identical BPF lifts \texttt{ext4} 2.57$\times$, \texttt{XFS} 1.42$\times$, \texttt{F2FS} 4.97$\times$, \texttt{Btrfs} 1.37$\times$.}
 \label{fig:4fs}
 \end{figure*}
 
@@ -120,7 +114,7 @@ Across $n=5$ interleaved 20~s saturated trials ($\pm$95\% CI; solo FG-only basel
 Strict-POSIX \METAEXT (\texttt{TailGuard}: 490.99$\pm$31.81~TPS, 7.07$\pm$0.28~ms; \texttt{WearBudget} POSIX: \textbf{498.16$\pm$34.95~TPS}, \textbf{6.89$\pm$0.18~ms}) and SLO-guided \METAAUTO (8~ms SLO: \textbf{497.93$\pm$24.59~TPS}, 7.29$\pm$0.35~ms, 3.85~bg/s) match or beat \texttt{wiops=4} with \textbf{3.3--6.5$\times$ tighter P99 95\% CI}.
 \texttt{ElasticFair} matches \texttt{wiops=10} TPS (447.18$\pm$15.48~TPS, Welch Student-$t$ $p=0.541$) while cutting P99 to \textbf{7.63$\pm$0.41~ms} ($4.2\times$ tighter CI) at \textbf{11.27~bg/s} ($+$11.9\%), and \METARPO (\texttt{rpo\_ms=500}) sustains 482.05$\pm$34.64~TPS (\textbf{7.03$\pm$0.34~ms}) at \textbf{26.41$\pm$1.46~bg/s} (\textbf{6.49$\times$ \texttt{wiops=4}}, $p=2{\times}10^{-6}$).
 Furthermore, \texttt{io.max} fails wherever data-IOPS proxies break:
-(1)~under a 0-byte \texttt{ZeroXattr} storm (\texttt{setxattr}+\texttt{fsync}), \texttt{wiops=4} has zero effect (237.33 vs.\ 243.40~TPS unprotected, 170.1 vs.\ 172.3~ops/s), whereas \METAEXT paces \texttt{ZeroXattr} to 31.3~ops/s and lifts \textit{SQLite} to \textbf{441.91~TPS} (7.23~ms P99, 1.86$\times$);
+(1)~under a 0-byte \texttt{ZeroXattr} storm (\texttt{setxattr}+\texttt{fsync}), \texttt{wiops=4} has zero effect (237.33 vs.\ 243.40~TPS unprotected, 170.1 vs.\ 172.3~ops/s), whereas \METAEXT paces \texttt{ZeroXattr} to 31.3~ops/s and lifts \textit{SQLite} to \textbf{441.91~TPS} (7.23~ms P99, 1.86$\times$ vs.\ \texttt{w4});
 (2)~under a 16-thread \texttt{AtomicJSON} storm, \texttt{Linux} collapses to 39.72~TPS (86.19~ms P99), whereas \METAEXT sustains \textbf{435.87~TPS (10.97$\times$)} and \textbf{452.57~TPS (11.39$\times$, 7.31~ms P99, 2.73~bg/s)} with \texttt{pids.max=2};
 (3)~intra-container \texttt{AppAware} exempts DB/WAL inodes inside a shared cgroup to achieve \textbf{463.71~TPS} (6.82~ms P99, \textbf{2.65$\times$} vs.\ unprotected 175.00~TPS and \textbf{241.5$\times$} vs.\ \texttt{wiops=4} 1.92~TPS); and
 (4)~\texttt{SyncShield} defends \textit{SQLite} \textbf{2.81$\times$} against \texttt{sync(2)} DoS (155.65 to 437.19~TPS, 1,069 to 142 calls) and \textbf{3.08$\times$} against \texttt{syncfs(2)} DoS (130.79 to 402.52~TPS, 40.88 to 12.88~ms P99).
@@ -130,12 +124,11 @@ Furthermore, \texttt{io.max} fails wherever data-IOPS proxies break:
 
 \noindent\textbf{Intermittent 20~Hz Database Duty Cycle ($n=3$ Interleaved).}
 Figures~\ref{fig:4fs}(a)–(b) evaluate a 20~Hz recorder (601 commits / 30~s) alongside 80~Hz add-ons.
-\texttt{Linux} writes 8.142$\pm$0.563~MiB/s (11.35$\pm$2.19~ms P50, 133.6~bg/s), \texttt{blk-iocost} writes 7.916$\pm$0.850~MiB/s (11.01~ms P50), and \texttt{io.max} writes 3.069$\pm$0.045~MiB/s (6.99~ms P50, 39.7~bg/s).
-\METAEXT cuts host writes \textbf{87.9\% (8.30$\times$) to 0.981$\pm$0.005~MiB/s} (attributing 1,849 \texttt{kworker}, 4,125 home-WB, and 546 commits per run) and cuts P50 by \textbf{58.0\% to 4.77$\pm$0.16~ms} (occasional 58.7~ms P99 spikes reflect periodic \textit{SQLite} WAL checkpoints rather than background writes).
-\METARPO sustains 0.998$\pm$0.028~MiB/s ($-$87.7\%, 4.81~ms P50, 34.5~ms P99) while delivering 3.37$\times$ more background work (18.85 vs.\ 5.59~bg/s).
+Compared to \texttt{Linux} (8.142$\pm$0.563~MiB/s, 11.35~ms P50), \texttt{blk-iocost} (7.916~MiB/s), and \texttt{io.max} (3.069~MiB/s, 6.99~ms P50), \METAEXT cuts host writes \textbf{87.9\% (8.30$\times$) to 0.981$\pm$0.005~MiB/s} (1,849 \texttt{kworker}, 4,125 home-WB, 546 commits/run) and cuts P50 \textbf{58.0\% to 4.77$\pm$0.16~ms} (58.7~ms P99 reflects periodic WAL checkpoints).
+\METARPO holds 0.998$\pm$0.028~MiB/s ($-$87.7\%, 4.81~ms P50, 34.5~ms P99) with 3.37$\times$ higher background work (18.85 vs.\ 5.59~bg/s).
 
 \begin{table}[!t]
-\renewcommand{\arraystretch}{0.94}
+\renewcommand{\arraystretch}{0.88}
 \caption{4-Filesystem Generalization (\DIRECTIO Flash Image, $n=3\times 15$~s, $\pm$95\% CI; All 4 FSes Report Measured Background \texttt{ops/s} and Settle Ratio = Settled/Dirty Bytes)}
 \label{tab:4fs}
 \centering
@@ -159,8 +152,8 @@ Figures~\ref{fig:4fs}(a)–(b) evaluate a 20~Hz recorder (601 commits / 30~s) al
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.55\textwidth]{fig10_tbw_soak.pdf}
-\caption{Open-loop 100\% completion host writes (KiB/op, 1T/$M{=}4$) and 300~s 4-tenant soak. (a) 1T POSIX writes +8.5\%, $M{=}4$ POSIX+$G_{\text{coal}}$ cuts 29.8\% (40.5\% across 4 dirs), and \METARPO cuts 5.85--7.45$\times$. (b)–(c) 300~s TPS lifts 2.94$\times$ (POSIX, $-$12.9\% writes) and 2.72$\times$ (\METARPO, $-$16.8\% writes, 75.1~bg/s).}
+\includegraphics[width=0.80\textwidth]{fig10_tbw_soak.pdf}
+\caption{Open-loop 100\% host writes (KiB/op, 1T/$M{=}4$) and 300~s soak. (a) 1T POSIX $+$8.5\%, $M{=}4$ POSIX+$G_{\text{coal}}$ $-$29.8\% ($-$40.5\% across 4 dirs), \METARPO 5.85--7.45$\times$. (b)–(c) 300~s TPS 2.94$\times$ (POSIX, $-$12.9\% writes) and 2.72$\times$ (\METARPO, $-$16.8\%, 75.1~bg/s).}
 \label{fig:tbw_soak}
 \end{figure*}
 
@@ -174,72 +167,67 @@ Four controlled ablations isolate each pillar:
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.40\textwidth]{fig11_autotailguard_trace.pdf}
-\vspace{-2pt}
-\caption{SLO-guided \METAAUTO closed-loop control. (a) 1~Hz burst/idle/burst trace (12~ms SLO): cold Burst~1 converges in 10~s, idle bg expands to 138~ops/s, and warm Burst~2 recovers $<$12~ms in 3~s (616~TPS). (b)–(c) Background ops/s and \textit{SQLite} P99 across 8/15/30~ms SLOs ($n{=}3$, $\pm$95\% CI).}
+\includegraphics[width=0.82\textwidth]{fig11_autotailguard_trace.pdf}
+\caption{SLO-guided \METAAUTO control. (a) 1~Hz trace (12~ms SLO): cold Burst~1 converges in 10~s, idle bg reaches 138~ops/s, warm Burst~2 recovers $<$12~ms in 3~s (616~TPS). (b)–(c) Bg ops/s and \textit{SQLite} P99 across 8/15/30~ms SLOs ($n{=}3$, $\pm$95\% CI).}
 \label{fig:autotailguard}
 \end{figure*}
 
 \begin{table*}[!t]
-\vspace{0pt}
-\renewcommand{\arraystretch}{0.75}
+\renewcommand{\arraystretch}{0.94}
 \caption{Multi-Threaded \textit{PostgreSQL}~17 ($n{=}3{\times}30$~s, $\pm$95\% CI) and Bare-Metal \texttt{x86\_64} (i9-12900K) NVMe / Native SATA Results}
 \label{tab:x86_nvme}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{4.0pt}
-\resizebox{\textwidth}{!}{%
+\setlength{\tabcolsep}{1.7pt}
 \begin{tabular}{@{}lllll@{}}
 \toprule
-\textbf{Workload \& Platform} & \textbf{Competitor Baseline} & \textbf{\METAEXT Mode \& Result} & \textbf{Latency (ms)} & \textbf{Key Trade-Off / Gain} \\
+\textbf{Workload} & \textbf{Baseline} & \textbf{\METAEXT Mode \& Result} & \textbf{Latency (ms)} & \textbf{Key Trade-Off / Gain} \\
 \midrule
 \multicolumn{5}{@{}l}{\textbf{ARM64 Flash --- \textit{PostgreSQL}~17 (\texttt{pgbench} TPC-B, 4 Clients, $n{=}3{\times}30$~s, Per-Tx P99)}} \\
-\textit{PostgreSQL}~17 vs.\ \texttt{Linux} & 264.8$\pm$23.8 TPS (58.0 P99) & \textbf{\METAEXT 856.5$\pm$89.8} (Solo 894.8) & \textbf{4.67 avg / 13.6 P99} & \textbf{3.23$\times$} ($p{=}6.4{\times}10^{-4}$), \textbf{$-$76.5\% P99} ($p{=}0.030$) \\
-\textit{PostgreSQL}~17 vs.\ \texttt{io.max} & 620.9$\pm$111.6 (\texttt{w20}, 39.8~bg/s) & \METARPO \textbf{810.4} / \METAAUTO 782.1 & 26.9 (\texttt{RPO}) / \textbf{17.4$\pm$3.3} & \textbf{1.38$\times$} \texttt{TG} ($p{=}0.0025$), \textbf{1.62$\times$ bg/s} (64.7) \\
+\textit{PostgreSQL}~17 vs.\ \texttt{Linux} & 264.8$\pm$23.8 (58.0 P99) & \textbf{\METAEXT 856.5$\pm$89.8} (Solo 894.8) & \textbf{4.67 avg / 13.6 P99} & \textbf{3.23$\times$} ($p{=}6.4{\times}10^{-4}$), \textbf{$-$76.5\% P99} \\
+\textit{PostgreSQL}~17 vs.\ \texttt{io.max} & 620.9$\pm$111.6 (\texttt{w20}, 39.8/s) & \METARPO \textbf{810.4} / \METAAUTO 782.1 & 26.9 (\texttt{RPO}) / \textbf{17.4$\pm$3.3} & \textbf{1.38$\times$} \texttt{TG} ($p{=}0.0025$), \textbf{1.62$\times$ bg/s} \\
 \midrule
 \multicolumn{5}{@{}l}{\textbf{\texttt{x86\_64} PCIe Gen4 NVMe \& Native Zero-Loop SATA SSD (24-Thread i9-12900K)}} \\
-\texttt{x86\_64} NVMe Interleaved Pareto ($n{=}5$) & 248.9 (\texttt{Lin}) / 435.3 (\texttt{w20}) & \METAAUTO \textbf{460.7} (7.8~bg/s); \METARPO \textbf{454.1} & \textbf{4.74 / 4.45 P99} (vs.\ 5.32) & \textbf{1.85$\times$} ($p{=}10^{-5}$), \textbf{8.42$\times$ bg/s} ($p{=}4{\times}10^{-12}$) \\
-\texttt{x86\_64} Native Zero-Loop SATA ($n{=}5$) & 433.4 (\texttt{Lin}) / 679.5 (\texttt{w20}) & \METARPO \textbf{691.0$\pm$5.2} / \texttt{TG} 670.8 & \textbf{3.63} / 4.42 (vs.\ 7.35 Lin, 3.80 w20) & \textbf{1.59$\times$} ($p{=}0.003$), \textbf{8.38$\times$ bg/s} \\
-\texttt{x86\_64} \texttt{ZeroXattr} / \texttt{AppAware} & 217.7 / 2.55 TPS (\texttt{w20}) & \METAEXT \textbf{308.4} / \texttt{AppAware} \textbf{437.2} & 7.78 / \textbf{4.43 P99} & 1.42$\times$ / \textbf{171.4$\times$} intra-container \\
-\texttt{x86\_64} 2-SSD Sharding \& $M{=}4$ ($n{=}10$) & $-$50.9\% bg; 31.30 KiB/op & Sharded \textbf{$-$2.5\%}; \textbf{23.81 / 8.38} & N/A & Crosstalk $-$2.5\%; \textbf{$-$24.0\%} (MW $p{=}1.1{\times}10^{-5}$) / \textbf{3.73$\times$} \\
-\texttt{x86\_64} 4$\times$ \texttt{dm-thin} (vs.\ Uncap / \texttt{w20}) & 213.3 (uncap) / 412.1 (\texttt{w20}) & \METARPO \textbf{455.2} / \texttt{TG} \textbf{433.1} (+60.5\% bg) & \textbf{4.36} / \textbf{4.48} (vs.\ 6.64) & \textbf{2.13$\times$} vs.\ uncap; \textbf{$-$32.4\% P99} vs.\ \texttt{w20}, 4$\times$ DRAM \\
-\texttt{x86\_64} 4-FS Single-Build ($n{=}3$) & 241 / 222 / 102 / 118 TPS & \textbf{405 / 355 / 298 / 186} TPS & 5.4 / 6.3 / 11.3 / \textbf{9.6} P99 & \textbf{1.68 / 1.60 / 2.91 / 1.58$\times$} (all $p{<}5{\times}10^{-5}$) \\
-\texttt{x86\_64} \texttt{tmpfs} / 64-cg / 30m Soak & 1.61M (oc); 137.7 (5m ref.) & \textbf{1.68M} (oc), \textbf{4.66M}/s (fsync); \textbf{267.9} steady (278.7 avg) & 7.6--10 P99 (soak) & $-$5.1~ns (P-core fsync); \textbf{1.95$\times$} steady (9.73~GiB) \\
+NVMe Pareto ($n{=}5$) & 248.9 (\texttt{Lin}) / 435.3 (\texttt{w20}) & \METAAUTO \textbf{460.7} (7.8/s); \METARPO \textbf{454.1} & \textbf{4.74 / 4.45} (vs.\ 5.32) & \textbf{1.85$\times$} ($p{=}10^{-5}$), \textbf{8.42$\times$ bg/s} \\
+Native SATA (SLC, $n{=}5$) & 348.0 (\texttt{Lin}) / 681.8 (\texttt{w20}) & \texttt{TG} \textbf{745.7$\pm$4.0} / \METARPO \textbf{748.3$\pm$2.4} & \textbf{3.47} / \textbf{3.44} (7.79, 4.68 \texttt{w20}) & \textbf{2.14--2.15$\times$} ($p{<}10^{-14}$), \textbf{$-$26.5\% P99} \\
+\texttt{ZeroXattr} / \texttt{AppAware} & 217.7 / 2.55 TPS (\texttt{w20}) & \METAEXT \textbf{308.4} / \texttt{AppAware} \textbf{437.2} & 7.78 / \textbf{4.43 P99} & 1.42$\times$ / \textbf{171.4$\times$} intra-cgroup \\
+2-SSD \& $M{=}4$ ($n{=}10$) & $-$50.9\% bg; 31.30 KiB/op & FG \textbf{$-$0.83\%}, BG \textbf{$-$0.44\%}; \textbf{23.81/8.38} & N/A & \textbf{$-$24.0\%} (MW $p{=}1.1{\times}10^{-5}$) / \textbf{3.73$\times$} \\
+4$\times$ \texttt{dm-thin} (Uncap/\texttt{w20}) & 213.3 / 412.1 TPS (\texttt{w20}) & \METARPO \textbf{455.2} / \texttt{TG} \textbf{433.1} (+60.5\% bg) & \textbf{4.36} / \textbf{4.48} (vs.\ 6.64) & \textbf{2.13$\times$} uncap; \textbf{$-$32.4\% P99}, 4$\times$ DRAM \\
+4-FS Unified ($n{=}3$) & 241 / 222 / 102 / 118 TPS & \textbf{405 / 355 / 298 / 186} TPS & 5.4 / 6.3 / 11.3 / \textbf{9.6} & \textbf{1.68/1.60/2.91/1.58$\times$} ($p{<}5{\times}10^{-5}$) \\
+\texttt{tmpfs} / 64-cg / 30m Soak & 1.61M (oc); 58.95~ns (fs) & \textbf{1.68M} (oc), 5.3--7.0k (64-cg); \textbf{267.9} & 7.6--10 P99 (soak) & \textbf{$+$1.41~ns} (16.57M/s); \textbf{1.95$\times$} (9.73~GiB) \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
 \end{table*}
 
 \subsection{Open-Loop Host Writes, Crash Integrity, and 300~s Soak}\label{sec:eval_tbw}
 
 \noindent\textbf{Open-Loop 100\% Completion TBW and 1,000/1,000 Crash Proof.}
-Figure~\ref{fig:tbw_soak}(a) evaluates 750 open-loop \texttt{AtomicJSON} updates at 25~Hz (100\% completion).
-Unprotected \texttt{Linux} writes 58.85~MiB (80.35~KiB/op); 1T strict-POSIX writes 63.85~MiB (87.17~KiB/op, $+$8.5\%), whereas opt-in \METARPO (\texttt{rpo\_ms=1000}) writes 7.91~MiB (10.79~KiB/op, \textbf{7.45$\times$}).
-With $M=4$ writers (600/600 ops, 45.36~KiB/op baseline), strict-POSIX + $G_{\text{coal}}$ cuts writes \textbf{29.8\%} to 31.85~KiB/op (600/600 steered; 40.5\% in Ablation~C), and \METARPO (\texttt{rpo\_ms=500}) cuts \textbf{5.85$\times$} to 7.75~KiB/op (585 barriers).
-Under \METARPO (55 barriers, 28 flush epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}), \textbf{1,000/1,000} FIFO and volatile-cache-reordering replays pass \texttt{e2fsck -p} (882 journal replays), \texttt{e2fsck -fn} (0 errors), and full read-only mount JSON checks (\textbf{0 zero-byte/corrupt files}).
+On 750 open-loop 25~Hz \texttt{AtomicJSON} updates (Fig.~\ref{fig:tbw_soak}(a)), 1T strict-POSIX writes 87.17 vs.\ 80.35~KiB/op ($+$8.5\%), whereas opt-in \METARPO (\texttt{rpo\_ms=1000}) writes 10.79~KiB/op (\textbf{7.45$\times$}).
+With $M=4$ writers (600/600 ops, 45.36~KiB/op), strict-POSIX+$G_{\text{coal}}$ cuts writes \textbf{29.8\%} to 31.85~KiB/op (600/600 steered; 40.5\% in Ablation~C), and \METARPO (\texttt{rpo\_ms=500}) cuts \textbf{5.85$\times$} to 7.75~KiB/op (585 barriers).
+Across 55 barriers and 28 flush epochs on \texttt{dm-log-writes}~\cite{mohan2018crashmonkey}, \textbf{1,000/1,000} FIFO and reordered replays pass \texttt{e2fsck -p} (882 journal replays), \texttt{e2fsck -fn} (0 errors), and read-only JSON checks (\textbf{0 corrupt files}).
 
 \noindent\textbf{300~s Continuous Multi-Tenant Soak.}
-Over 300~s (Figures~\ref{fig:tbw_soak}(b)–(c)), unprotected \texttt{Linux} completes 53,210~tx (177.37~TPS, 37.23~ms P99, 2.298~GiB, 28,020 app-level bg ops).
-Strict-POSIX \METAEXT completes 156,405~tx (\textbf{521.35~TPS, 2.94$\times$}, \textbf{5.99~ms P99, $-$83.9\%}, 2,121 bg ops = 7.07/s) while cutting host writes \textbf{12.9\%} to 2.001~GiB; \METARPO completes 144,518~tx (\textbf{481.69~TPS, 2.72$\times$}, 6.48~ms P99) alongside \textbf{22,541 direct app-level bg ops (75.13/s, 10.6$\times$ POSIX)} at 1.913~GiB ($-$16.8\%).
+Over 300~s (Fig.~\ref{fig:tbw_soak}(b)–(c)), strict-POSIX \METAEXT lifts \textit{SQLite} \textbf{2.94$\times$} over \texttt{Linux} (177.37 to \textbf{521.35~TPS}, \textbf{5.99~ms P99}, $-$83.9\%, 7.07~bg/s) while cutting writes \textbf{12.9\%} (2.298 to 2.001~GiB); \METARPO reaches \textbf{481.69~TPS (2.72$\times$)}, 6.48~ms P99, and \textbf{75.13~bg/s} (10.6$\times$ POSIX) at 1.913~GiB ($-$16.8\%).
 
 \subsection{PostgreSQL 17, \texttt{x86\_64} NVMe, Containers, and \METAUSER}\label{sec:eval_user}
 
 
 \noindent\textbf{Multi-Threaded \textit{PostgreSQL}~17 (\texttt{pgbench} TPC-B with Per-Tx P99).}
-Table~\ref{tab:x86_nvme} (top) evaluates 4-client \textit{PostgreSQL}~17 ($n{=}3{\times}30$~s interleaved; solo 894.8~TPS, 11.48~ms P99).
-\texttt{Linux} collapses 70.4\% to \textbf{264.8$\pm$23.8~TPS} (\textbf{58.01~ms P99}); \texttt{io.max} (\texttt{w20}) reaches 620.9~TPS (36.77$\pm$46.97~ms P99, 39.8~bg/s).
-\METAEXT (\texttt{TailGuard}) restores \textbf{856.5$\pm$89.8~TPS} (\textbf{3.23$\times$} Linux, $p{=}6.4{\times}10^{-4}$; \textbf{1.38$\times$} \texttt{w20}, $p{=}0.0025$) and cuts P99 \textbf{76.5\% to 13.61~ms} ($p{=}0.030$; $-$63.0\% vs.\ \texttt{w20}, $p{=}0.166$).
-\METAAUTO (12~ms) holds 782.1~TPS at 17.35$\pm$3.31~ms P99 (above 12~ms target under WAL bursts, 14.2$\times$ tighter CI, 25.8$\pm$68.4~bg/s), while \METARPO yields \textbf{810.4~TPS} and \textbf{64.7~bg/s} (\textbf{1.62$\times$} \texttt{w20}, 26.91$\pm$57.99~ms mean P99, 13.2--13.7~ms in trials 2--3).
+In Table~\ref{tab:x86_nvme} (top; solo 894.8~TPS, 11.48~ms P99), \texttt{Linux} collapses 70.4\% to 264.8~TPS (58.01~ms P99) and \texttt{w20} reaches 620.9~TPS (36.77$\pm$46.97~ms P99).
+\texttt{TailGuard} restores \textbf{856.5~TPS} (\textbf{3.23$\times$} Linux, $p{=}6.4{\times}10^{-4}$; \textbf{1.38$\times$} \texttt{w20}, $p{=}0.0025$) and cuts P99 \textbf{76.5\% to 13.61~ms} ($p{=}0.030$; $-$63.0\% vs.\ \texttt{w20}, $p{=}0.166$); \METAAUTO (12~ms) holds 782.1~TPS at 17.35$\pm$3.31~ms P99 (14.2$\times$ tighter CI, 25.8~bg/s), and \METARPO hits \textbf{810.4~TPS} with \textbf{1.62$\times$ bg/s} (64.7/s; 13.2--13.7~ms P99 in trials 2--3).
 
-\noindent\textbf{\texttt{x86\_64} PCIe Gen4 NVMe, Native SATA, and \METAAUTO.}
+\noindent\textbf{\texttt{x86\_64} PCIe Gen4 NVMe, Native SATA, and 4-FS Scaling.}
 Table~\ref{tab:x86_nvme} (bottom) verifies 24-thread \texttt{x86\_64} scaling.
-In a same-session 5$\times$5 NVMe Pareto ($n{=}5{\times}20$~s), \METAAUTO (6~ms) reaches \textbf{460.7$\pm$21.9~TPS} (\textbf{1.85$\times$} Linux 248.9, $p{=}10^{-5}$; beats \texttt{w20} 435.3, $p{=}0.032$; 4.74~ms P99, $p{=}0.022$, 7.8~bg/s); \texttt{TailGuard} trades $-$4.6\% TPS vs.\ \texttt{w20} (415.1, $p{=}0.0076$) for \textbf{1.50$\times$ bg/s} (30.4) and 4.88~ms P99 ($p{=}0.028$); and \METARPO hits \textbf{454.1$\pm$3.5~TPS} ($p{=}4.2{\times}10^{-6}$), \textbf{4.45~ms P99} ($p{=}0.0021$), and \textbf{170.7~bg/s} (\textbf{8.42$\times$ \texttt{w20}}, $p{=}4.2{\times}10^{-12}$).
-On SLC-warmed native zero-loop \texttt{/dev/sda} (870~EVO, $n{=}5{\times}15$~s), \METARPO hits \textbf{691.0$\pm$5.2~TPS} (\textbf{1.59$\times$} Linux, $p{=}0.0030$; beats \texttt{w20}, $p{=}0.0014$), \textbf{3.63~ms P99} ($-$50.6\%), and \textbf{171.0~bg/s} (\textbf{8.38$\times$ \texttt{w20}}), while strict-POSIX \texttt{TailGuard} hits 670.8~TPS (1.55$\times$, $p{=}0.0038$, 30.4~bg/s vs.\ \texttt{w20} 20.4, trading 4.42 vs.\ 3.80~ms P99, $p{=}0.012$).
-On one unified build ($n{=}3{\times}15$~s), all four FSes accelerate ($p{<}5{\times}10^{-5}$, 1.58--2.91$\times$, \texttt{Btrfs} 1.58$\times$ to 186.5~TPS). Under SLC-warmed $n{=}10$ $M{=}4$ open-loop writes (3 warm-ups, 600/600 ops, 10/10 disjoint), $G_{\text{coal}}$ steers 600/600 opens, cutting strict-POSIX writes \textbf{24.0\%} (31.30 to \textbf{23.81~KiB/op}, Welch $p{=}1.0{\times}10^{-7}$, MW $p{=}1.1{\times}10^{-5}$) and \textbf{3.73$\times$} (\textbf{8.38~KiB/op}, $p{=}1.3{\times}10^{-12}$) under \METARPO (no 4~MiB saturation on \texttt{ext4}; 2.26~MiB peak).
-2-SSD sharding cuts bg crosstalk $-$50.9\% to $-$2.5\% ($-$16.4\% fg SLC drift); 4$\times$ \texttt{dm-thin} saves 4.00$\times$ DRAM (\METARPO 2.13$\times$ vs.\ uncap; \texttt{TailGuard} $-$32.4\% P99, $+$60.5\% bg/s vs.\ \texttt{w20}); a 30~min 9.7322~GiB soak holds 267.9~TPS steady (1.95$\times$ vs.\ separate 5~min ref.\ 137.7~TPS).
+On NVMe ($n{=}5{\times}20$~s), \METAAUTO (6~ms) beats both \texttt{Linux} (\textbf{1.85$\times$}, $p{=}10^{-5}$) and \texttt{w20} ($p{=}0.032$; 4.74~ms P99, $p{=}0.022$); \texttt{TailGuard} trades $-$4.6\% TPS vs.\ \texttt{w20} ($p{=}0.0076$) for \textbf{1.50$\times$ bg/s} (30.4, 4.88~ms P99, $p{=}0.028$); and \METARPO hits \textbf{454.1~TPS} ($p{=}4.2{\times}10^{-6}$), \textbf{4.45~ms P99} ($p{=}0.0021$), and \textbf{8.42$\times$ bg/s} ($p{=}4.2{\times}10^{-12}$).
+On 60~s SLC-exhausted \texttt{/dev/sda} ($n{=}5{\times}30$~s; Linux Shapiro--Wilk $p{=}0.744$; \texttt{w20} 40.2~bg/s, 8.57~MiB/s), strict-POSIX \texttt{TailGuard} hits \textbf{745.7$\pm$4.0~TPS} (\textbf{2.14$\times$} Linux, $p{=}6.8{\times}10^{-16}$, MW $p{=}0.0079$; \textbf{$+$9.4\%} vs.\ \texttt{w20}, $p{=}2.3{\times}10^{-9}$) and \textbf{3.47~ms P99} (\textbf{$-$55.5\%} Linux, \textbf{$-$25.9\%} \texttt{w20}, $p{=}5.5{\times}10^{-5}$), while \METARPO hits \textbf{748.3$\pm$2.4~TPS} (\textbf{2.15$\times$}, $p{=}1.4{\times}10^{-15}$; $+$9.8\% \texttt{w20}), \textbf{3.44~ms P99} ($-$26.5\%, $p{=}3.4{\times}10^{-5}$), \textbf{45.6~bg/s} ($+$13.5\%, $p{=}4.8{\times}10^{-4}$, MW $p{=}0.0079$), and 7.22~MiB/s ($-$15.8\%).
+All four FSes accelerate on one build ($p{<}5{\times}10^{-5}$, 1.58--2.91$\times$), and $n{=}10$ $M{=}4$ open-loop writes (600/600 steered, 10/10 disjoint) cut POSIX writes \textbf{24.0\%} (Welch $p{=}1.0{\times}10^{-7}$, MW $p{=}1.1{\times}10^{-5}$) and \textbf{3.73$\times$} under \METARPO ($p{=}1.3{\times}10^{-12}$); a 30~s native \texttt{ext4} RPO soak suppresses 12,024 barriers at \textbf{\texttt{prov\_outstanding} = 0~B} (0\% phantom debt), while \texttt{meta\_rpo\_supported(sb)} records 0 \texttt{rpo\_suppressed} on \texttt{ext4 data=writeback} and \texttt{ext2}.
+On \texttt{performance} P-core~0, \texttt{tmpfs} \texttt{fdatasync} moves from 58.95$\pm$0.58 (SD 0.465) to 60.36$\pm$0.22~ns (SD 0.176~ns, \textbf{$+$1.41~ns}, 16.57M/s).
+
+\noindent\textbf{Multi-SSD, \texttt{dm-thin}, Soak, and \METAAUTO.}
+With 60~s dual-SSD SLC preconditioning, 2-SSD sharding bounds FG drift to \textbf{$-$0.83\%$\pm$1.65\%} (655.8 to 650.3~TPS) and BG crosstalk to \textbf{$-$0.44\%} (vs.\ $-$50.9\% unsharded); 4$\times$ \texttt{dm-thin} saves 4.00$\times$ DRAM (\METARPO 2.13$\times$ uncap; \texttt{TG} $-$32.4\% P99, $+$60.5\% bg/s vs.\ \texttt{w20}); a 30~min 9.73~GiB soak holds 267.9~TPS (1.95$\times$ vs.\ 5~min ref.\ 137.7).
 Fig.~\ref{fig:autotailguard} confirms \METAAUTO scales across 8/15/30~ms SLOs (P99 8.05/10.28/13.22~ms, bg 7.1/45.1/68.4~ops/s; 10~s cold / 3~s warm convergence).
 
 \noindent\textbf{Docker \texttt{overlay2}, \texttt{etcd}~3.5.16, and \METAUSER.}
 On ARM64, \METAEXT lifts 4-container Docker~26.1.5 \texttt{overlay2} \textit{SQLite} \textbf{3.62$\times$} (138.3 to 501.1~TPS, 7.37~ms P99, $-$28.9\% writes), cuts 500-file \texttt{copy\_up} \textbf{94.4\%} ($-$91.6\% writes), and cuts 120-file \texttt{ovl\_setattr} \textbf{96.4\%} (120/120 admitted).
-For \texttt{etcd}~3.5.16 (5/25/50~Hz), \METAEXT cuts P99 \textbf{63.6/51.0/81.3\%} (16.8/24.9/11.2~ms) and writes \textbf{92.6/89.5/87.2\%}; 4$\times$ \texttt{dm-thin} inflates DRAM 7.78$\times$ (267.2 vs.\ 34.4~MiB) at 30.8 vs.\ 436.5~TPS.
-\METAUSER cuts \texttt{etcd} writes 73.6--84.5\% and sustains 2.44$\times$ over a 2~h 35.33~GiB soak (1.53\% CPU), yet hits the 4.28--5.89~$\mu$s IPC cliff and misses \texttt{io\_uring}, \texttt{kworker}, and multi-FS.
+On \texttt{etcd}~3.5.16 (5/25/50~Hz), \METAEXT cuts P99 \textbf{63.6/51.0/81.3\%} (16.8/24.9/11.2~ms) and writes \textbf{92.6/89.5/87.2\%}; 4$\times$ \texttt{dm-thin} inflates DRAM 7.78$\times$ (267.2 vs.\ 34.4~MiB, 30.8 vs.\ 436.5~TPS).
+\METAUSER cuts \texttt{etcd} writes 73.6--84.5\% (2.44$\times$ over 2~h, 35.33~GiB, 1.53\% CPU), but hits the 4.28--5.89~$\mu$s IPC cliff and misses \texttt{io\_uring}/\texttt{kworker}/multi-FS.

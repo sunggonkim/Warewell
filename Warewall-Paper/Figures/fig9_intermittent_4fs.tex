@@ -16,13 +16,13 @@
 % (a) 20 Hz Intermittent Host Write Rate
 \begin{axis}[
     name=i1,
-    width=5.3cm, height=3.65cm,
+    width=5.3cm, height=3.45cm,
     ybar=0pt,
     bar width=9.5pt,
-    ymin=0, ymax=10.8,
+    ymin=0, ymax=12.2,
     ytick={0,3,6,9},
-    ylabel={Host Write MiB/s ($\downarrow$)},
-    ylabel style={font=\footnotesize, yshift=-3pt},
+    ylabel={Host Write (MiB/s, $\downarrow$)},
+    ylabel style={font=\footnotesize, yshift=-1pt},
     yticklabel style={font=\scriptsize},
     xtick={1,2,3,4,5},
     xticklabels={\texttt{Linux},\texttt{iocost},\texttt{io.max},\textbf{\texttt{meta\_ext}},\textbf{RPO}},
@@ -51,10 +51,10 @@
 \begin{axis}[
     name=i2,
     at={(i1.outer east)}, anchor=outer west, xshift=0.25cm,
-    width=5.3cm, height=3.65cm,
+    width=5.3cm, height=3.45cm,
     ybar=0pt,
     bar width=9.5pt,
-    ymin=0, ymax=16.5,
+    ymin=0, ymax=19.0,
     ytick={0,5,10,15},
     ylabel={SQLite P50 (ms, $\downarrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
@@ -75,21 +75,21 @@
 \addplot[ybar, bar shift=0pt, fill=cMeta, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(4,4.77) +- (0,0.16)};
 \addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(5,4.81) +- (0,0.32)};
 
-\node[font=\scriptsize, anchor=south] at (axis cs:1,13.6) {11.4};
-\node[font=\scriptsize, anchor=south] at (axis cs:2,13.1) {11.0};
-\node[font=\scriptsize, anchor=south] at (axis cs:3,7.5) {7.0};
-\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:4,5.0) {4.8};
-\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:5,5.2) {4.8};
+\node[font=\scriptsize, anchor=south] at (axis cs:1,13.8) {11.4};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,13.3) {11.0};
+\node[font=\scriptsize, anchor=south] at (axis cs:3,7.7) {7.0};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:4,5.2) {4.8};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:5,5.4) {4.8};
 \end{axis}
 
 % (c) 4-Filesystem Generalization (n=3, +-95% CI, ALL on frozen #34)
 \begin{axis}[
     name=i3,
     at={(i2.outer east)}, anchor=outer west, xshift=0.25cm,
-    width=5.8cm, height=3.65cm,
+    width=5.8cm, height=3.45cm,
     ybar=3pt,
     bar width=7.5pt,
-    ymin=0, ymax=260,
+    ymin=0, ymax=285,
     ytick={0,80,160,240},
     ylabel={SQLite TPS ($\uparrow$)},
     ylabel style={font=\footnotesize, yshift=-3pt},
