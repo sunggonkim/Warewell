@@ -234,10 +234,14 @@ refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 n
 		}
 		if (refunded > 0) {
 			credit_tokens_bounded(&st->tokens, refunded, burst);
-			__u64 deb = st->total_tokens_debited;
-			if (deb >= refunded)
-				__sync_val_compare_and_swap(&st->total_tokens_debited,
-							    deb, deb - refunded);
+#pragma unroll
+			for (int i = 0; i < 4; i++) {
+				__u64 deb = *(volatile __u64 *)&st->total_tokens_debited;
+				__u64 next = (deb > refunded) ? (deb - refunded) : 0;
+				if (__sync_val_compare_and_swap(&st->total_tokens_debited,
+								deb, next) == deb)
+					break;
+			}
 		}
 		if (*(volatile __u64 *)&st->prov_outstanding == 0)
 			st->last_prov_ns = 0;

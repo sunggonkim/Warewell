@@ -40,7 +40,7 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 			gst->last_fg_ns = now;
 		return 0;
 	}
-	if (cfg->priority == 0 && cfg->wal_ino == 0) {
+	if (cfg->priority == 0 && cfg->wal_ino == 0 && cfg->db_ino == 0) {
 		if (gst)
 			gst->last_fg_ns = now;
 		return 0;

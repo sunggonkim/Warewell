@@ -1,0 +1,31 @@
+{
+  "all_pass": true,
+  "kernel": "Linux bigdatalab 7.4.0-meta_ext+ #40 SMP PREEMPT_DYNAMIC Fri Jan  1 09:52:04 KST 2027 aarch64 GNU/Linux",
+  "timestamp_utc": "2027-01-01T03:49:23Z",
+  "dmesg_warnings_delta": 0,
+  "appaware_db_ino_only_fix": {
+    "pass": true,
+    "db_ino": 2693496,
+    "other_ino": 2693497,
+    "db_dev_id": 187695106,
+    "db_file_admit_calls": 20,
+    "db_file_delayed_calls": 0,
+    "other_file_admit_calls": 20,
+    "other_file_delayed_calls": 20
+  },
+  "arm64_v16_ext4_rpo_30s": {
+    "pass": true,
+    "duration_s": 30,
+    "total_ops": 5982,
+    "rpo_suppressed": 11904,
+    "prov_outstanding_bytes": 0,
+    "prov_outstanding_kib": 0.0,
+    "dirty_bytes": 6975488,
+    "committed_bytes": 7965810,
+    "ckpt_home_bytes": 5761024,
+    "slabinfo": {
+      "io_kiocb": 256,
+      "jbd2_journal_head": 128
+    }
+  }
+}
