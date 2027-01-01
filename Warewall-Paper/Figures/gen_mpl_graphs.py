@@ -182,19 +182,20 @@ def build_fig1():
     W, H = 1.62, 1.15
     RECT = [0.28, 0.08, 0.69, 0.87]
 
-    # (a) Saturated DB Throughput
+    # (a) Saturated DB Throughput (n=3 x 30s interleaved, +-95% CI)
     fig = plt.figure(figsize=(W, H))
     ax = fig.add_axes(RECT)
     xs = np.arange(5)
-    vals = [166.8, 168.1, 170.3, 363.1, 512.5]
+    vals = [157.4, 154.7, 155.7, 335.1, 489.3]
+    errs = [15.1, 15.3, 20.0, 49.1, 35.1]
     keys = ["linux", "iolat", "iocost", "iomax", "meta"]
-    draw_bars(ax, xs, vals, keys, width=0.66)
-    style_bar_axes(ax, [0, 200, 400, 600], (0, 650), "SQLite TPS")
+    draw_bars(ax, xs, vals, keys, width=0.66, yerr=errs)
+    style_bar_axes(ax, [0, 200, 400, 600], (0, 660), "SQLite TPS")
     ax.set_xlim(-0.62, 4.62)
-    for x, v, k in zip(xs, vals, keys):
+    for x, v, e, k in zip(xs, vals, errs, keys):
         is_m = (k == "meta")
-        ax.text(x, v + 18, f"{int(round_half_up(v, 0))}", ha="center", va="bottom",
-                fontsize=6.8 if is_m else 6.4,
+        ax.text(x, v + e + 16, f"{int(round_half_up(v, 0))}", ha="center", va="bottom",
+                fontsize=6.7 if is_m else 6.2,
                 fontweight="bold" if is_m else "normal",
                 color=C_META if is_m else "#1F2937")
     save_pdf(fig, "fig1a")
@@ -301,36 +302,38 @@ def build_fig8():
     keys8 = ["linux", "iolat", "iocost", "iomax", "meta_s", "wear", "rpo", "elast"]
     xs8 = np.arange(8)
 
-    # (a) Saturated SQLite TPS (45 s)
+    # (a) Saturated SQLite TPS (n=3 x 30 s interleaved, +-95% CI)
     fig = plt.figure(figsize=(W, H))
     ax = fig.add_axes(RECT)
-    vals = [166.8, 168.1, 170.3, 363.1, 512.5, 494.3, 461.5, 415.7]
-    draw_bars(ax, xs8, vals, keys8, width=0.70)
-    style_bar_axes(ax, [0, 200, 400, 600], (0, 650), "SQLite TPS")
+    vals = [157.4, 154.7, 155.7, 335.1, 489.3, 473.5, 466.5, 387.8]
+    errs = [15.1, 15.3, 20.0, 49.1, 35.1, 40.5, 19.9, 14.2]
+    draw_bars(ax, xs8, vals, keys8, width=0.70, yerr=errs)
+    style_bar_axes(ax, [0, 200, 400, 600], (0, 670), "SQLite TPS")
     ax.set_xlim(-0.65, 7.65)
-    y_offs = [12, 42, 12, 14, 16, 46, 16, 14]
-    for x, v, dy, k in zip(xs8, vals, y_offs, keys8):
+    y_offs = [12, 42, 12, 14, 14, 48, 14, 14]
+    for x, v, e, dy, k in zip(xs8, vals, errs, y_offs, keys8):
         col = C_META if k == "meta_s" else (C_RPO if k == "rpo" else "#1F2937")
         wt = "bold" if k in ("meta_s", "rpo") else "normal"
-        ax.text(x, v + dy, f"{int(round_half_up(v, 0))}", ha="center", va="bottom",
-                fontsize=6.3, fontweight=wt, color=col)
-    ax.set_xlabel("Policy (Saturated 45 s)", labelpad=3.5)
+        ax.text(x, v + e + dy, f"{int(round_half_up(v, 0))}", ha="center", va="bottom",
+                fontsize=6.1, fontweight=wt, color=col)
+    ax.set_xlabel("Policy (Saturated, n=3)", labelpad=3.5)
     save_pdf(fig, "fig8a")
 
-    # (b) Saturated SQLite P99 (45 s)
+    # (b) Saturated SQLite P99 (n=3 x 30 s interleaved, +-95% CI)
     fig = plt.figure(figsize=(W, H))
     ax = fig.add_axes(RECT)
-    vals = [29.79, 31.44, 25.86, 10.46, 6.71, 6.75, 7.48, 8.71]
-    draw_bars(ax, xs8, vals, keys8, width=0.70)
-    style_bar_axes(ax, [0, 10, 20, 30, 40], (0, 43), "SQLite P99 (ms)")
+    vals = [41.11, 48.41, 47.99, 14.56, 7.05, 7.56, 7.15, 10.91]
+    errs = [37.88, 40.09, 42.87, 8.40, 0.36, 1.17, 0.79, 2.62]
+    draw_bars(ax, xs8, vals, keys8, width=0.70, yerr=errs)
+    style_bar_axes(ax, [0, 25, 50, 75, 100], (0, 118), "SQLite P99 (ms)")
     ax.set_xlim(-0.65, 7.65)
-    y_offs = [0.9, 3.8, 1.0, 1.1, 1.0, 4.6, 1.1, 3.6]
-    for x, v, dy, k in zip(xs8, vals, y_offs, keys8):
+    y_offs = [2.2, 3.0, 2.2, 2.2, 2.0, 11.0, 2.0, 3.0]
+    for x, v, e, dy, k in zip(xs8, vals, errs, y_offs, keys8):
         col = C_META if k == "meta_s" else (C_RPO if k == "rpo" else "#1F2937")
         wt = "bold" if k in ("meta_s", "rpo") else "normal"
-        ax.text(x, v + dy, f"{v:.1f}", ha="center", va="bottom",
-                fontsize=6.3, fontweight=wt, color=col)
-    ax.set_xlabel("Policy (Saturated 45 s)", labelpad=3.5)
+        ax.text(x, v + e + dy, f"{v:.1f}", ha="center", va="bottom",
+                fontsize=6.1, fontweight=wt, color=col)
+    ax.set_xlabel("Policy (Saturated, n=3)", labelpad=3.5)
     save_pdf(fig, "fig8b")
 
     # (c) n=5 Matched-Rate Pareto (+-95% CI)
@@ -608,37 +611,37 @@ def build_fig11():
     ax2.spines["bottom"].set_visible(False)
     save_pdf(fig, "fig11a")
 
-    # (b) BG Rate across SLOs (width 1.98 in)
+    # (b) BG Rate across SLOs (n=5 steady-state, width 1.98 in)
     fig = plt.figure(figsize=(1.98, H))
     ax = fig.add_axes([0.26, BOT, 0.70, HT])
     xs = np.arange(3)
-    vals = [7.11, 45.11, 68.44]
-    errs = [6.22, 40.63, 77.52]
+    vals = [4.7, 26.0, 34.0]
+    errs = [1.1, 16.1, 15.8]
     ax.bar(xs, vals, width=0.52, color=C_BG, edgecolor="#111827", linewidth=0.70,
            yerr=errs, error_kw=dict(ecolor="#111827", elinewidth=0.75, capsize=2.2, capthick=0.7), zorder=3)
-    style_bar_axes(ax, [0, 50, 100, 150], (0, 195), "BG Rate (ops/s)", xs, ["8 ms", "15 ms", "30 ms"])
+    style_bar_axes(ax, [0, 20, 40, 60], (0, 68), "BG Rate (ops/s)", xs, ["8 ms", "15 ms", "30 ms"])
     ax.set_xlabel("Target SLO")
     ax.set_xlim(-0.58, 2.58)
     ax.yaxis.label.set_color(C_BG)
     for x, v, e in zip(xs, vals, errs):
-        ax.text(x, v + e + 6, f"{v:.1f}", ha="center", va="bottom",
+        ax.text(x, v + e + 2.2, f"{v:.1f}", ha="center", va="bottom",
                 fontsize=6.9, fontweight="bold", color=C_BG)
     save_pdf(fig, "fig11b")
 
-    # (c) SQLite P99 across SLOs (width 1.98 in)
+    # (c) SQLite P99 across SLOs (n=5 steady-state, width 1.98 in)
     fig = plt.figure(figsize=(1.98, H))
     ax = fig.add_axes([0.26, BOT, 0.70, HT])
-    vals = [8.05, 10.28, 13.22]
-    errs = [1.11, 5.68, 6.02]
+    vals = [6.72, 7.63, 7.74]
+    errs = [0.11, 0.86, 0.63]
     ax.bar(xs, vals, width=0.52, color=C_META, edgecolor="#111827", linewidth=0.70,
            yerr=errs, error_kw=dict(ecolor="#111827", elinewidth=0.75, capsize=2.2, capthick=0.7), zorder=3)
-    style_bar_axes(ax, [0, 5, 10, 15, 20], (0, 26), "SQLite P99 (ms)", xs, ["8 ms", "15 ms", "30 ms"])
+    style_bar_axes(ax, [0, 3, 6, 9, 12], (0, 13.0), "SQLite P99 (ms)", xs, ["8 ms", "15 ms", "30 ms"])
     ax.set_xlabel("Target SLO")
     ax.set_xlim(-0.58, 2.58)
     ax.yaxis.label.set_color(C_META)
     for x, v, e in zip(xs, vals, errs):
-        ax.text(x, v + e + 0.8, f"{v:.1f}", ha="center", va="bottom",
-                fontsize=6.9, fontweight="bold", color=C_META)
+        ax.text(x, v + e + 0.35, f"{v:.2f}", ha="center", va="bottom",
+                fontsize=6.7, fontweight="bold", color=C_META)
     save_pdf(fig, "fig11c")
 
 

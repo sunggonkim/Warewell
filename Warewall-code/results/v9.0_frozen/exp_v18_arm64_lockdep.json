@@ -1,0 +1,125 @@
+{
+  "meta": {
+    "kernel": "7.4.0-meta_ext-lockdep+",
+    "uname": "Linux (none) 7.4.0-meta_ext-lockdep+ #6 SMP PREEMPT_DYNAMIC Fri Jan  1 18:22:16 KST 2027 aarch64 GNU/Linux",
+    "proc_lockdep": true,
+    "slabinfo_objsize": {
+      "io_kiocb": 256,
+      "jbd2_journal_head": 192
+    },
+    "timestamp_utc": "2027-01-01T09:25:07Z"
+  },
+  "k1_ext4_kworker_delalloc": {
+    "fstype": "ext4",
+    "cgid": 18,
+    "kworker_reattributed_delta": 3,
+    "kworker_bytes": 3072,
+    "dirty_bytes": 37888,
+    "committed_bytes": 39936,
+    "lockdep_violations": 0,
+    "global": {
+      "total_commits": 6,
+      "total_commit_bytes": 134144,
+      "total_flushes": 6,
+      "ema_commit_ns": 14763547,
+      "aimd_rate_bps": 0,
+      "ring_overwrites": 0,
+      "participant_drops": 0,
+      "dev_slot_overflows": 0,
+      "active_devices": 2
+    },
+    "pass": true
+  },
+  "k1_xfs_kworker_delalloc": {
+    "fstype": "xfs",
+    "cgid": 53,
+    "kworker_reattributed_delta": 114,
+    "kworker_bytes": 9672,
+    "dirty_bytes": 39320,
+    "committed_bytes": 30248,
+    "lockdep_violations": 0,
+    "global": {
+      "total_commits": 4,
+      "total_commit_bytes": 71544,
+      "total_flushes": 4,
+      "ema_commit_ns": 5048307,
+      "aimd_rate_bps": 0,
+      "ring_overwrites": 0,
+      "participant_drops": 0,
+      "dev_slot_overflows": 0,
+      "active_devices": 2
+    },
+    "pass": true
+  },
+  "k1_f2fs_kworker_delalloc": {
+    "fstype": "f2fs",
+    "cgid": 88,
+    "kworker_reattributed_delta": 97,
+    "kworker_bytes": 397312,
+    "dirty_bytes": 397312,
+    "committed_bytes": 57344,
+    "lockdep_violations": 0,
+    "global": {
+      "total_commits": 4,
+      "total_commit_bytes": 135168,
+      "total_flushes": 4,
+      "ema_commit_ns": 4014969,
+      "aimd_rate_bps": 0,
+      "ring_overwrites": 0,
+      "participant_drops": 0,
+      "dev_slot_overflows": 0,
+      "active_devices": 2
+    },
+    "pass": true
+  },
+  "k2_appaware_dir_exempt": {
+    "cgid": 123,
+    "db_dir_ino": 15,
+    "wal_dir_ino": 16,
+    "fg_phase": {
+      "old_db_ino": 24577,
+      "new_db_ino": 24580,
+      "db_rotated_ino": true,
+      "old_wal_ino": 24578,
+      "new_wal_ino": 24578,
+      "rotated_wal_count": 8,
+      "admit_calls": 215,
+      "delayed_calls": 0,
+      "delay_ns_total": 0
+    },
+    "bg_sibling_phase": {
+      "elapsed_s": 9.658,
+      "admit_calls": 50,
+      "delayed_calls": 48,
+      "delay_ms_total": 9420.0
+    },
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "k2_appaware_vacuum_perf": {
+    "unprotected": {
+      "tps": 1.01,
+      "p99_ms": 3917.84,
+      "tx": 13,
+      "vacuum_changed_ino": true,
+      "bg_ops_s": 9.29
+    },
+    "appaware_static_ino": {
+      "tps": 2.62,
+      "p99_ms": 3333.19,
+      "tx": 32,
+      "vacuum_changed_ino": true,
+      "bg_ops_s": 1.5
+    },
+    "appaware_dir_exempt": {
+      "tps": 381.66,
+      "p99_ms": 8.28,
+      "tx": 4580,
+      "vacuum_changed_ino": true,
+      "bg_ops_s": 1.71
+    }
+  },
+  "dmesg_new_splats": 0,
+  "dmesg_splats_tail": [],
+  "all_pass": true
+}

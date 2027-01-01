@@ -7,8 +7,8 @@ Rather than modifying on-disk filesystem layouts, \METAEXT interposes cleanly at
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.85\textwidth]{fig4_overall_arch.pdf}
-\caption{Overall architecture of \METAEXT. Container metadata requests enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems at noise-floor static-branch overhead and queries the active eBPF \texttt{struct\_ops} policy (\ding{182}) to enforce lock-free pacing or async timer deferral (\ding{183}). Four filesystem adapters report cross-context dirty (\ding{184}) and physical commit/checkpoint costs (\ding{185}) back to the policy.}
+\includegraphics[width=0.87\textwidth]{fig4_overall_arch.pdf}
+\caption{Overall architecture of \METAEXT. Metadata requests enter the Pre-Lock Admission Plane, bypass pseudo-filesystems at noise-floor static-branch overhead, and query the active eBPF \texttt{struct\_ops} policy (\ding{182}) for lock-free pacing or async deferral (\ding{183}); four filesystem adapters report cross-context dirty (\ding{184}) and commit/checkpoint costs (\ding{185}).}
 \label{fig:arch}
 \end{figure*}
 
@@ -27,14 +27,14 @@ Critically, these hooks never block or throttle shared kernel threads, executing
 
 \noindent\textbf{Plane 3: Programmable \texttt{struct\_ops} Policy Plane.}
 Between admission and charging sits a minimal four-callback \texttt{BPF\_MAP\_TYPE\_STRUCT\_OPS} interface:
-(1)~\texttt{admit(ctx)} inspects read-only request metadata (cgroup slot, device ID, filesystem type, operation class, inode, and byte hint) and returns a packed 64-bit verdict encoding \texttt{delay\_ns}, an optional block-group locality hint, and an opt-in RPO flush-suppression flag,
+(1)~\texttt{admit(ctx)} inspects read-only request metadata (cgroup slot, device ID, filesystem type, operation class, inode, lockless RCU \texttt{parent\_ino}, and byte hint) and returns a packed 64-bit verdict encoding \texttt{delay\_ns}, an optional block-group locality hint, and an opt-in RPO flush-suppression flag,
 (2)~\texttt{charge\_dirty(cg, dev, tx, bytes, flags)} records synchronous, writeback, or home-writeback dirty bytes,
 (3)~\texttt{charge\_commit(dev, tx, phys\_bytes, flushes, commit\_ns)} settles physical commit costs and hardware latency across participating tenants, and
 (4)~\texttt{slot\_release(slot)} reclaims per-cgroup policy state upon container teardown.
 
 \noindent\textbf{Safety and Privilege Model.}
 Consistent with \texttt{sched\_ext}~\cite{linux2024schedext} and \texttt{cache\_ext}~\cite{zussman2025cacheext}, loading or atomically hot-swapping a policy requires \texttt{CAP\_BPF} (or a delegated \texttt{BPF\_TOKEN}), and unprivileged containers receive \texttt{-EPERM}.
-The BPF verifier guarantees bounded execution and memory safety on read-only contexts, while the kernel unconditionally clamps each individual verdict's \texttt{delay\_ns} to $\le 200$~ms (bounding per-request stall, not aggregate multi-thread admission) and wakes sleeping tasks immediately on fatal signals (\texttt{TASK\_KILLABLE}).
+The BPF verifier guarantees bounded execution and memory safety on read-only contexts, while the kernel sleeps in $\le 200$~ms \texttt{TASK\_KILLABLE} slices (with a 2~s virtual pacing queue cap across threads) so fatal signals wake sleeping tasks immediately.
 
 \subsection{Lock-Free Pre-Admission}\label{sec:design_preadmit}
 
@@ -166,7 +166,7 @@ When \texttt{jbd2} commits the shared 40~KiB transaction (32~KiB metadata + 8~Ki
 
 \noindent\textbf{Zero-Bloat Multi-Tenant Propagation Across Four Filesystems.}
 Every active cgroup maps to a reclaimable \texttt{u16} slot (recycled via a static 1:1 \texttt{meta\_ext\_slot\_rcu\_pool} for OOM-proof RCU grace-period release and FIFO reclamation, plus parent-cgroup inheritance so sub-cgroups cannot escape parent quotas).
-During background writeback on \texttt{ext4} (buffered/\texttt{iomap} and unwritten-extent conversion) and \texttt{Btrfs} (ordered I/O), the worker propagates the writeback control's cgroup onto the current task before metadata allocation (\texttt{XFS}/\texttt{F2FS} delayed-allocation propagation is future work).
+During background writeback across all four filesystems---\texttt{ext4} (buffered/\texttt{iomap} and unwritten-extent conversion), \texttt{XFS} (\texttt{xfs\_vm\_\allowbreak writepages}), \texttt{F2FS} (\texttt{f2fs\_\allowbreak write\_\allowbreak data\_pages}), and \texttt{Btrfs} (ordered I/O)---a unified \texttt{meta\_ext\_wb\_enter()}/\texttt{exit()} helper propagates the writeback control's cgroup onto the current task before metadata allocation so \texttt{kworker} \texttt{delalloc} traffic charges the originating container.
 Inside \texttt{ext4/jbd2}, each \texttt{journal\_head} stores a compact 4-slot tag array (\texttt{u16[4]} = 8~B), fitting within the existing 128~B SLUB object with \textbf{0\% slab bloat}.
 When up to four containers co-dirty a shared bitmap or inode-table block, checkpoint removal (\ding{185}) splits the home-writeback bytes across all tagged slots without taking any cgroup lock under journal list locks, preserving home-writeback telemetry strictly disjoint from journal dirty bytes (any fifth or later co-dirtying tenant still receives immediate dirty and commit settlement).
 The exact same two-callback contract extends across \texttt{XFS} (CIL insertion and write chains), \texttt{F2FS} (node updates, roll-forward \texttt{fsync}, checkpoints, and GC tagged separately), and \texttt{Btrfs} (delayed tree references, tree-log fast paths, ordered I/O completion, and a scalar backing-device hook for multi-device volumes).
@@ -225,7 +225,7 @@ __u64 BPF_PROG(tailguard_admit,
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 742~LOC of Common ABI and Lockless Slot/Ring Helpers)}
+\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 743~LOC of Common ABI and Lockless Slot/Ring Helpers)}
 \label{tab:policies}
 \centering
 \scriptsize
@@ -238,7 +238,7 @@ __u64 BPF_PROG(tailguard_admit,
 \textbf{\METAAUTO} (\texttt{AutoTail}) & 156 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} (POSIX/RPO) & 144 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
 \texttt{ElasticFair} & 108 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
-\texttt{AppAware} & 113 & Intra-container (\texttt{wal\_dev\_id}, \texttt{wal\_ino}) and (\texttt{db\_dev\_id}, \texttt{db\_ino}) bypass (48~B, 0~B bloat) shielding DB commits. \\
+\texttt{AppAware} & 118 & Intra-container \texttt{(dev, ino)} and dynamic directory \texttt{parent\_ino} bypass (\texttt{DIR\_EXEMPT}, 48~B, 0~B bloat) surviving \texttt{VACUUM}/\texttt{pg\_wal} rotation. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
 \end{tabularx}
@@ -268,8 +268,8 @@ Crucially, to guarantee crash-atomic single-file replacement even under volatile
 \textbf{Plane} & \textbf{Property} & \textbf{Enforced Guarantee} \\
 \midrule
 \textbf{Kernel} & Zero-Lock Sleep & All instrumented delays execute prior to VFS write, inode, journal, and ring locks (verified on tested paths). \\
-\textbf{Kernel} & Per-Verdict Bound & Delay $\le 200$~ms, instant fatal wakeup (bound $N$-thread storms via \texttt{pids.max} / serialized queue). \\
-\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} ordered-data, barriers, and \texttt{!FAST\_COMMIT} (opt-in policy: single-file replace). \\
+\textbf{Kernel} & Per-Verdict Bound & $\le 200$~ms killable slices; lock-free virtual pacing clock bounds $N$-thread storms without \texttt{pids.max}. \\
+\textbf{Kernel} & RPO Safety Guard & Rejects \texttt{rpo\_ms>0} unless \texttt{ext4} ordered-data, barriers, \texttt{!FAST\_COMMIT}, \texttt{i\_nlink==1}, same-dir. \\
 \textbf{Kernel} & Privilege \& Safety & \texttt{CAP\_BPF}-gated attachment, while the BPF verifier enforces bounded loops. \\
 \textbf{Kernel} & Pseudo-FS Bypass & Non-block mounts exit via static-branch check without BPF invocation. \\
 \midrule
@@ -285,7 +285,7 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Implementation Breakdown of \METAEXT (2,735 Kernel LOC)}
+\caption{Implementation Breakdown of \METAEXT (2,889 Kernel LOC)}
 \label{tab:loc}
 \centering
 \scriptsize
@@ -294,17 +294,15 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \toprule
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \midrule
-Core \texttt{struct\_ops} & Core registry, slot table, virtual pacing clock, cgroup/sb hooks & 1,290 \\
-Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 905 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 354 \\
-\texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (1), \texttt{F2FS} (5), \texttt{Btrfs} (7) adapters & 186 \\
+Core \texttt{struct\_ops} & Core registry, slot table, virtual pacing clock, cgroup/sb hooks & 1,384 \\
+Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 938 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 350 \\
+\texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (2), \texttt{F2FS} (6), \texttt{Btrfs} (7) adapters & 217 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,735} \\
-BPF \& Control CLI & Shared ABI/helpers (742), 6 policies (737), \texttt{libbpf} CLI (357) & 1,836 \\
+\textbf{Kernel Total} & \textbf{2 new + 49 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,889} \\
+BPF \& Control CLI & Shared ABI/helpers (743), 6 policies (742), \texttt{libbpf} CLI (357) & 1,842 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:loc} summarizes our implementation: 2,735 added kernel lines (30 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
-All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 357-line \texttt{libbpf} control utility.
-For appliances unable to boot custom kernels, we also evaluate a 3,439-line stock-kernel userspace baseline (\METAUSER) combining \texttt{seccomp\_unotify} with \texttt{jbd2} tracepoints.
+Table~\ref{tab:loc} summarizes our 2,889-LOC implementation (34 deleted across 51 files, 0\% SLUB bloat, 18 per-CPU \texttt{sysfs} counters), compiled with \texttt{clang}~19 against kernel BTF and attached atomically via a 357-LOC \texttt{libbpf} CLI; we also evaluate a 3,439-LOC stock-kernel userspace baseline (\METAUSER) using \texttt{seccomp\_unotify} and \texttt{jbd2} tracepoints.

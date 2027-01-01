@@ -268,13 +268,13 @@ DIAGRAMS["fig4_overall_arch"] = r"""
   {Plane 1: Zero-Lock Pre-Admission \normalfont\scriptsize\textcolor{darktxt}{(29 Hooks Strictly Before FS/Journal Locks)}};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 4.76) rectangle (4.35, 5.32);
-\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (26 hooks)\\[-1pt]\tiny Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Virtual Clock};
+\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (26 hooks)\\[-1pt]\fsz{6.1}{7.0} Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Clock};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (4.55, 4.76) rectangle (8.55, 5.32);
-\node[align=center, font=\scriptsize] at (6.55, 5.04) {\textbf{\texttt{io\_uring}} (0~B \texttt{io\_kiocb} bloat)\\[-1pt]\tiny Detached soft-\texttt{hrtimer} $\to$ Task-Work};
+\node[align=center, font=\scriptsize] at (6.55, 5.04) {\textbf{\texttt{io\_uring}} (0~B \texttt{io\_kiocb} bloat)\\[-1pt]\fsz{6.1}{7.0} Detached soft-\texttt{hrtimer} $\to$ Task-Work};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (8.75, 4.76) rectangle (12.42, 5.32);
-\node[align=center, font=\scriptsize] at (10.585, 5.04) {\textbf{\texttt{mmap}} Write Faults (2 hooks)\\[-1pt]\tiny Drop folio/VMA lock $\to$ \texttt{FaultRetry}};
+\node[align=center, font=\scriptsize] at (10.585, 5.04) {\textbf{\texttt{mmap}} Write Faults (2 hooks)\\[-1pt]\fsz{6.1}{7.0} Drop folio/VMA lock $\to$ \texttt{FaultRetry}};
 
 \draw[band, fill=bluPale, draw=bluStrong!75] (12.90, 4.66) rectangle (16.90, 5.74);
 \node[align=center, font=\scriptsize] at (14.90, 5.20)
@@ -328,21 +328,21 @@ DIAGRAMS["fig4_overall_arch"] = r"""
 % ext4/jbd2 card widened cleanly so left text and right 4-slot tag never touch!
 \draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 0.82) rectangle (5.75, 1.44);
 \node[anchor=west, font=\scriptsize\bfseries] at (0.30, 1.26) {\texttt{ext4/jbd2}};
-\node[anchor=west, font=\tiny, text=mutetxt] at (0.30, 0.99) {Sync, \texttt{kworker}, Home-WB};
+\node[anchor=west, font=\fsz{6.0}{6.8}, text=mutetxt] at (0.30, 0.99) {Sync, \texttt{kworker}, Home-WB};
 \foreach \x/\lbl/\fc in {3.42/sA/bluFill, 3.92/sB/oraFill, 4.42/0/white, 4.92/0/white} {
   \draw[cell, fill=\fc] (\x, 1.14) rectangle (\x+0.48, 1.38);
-  \node[font=\tiny] at (\x+0.24, 1.26) {\lbl};
+  \node[font=\fsz{6.0}{6.8}] at (\x+0.24, 1.26) {\lbl};
 }
-\node[font=\tiny, text=mutetxt] at (4.42, 0.96) {\texttt{b\_meta\_slots[4]} (0~B bloat)};
+\node[font=\fsz{5.8}{6.6}, text=mutetxt] at (4.42, 0.96) {\texttt{b\_meta\_slots[4]} (0~B bloat)};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (5.96, 0.82) rectangle (9.40, 1.44);
-\node[align=center, font=\scriptsize] at (7.68, 1.13) {\textbf{\texttt{XFS}}\\[-1pt]\tiny CIL Insert \& Log Write};
+\node[align=center, font=\scriptsize] at (7.68, 1.13) {\textbf{\texttt{XFS}}\\[-1pt]\fsz{6.0}{6.8} CIL, Log, \texttt{kworker} WB};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (9.62, 0.82) rectangle (13.06, 1.44);
-\node[align=center, font=\scriptsize] at (11.34, 1.13) {\textbf{\texttt{F2FS}}\\[-1pt]\tiny Node, Roll-Fwd, CP, GC};
+\node[align=center, font=\scriptsize] at (11.34, 1.13) {\textbf{\texttt{F2FS}}\\[-1pt]\fsz{6.0}{6.8} Node, CP, GC, \texttt{kworker}};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (13.28, 0.82) rectangle (16.70, 1.44);
-\node[align=center, font=\scriptsize] at (14.99, 1.13) {\textbf{\texttt{Btrfs}}\\[-1pt]\tiny Delayed Refs, Tree-Log, CoW};
+\node[align=center, font=\scriptsize] at (14.99, 1.13) {\textbf{\texttt{Btrfs}}\\[-1pt]\fsz{6.0}{6.8} Refs, Ordered WB, CoW};
 
 % ===== Band 5: Shared Flash Storage (y: 0.00..0.42) =====
 \draw[band, fill=cellgray!70] (0, 0.00) rectangle (16.90, 0.42);
@@ -533,6 +533,7 @@ DIAGRAMS["fig6_causal_lifecycle"] = r"""
 \draw[cell, fill=bluFill]  (0.20, 0.20) rectangle (1.36, 0.54);
 \node[font=\tiny] at (0.78, 0.37) {A 12K};
 \draw[cell, fill=telFill]  (1.36, 0.20) rectangle (1.74, 0.54);
+\node[font=\tiny] at (1.55, 0.37) {4K};
 \draw[cell, fill=oraFill]  (1.74, 0.20) rectangle (3.24, 0.54);
 \node[font=\tiny] at (2.49, 0.37) {B 16K};
 \draw[cell, fill=cellgray] (3.24, 0.20) rectangle (4.04, 0.54);

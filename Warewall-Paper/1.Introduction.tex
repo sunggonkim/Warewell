@@ -1,9 +1,7 @@
 \section{Introduction}\label{sec:intro}
 
-Managed edge gateways, industrial controllers, and dense container hosts consolidate diverse services onto a single shared flash partition~\cite{homeassistant2025recorder,nhtsa2021tesla,satou2021overlayfs}.
-These environments run latency-sensitive transactional stores, including \textit{SQLite} write-ahead logging (WAL)~\cite{jeong2013sqlite,sqlite2026wal} and \texttt{etcd} Raft consensus, alongside third-party telemetry add-ons, configuration writers, and message spools~\cite{zhang2019mobileflash,sandisk2024endurance}.
-To contain resource contention without stranding disk capacity or duplicating base-image page caches across static partitions, container runtimes isolate each service in its own mount namespace and \texttt{cgroup v2} hierarchy~\cite{linux2026cgroupv2,heo2022iocost}.
-Operators rely on kernel I/O controllers to protect foreground tail latency and bound host flash writes (total bytes written, TBW) across co-running containers~\cite{huang2017flashblox,kwon2020dcstore}.
+Managed edge gateways, industrial controllers, and dense container hosts consolidate diverse services onto a shared flash partition~\cite{homeassistant2025recorder,nhtsa2021tesla,satou2021overlayfs}, co-locating latency-sensitive transactional stores (\textit{SQLite} WAL~\cite{jeong2013sqlite,sqlite2026wal}, \texttt{etcd}) with telemetry add-ons, configuration writers, and message spools~\cite{zhang2019mobileflash,sandisk2024endurance}.
+To avoid stranding capacity or duplicating base-image page caches across static partitions, runtimes isolate services via mount namespaces and \texttt{cgroup v2}~\cite{linux2026cgroupv2,heo2022iocost}, relying on kernel I/O controllers to protect tail latency and bound host flash writes (total bytes written, TBW)~\cite{huang2017flashblox,kwon2020dcstore}.
 
 However, logical container boundaries collapse inside the shared filesystem metadata commit engine.
 Crash-consistent application idioms, such as atomic file replacement (\texttt{open}, \texttt{write}, \texttt{fsync}, \texttt{rename}, and directory \texttt{fsync})~\cite{pillai2017ccfs,nightingale2006rethink} and small-file queue spooling, amplify sub-kilobyte logical updates into tens of kilobytes of journal descriptors, allocation bitmaps, directory blocks, and device cache flushes~\cite{lee2015waldio,mohan2017ioamp}.
@@ -21,25 +19,24 @@ Third, userspace syscall interposition (\METAUSER, via \texttt{seccomp\_unotify}
 \subfloat[Saturated DB Throughput.]{\includegraphics[width=0.485\columnwidth]{fig1a.pdf}\label{fig:teaser_a}}%
 \hfill%
 \subfloat[20~Hz Host Flash Writes.]{\includegraphics[width=0.485\columnwidth]{fig1b.pdf}\label{fig:teaser_b}}
-\caption{Shared-metadata interference on physical microSD flash. In (a), saturated 4-tenant \textit{SQLite} collapses under \texttt{io.latency} and calibrated \texttt{blk-iocost}, whereas strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) sustains 512.5~TPS. In (b), intermittent 20~Hz \textit{SQLite} ($n{=}3$, $\pm$95\% CI) suffers 8.14 (unprotected) to 7.92~MiB/s (\texttt{blk-iocost}) of unattributed flash writes that \METAEXT reduces by 87.9\%.}
+\caption{Shared-metadata interference on physical microSD flash ($n{=}3$ interleaved, $\pm$95\% CI). (a) Saturated 4-tenant \textit{SQLite} collapses under \texttt{io.latency} and calibrated \texttt{blk-iocost}, whereas strict-POSIX \METAEXT (\texttt{TailGuard}) sustains 489.3$\pm$35.1~TPS (3.11$\times$). (b) Intermittent 20~Hz \textit{SQLite} leaks 7.92--8.14~MiB/s that \METAEXT cuts by 87.9\%.}
 \label{fig:teaser}
 \end{figure}
 
-Figure~\ref{fig:teaser} quantifies this trilemma on a shared \texttt{ext4} flash volume with cgroup writeback enabled.
-In Figure~\ref{fig:teaser}(a), two background add-on containers running atomic JSON updates and queue spooling collapse saturated \textit{SQLite} throughput to 166.8~TPS (29.79~ms P99).
-Enabling \texttt{io.latency} or Meta's production \texttt{blk-iocost} (even calibrated with flush IOPS accounting) leaves throughput stalled at 168.1 and 170.3~TPS, respectively, because root-cgroup journal commits and flush barriers bypass per-tenant accounting.
-Hard \texttt{io.max} caps recover 363.1~TPS by throttling buffered data pages, yet still leak 7.39~MiB/s under saturation and 3.07~MiB/s under intermittent 20~Hz database load (Figure~\ref{fig:teaser}(b)).
-In contrast, strict-POSIX \METAEXT sustains 512.5~TPS (6.71~ms P99) under saturation and lowers 20~Hz flash writes to 0.98~MiB/s (an 8.30$\times$ reduction over unprotected Linux).
+Figure~\ref{fig:teaser} quantifies this trilemma on a shared \texttt{ext4} flash volume with cgroup writeback enabled ($n{=}3$ interleaved trials).
+In Figure~\ref{fig:teaser}(a), two background add-on containers running atomic JSON updates and queue spooling collapse saturated \textit{SQLite} throughput to 157.4$\pm$15.1~TPS (41.1~ms P99).
+Enabling \texttt{io.latency} or Meta's production \texttt{blk-iocost} (even calibrated with flush IOPS accounting) leaves throughput stalled at 154.7 and 155.7~TPS, respectively, because root-cgroup journal commits and flush barriers bypass per-tenant accounting.
+Hard \texttt{io.max} caps recover 335.1~TPS by throttling buffered data pages, yet still leak 7.29~MiB/s under saturation and 3.07~MiB/s under intermittent 20~Hz database load (Figure~\ref{fig:teaser}(b)).
+In contrast, strict-POSIX \METAEXT sustains 489.3~TPS (7.05~ms P99) under saturation and lowers 20~Hz flash writes to 0.98~MiB/s (an 8.30$\times$ reduction over unprotected Linux).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{1.02}
-\caption{Comparison with Storage Isolation and Journaling Systems (PTI is Per-Tenant Shared-Metadata Isolation, CCA is Cross-Context Async Charging, ZLP is Zero-Lock Pre-Admission across VFS/\texttt{io\_uring}, PWR is Physical Open-Loop TBW Reduction, $\triangle$ denotes partial support, and $^{*}$ denotes multi-writer $G_{\text{coal}}$ or opt-in RPO; 1T strict POSIX writes +8.5\%).}
+\caption{Comparison with Storage Isolation and Journaling Systems (PTI: Per-Tenant Shared-Metadata Isolation; CCA: Cross-Context Async Charging; ZLP: Zero-Lock Pre-Admission across VFS/\texttt{io\_uring}; PWR: Physical Open-Loop TBW Cut; $\triangle$: partial; $^{*}$: multi-writer $G_{\text{coal}}$ or opt-in RPO, 1T POSIX $+$8.5\%).}
 \label{tab:intro_comp}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{1.8pt}
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{llcccc}
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabularx}{\columnwidth}{@{}lXcccc@{}}
 \toprule
 \textbf{System} & \textbf{Mechanism} & \textbf{PTI} & \textbf{CCA} & \textbf{ZLP} & \textbf{PWR} \\
 \midrule
@@ -57,8 +54,7 @@ Split-Level I/O~\cite{yang2015split} & Cross-Layer Cause Tracking & \checkmark &
 \midrule
 \textbf{\METAEXT (Ours)} & \textbf{Pre-Lock + 4-FS \texttt{struct\_ops}} & \checkmark & \checkmark & \checkmark & \checkmark$^{*}$ \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabularx}
 \end{table}
 
 Prior systems address individual dimensions of this problem, as summarized in Table~\ref{tab:intro_comp}.
@@ -78,5 +74,5 @@ This paper makes four contributions:
 \item \textbf{Zero-Lock Pre-Admission (\S\ref{sec:design_preadmit}):} We design a lock-free admission plane across VFS, \texttt{OverlayFS}, \texttt{io\_uring} (via detached soft-timer deferral with zero request-struct bloat), and \texttt{mmap} write faults, bypassing pseudo-filesystems at noise-floor static-branch overhead and verified with zero violations under full lockdep and RCU debugging.
 \item \textbf{Cross-Context Causal Charging (\S\ref{sec:design_charge}):} We propagate container identity across \texttt{ext4}, \texttt{XFS}, \texttt{F2FS}, and \texttt{Btrfs}, including asynchronous \texttt{kworker} writeback and clean-buffer checkpoint home writes, using a zero-bloat metadata tag and a lockless per-device eBPF settlement ring scaling to 64+ cgroups.
 \item \textbf{Programmable Policies \& Two-Tier Write Reduction (\S\ref{sec:design_policies}):} We expose a minimal four-callback \texttt{struct\_ops} interface supporting six hot-swappable policies (\METAEXT, \METAAUTO, \METARPO, \texttt{ElasticFair}, \texttt{AppAware}, and \texttt{SyncShield}) alongside strict-POSIX block-group coalescing and opt-in bounded-RPO ordered flush coalescing.
-\item \textbf{Dual-Architecture Evaluation (\S\ref{sec:eval}):} Across ARM64 flash and 24-thread \texttt{x86\_64} native zero-loop SATA and \DIRECTIO-loop NVMe SSDs, strict-POSIX \METAEXT cuts matched-rate P99 variance 3.3--6.5$\times$, isolates proxy-breaking storms (0-byte \texttt{ZeroXattr} 1.86$\times$, \texttt{AppAware} 241.5$\times$, \texttt{SyncShield} 2.81--3.08$\times$, buffered \texttt{write} \texttt{delalloc} 4.15$\times$, 16-thread bursts 1.91$\times$ without \texttt{pids.max}), lifts \textit{PostgreSQL}~17 3.23$\times$ ($-$76.5\% P99), accelerates all four filesystems (1.37--4.97$\times$ ARM64; 1.58--2.91$\times$ \texttt{x86\_64}), cuts open-loop host writes 24.0--40.5\% (strict POSIX) and 3.73--7.45$\times$ (opt-in 500--1,000~ms \METARPO), and passes 1,000/1,000 + 300/300 mixed crash replays.
+\item \textbf{Dual-Architecture Evaluation (\S\ref{sec:eval}):} Across ARM64 flash and 24-thread \texttt{x86\_64} native zero-loop SATA and \DIRECTIO-loop NVMe SSDs, strict-POSIX \METAEXT cuts matched-rate P99 variance 3.3--6.5$\times$, isolates proxy-breaking storms (\texttt{ZeroXattr} 1.86$\times$, \texttt{AppAware} 241.5$\times$ / 145.7$\times$ post-\texttt{VACUUM}, \texttt{SyncShield} 2.81--3.08$\times$, buffered \texttt{delalloc} 4.15$\times$, 16-thread bursts 1.91$\times$ without \texttt{pids.max}), lifts \textit{PostgreSQL}~17 3.32$\times$ ($-$79.4\% P99, $n{=}5$), accelerates all four FSes (1.37--4.97$\times$ ARM64; 1.58--2.91$\times$ \texttt{x86\_64}), cuts open-loop writes 24.0--40.5\% (POSIX) and 3.73--7.45$\times$ (\METARPO), and passes 1,300/1,300 crash replays.
 \end{itemize}

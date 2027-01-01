@@ -47,6 +47,7 @@
 #define META_CFG_F_RPO_OPTIN		(1U << 1)
 #define META_CFG_F_UNTRUSTED		(1U << 2) /* SyncShield untrusted tenant */
 #define META_CFG_F_CONFIGURED		(1U << 3) /* Explicitly registered tenant */
+#define META_CFG_F_DIR_EXEMPT		(1U << 4) /* AppAware: also match parent_ino (WAL rot / VACUUM) */
 
 /* Magic numbers */
 #define META_BTRFS_SUPER_MAGIC		0x9123683EU

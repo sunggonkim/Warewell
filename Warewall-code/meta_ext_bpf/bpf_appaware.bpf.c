@@ -31,10 +31,15 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 		return 0;
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
-	/* Intra-container WAL/DB fast-path: match (dev_id, ino) when dev_id != 0 to prevent cross-FS inode aliasing */
-	if ((cfg->wal_ino != 0 && mctx->ino == cfg->wal_ino &&
+	/* Intra-container WAL/DB fast-path: match (dev_id, ino) or parent_ino under META_CFG_F_DIR_EXEMPT */
+	__u64 pino = mctx->parent_ino;
+	int dir_exempt = (cfg->flags & META_CFG_F_DIR_EXEMPT) != 0;
+
+	if ((cfg->wal_ino != 0 &&
+	     (mctx->ino == cfg->wal_ino || (dir_exempt && pino == cfg->wal_ino)) &&
 	     (cfg->wal_dev_id == 0 || mctx->dev_id == cfg->wal_dev_id)) ||
-	    (cfg->db_ino != 0 && mctx->ino == cfg->db_ino &&
+	    (cfg->db_ino != 0 &&
+	     (mctx->ino == cfg->db_ino || (dir_exempt && pino == cfg->db_ino)) &&
 	     (cfg->db_dev_id == 0 || mctx->dev_id == cfg->db_dev_id))) {
 		if (gst)
 			gst->last_fg_ns = now;
