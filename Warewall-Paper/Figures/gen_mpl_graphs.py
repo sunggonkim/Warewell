@@ -226,18 +226,18 @@ def build_fig3():
     W, H = 1.62, 1.28
     RECT = [0.29, 0.25, 0.68, 0.70]
 
-    # (a) Fast-Path Overhead (log ns)
+    # (a) Same-Arch Same-Syscall Fast-Path Overhead (ARM64 tmpfs fdatasync, log ns)
     fig = plt.figure(figsize=(W, H))
     ax = fig.add_axes(RECT)
     xs = np.arange(3)
-    vals = [4278, 5889, 95.8]
+    vals = [4278, 5889, 2.31]
     keys = ["user_base", "user_path", "meta"]
     draw_bars(ax, xs, vals, keys, width=0.56)
     ax.set_yscale("log")
     style_bar_axes(
         ax,
-        yticks=[10, 100, 1000, 10000],
-        ylim=(5, 38000),
+        yticks=[1, 10, 100, 1000, 10000],
+        ylim=(0.8, 42000),
         ylabel="Latency (ns, log)",
         xticks=xs,
         xticklabels=["User\n(base)", "User\n(+path)", "meta_ext"],
@@ -247,35 +247,48 @@ def build_fig3():
     ax.tick_params(axis="x", labelsize=6.9)
     ax.get_xticklabels()[2].set_fontweight("bold")
     ax.get_xticklabels()[2].set_color(C_META)
-    ax.text(0, 4278 * 1.22, "4,278", ha="center", va="bottom", fontsize=6.6, color="#1F2937")
-    ax.text(1, 5889 * 1.22, "5,889", ha="center", va="bottom", fontsize=6.6, color="#1F2937")
-    ax.text(2, 95.8 * 1.28, "96 ns\n(noise)", ha="center", va="bottom",
+    ax.text(0, 4278 * 1.28, "4,278", ha="center", va="bottom", fontsize=6.5, color="#1F2937")
+    ax.text(1, 5889 * 1.28, "5,889", ha="center", va="bottom", fontsize=6.5, color="#1F2937")
+    ax.text(2, 2.31 * 1.55, "+2.3 ns\n(net)", ha="center", va="bottom",
             fontsize=6.5, fontweight="bold", color=C_META, linespacing=0.92)
     save_pdf(fig, "fig3a")
 
-    # (b) ext4 Mount Tuning P99
+    # (b) ext4 Mount Tuning P99 (n=3 x 20s interleaved bare-metal RPi 5 microSD)
     fig = plt.figure(figsize=(W, H))
     ax = fig.add_axes(RECT)
     xs = np.arange(4)
-    vals = [32.3, 30.9, 69.4, 71.1]
+    vals = [60.84, 76.96, 70.26, 62.11]
+    raw_trials = [
+        [72.99, 32.91, 76.62],
+        [77.51, 74.60, 78.77],
+        [71.31, 70.35, 69.13],
+        [31.20, 76.97, 78.16],
+    ]
     keys = ["linux", "mnt_wb", "mnt_fc", "mnt_b15"]
     draw_bars(ax, xs, vals, keys, width=0.58)
+    for x, pts in zip(xs, raw_trials):
+        jitter = [-0.11, 0.0, 0.11]
+        ax.scatter([x + j for j in jitter], pts, s=9, color="#FFFFFF",
+                   edgecolor="#111827", linewidth=0.65, zorder=5)
     style_bar_axes(
         ax,
-        yticks=[0, 25, 50, 75],
-        ylim=(0, 90),
+        yticks=[0, 25, 50, 75, 100],
+        ylim=(0, 104),
         ylabel="SQLite P99 (ms)",
         xticks=xs,
         xticklabels=["Def.\n(ord)", "Write-\nback", "Fast-\nCmt", "Batch\n15ms"],
     )
     ax.set_xlim(-0.62, 3.62)
     ax.tick_params(axis="x", labelsize=6.7)
-    ax.axhline(32.3, color="#64748B", linestyle=":", linewidth=0.75, zorder=2)
-    for x, v in zip(xs, vals):
-        bad = v > 60
-        ax.text(x, v + 2.2, f"{v:.1f}", ha="center", va="bottom",
-                fontsize=6.6, fontweight="bold" if bad else "normal",
-                color="#B91C1C" if bad else "#1F2937")
+    ax.axhline(6.77, color="#0F766E", linestyle="--", linewidth=0.85, zorder=4)
+    ax.text(3.52, 9.8, "Solo FG: 6.8", ha="right", va="bottom",
+            fontsize=5.8, fontweight="bold", color="#0F766E",
+            bbox=dict(facecolor="white", edgecolor="#0F766E", linewidth=0.45, pad=0.9, alpha=0.95),
+            zorder=6)
+    for x, v, pts in zip(xs, vals, raw_trials):
+        top = max(v, max(pts))
+        ax.text(x, top + 3.2, f"{v:.1f}", ha="center", va="bottom",
+                fontsize=6.5, fontweight="bold", color="#B91C1C")
     save_pdf(fig, "fig3b")
 
 

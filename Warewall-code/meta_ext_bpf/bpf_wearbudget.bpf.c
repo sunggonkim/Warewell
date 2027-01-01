@@ -51,11 +51,14 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 	    !(mctx->flags & META_FL_RPO_UNSUPPORTED) &&
 	    (cfg->flags & META_CFG_F_RPO_OPTIN) && cfg->rpo_ms > 0) {
 		__u64 rpo_ns = (__u64)cfg->rpo_ms * 1000000ULL;
-		if (st->last_rpo_flush_ns > 0 && now < st->last_rpo_flush_ns + rpo_ns) {
+		__u64 prev_rpo = *(volatile __u64 *)&st->last_rpo_flush_ns;
+		if (prev_rpo > 0 && now < prev_rpo + rpo_ns) {
 			__sync_fetch_and_add(&st->rpo_suppressed, 1);
 			rpo_sup = 1;
-		} else {
-			st->last_rpo_flush_ns = now;
+		} else if (!__sync_bool_compare_and_swap(&st->last_rpo_flush_ns, prev_rpo, now)) {
+			/* Another thread just claimed the periodic flush slot; suppress ours */
+			__sync_fetch_and_add(&st->rpo_suppressed, 1);
+			rpo_sup = 1;
 		}
 	}
 

@@ -1,0 +1,561 @@
+{
+  "meta": {
+    "kernel": "7.4.0-meta_ext-prod+",
+    "uname": "Linux (none) 7.4.0-meta_ext-prod+ #1 SMP PREEMPT Fri Jan  1 21:39:35 KST 2027 aarch64 GNU/Linux",
+    "proc_lockdep": false,
+    "mode": "prod",
+    "timestamp_utc": "1970-01-01T00:00:00Z"
+  },
+  "t1_p0_dir_rpo_and_guards": {
+    "atomicjson_ops": 200,
+    "elapsed_s": 0.411,
+    "rpo_suppressed_atomicjson": 399,
+    "rpo_per_op": 1.995,
+    "rpo_suppressed_unlinked_and_hardlink": 0,
+    "prov_outstanding_bytes": 0,
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "t2_p1_buffered_write_paths": {
+    "pwrite64": {
+      "elapsed_ms": 1001.28,
+      "admit_calls": 43,
+      "delayed_calls": 37
+    },
+    "pwritev_128k_single_iov": {
+      "elapsed_ms": 1000.61,
+      "admit_calls": 39,
+      "delayed_calls": 37
+    },
+    "sendfile": {
+      "elapsed_ms": 601.71,
+      "admit_calls": 37,
+      "delayed_calls": 35
+    },
+    "copy_file_range": {
+      "elapsed_ms": 601.93,
+      "admit_calls": 37,
+      "delayed_calls": 30
+    },
+    "splice": {
+      "elapsed_ms": 1000.6,
+      "admit_calls": 39,
+      "delayed_calls": 37
+    },
+    "appaware_pwrite64_odsync_dir_exempt": {
+      "admit_calls": 26,
+      "delayed_calls": 0,
+      "pass": true
+    },
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "t3_p1_slot_xattr_ss_i1": {
+    "slot_bind_dead_cgid": {
+      "returned_enoent": true,
+      "active_slots_before": 3,
+      "active_slots_after": 3,
+      "pass": true
+    },
+    "xattr_rmdir_reentrancy": {
+      "admit_delta": 75,
+      "lockdep_violations": 0,
+      "pass": true
+    },
+    "syncshield_root_daemon_protect": {
+      "root_10_fsync_ms": 47.42,
+      "root_delays_executed": 0,
+      "untrusted_10_fsync_ms": 240.28,
+      "pass": true
+    },
+    "tx_ring_i1_8thread": {
+      "sum_tenant_committed_bytes": 2330566,
+      "global_total_commit_bytes": 2342912,
+      "participant_drops": 2,
+      "ring_overwrites": 0,
+      "pass": true
+    },
+    "io_uring_p1_fixes": {
+      "buf_write_ms": 1602,
+      "buf_errs": 0,
+      "atfdcwd_ms": 378,
+      "atfdcwd_errs": 0,
+      "fsync8_ms": 1600,
+      "fsync8_errs": 0,
+      "sqpoll_ok": true,
+      "io_uring_deferred_delta": 20,
+      "pass": true
+    },
+    "pass": true
+  },
+  "t4_same_session_equal_rpo": {
+    "trials": 5,
+    "dur_s": 15.0,
+    "summary": {
+      "linux": {
+        "tps": {
+          "n": 5,
+          "mean": 163.134,
+          "sd": 10.709,
+          "ci95": 13.297,
+          "values": [
+            162.77,
+            170.8,
+            175.49,
+            158.5,
+            148.11
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 24.943,
+          "sd": 18.662,
+          "ci95": 23.172,
+          "values": [
+            17.505,
+            13.326,
+            13.228,
+            23.119,
+            57.536
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 51.21,
+          "sd": 2.196,
+          "ci95": 2.727,
+          "values": [
+            51.16,
+            53.05,
+            53.55,
+            50.12,
+            48.17
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 6.788,
+          "sd": 0.269,
+          "ci95": 0.334,
+          "values": [
+            6.782,
+            7.007,
+            7.08,
+            6.658,
+            6.415
+          ]
+        },
+        "rpo_per_op": {
+          "n": 5,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "iomax_w20": {
+        "tps": {
+          "n": 5,
+          "mean": 350.496,
+          "sd": 24.564,
+          "ci95": 30.5,
+          "values": [
+            315.19,
+            337.94,
+            357.46,
+            363.05,
+            378.84
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 11.697,
+          "sd": 0.515,
+          "ci95": 0.639,
+          "values": [
+            12.093,
+            12.303,
+            11.681,
+            11.356,
+            11.05
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 20.016,
+          "sd": 0.123,
+          "ci95": 0.153,
+          "values": [
+            20.11,
+            19.8,
+            20.05,
+            20.06,
+            20.06
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 5.878,
+          "sd": 0.198,
+          "ci95": 0.246,
+          "values": [
+            5.604,
+            5.768,
+            5.931,
+            5.964,
+            6.121
+          ]
+        },
+        "rpo_per_op": {
+          "n": 5,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "iomax_w20_batch500ms": {
+        "tps": {
+          "n": 5,
+          "mean": 420.356,
+          "sd": 22.406,
+          "ci95": 27.821,
+          "values": [
+            411.72,
+            404.51,
+            397.12,
+            442.79,
+            445.64
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 8.493,
+          "sd": 0.474,
+          "ci95": 0.588,
+          "values": [
+            8.402,
+            8.638,
+            9.195,
+            8.329,
+            7.902
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 20.178,
+          "sd": 0.033,
+          "ci95": 0.041,
+          "values": [
+            20.19,
+            20.19,
+            20.12,
+            20.2,
+            20.19
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 5.115,
+          "sd": 0.18,
+          "ci95": 0.223,
+          "values": [
+            5.046,
+            4.989,
+            4.927,
+            5.294,
+            5.318
+          ]
+        },
+        "rpo_per_op": {
+          "n": 5,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "meta_ext_tailguard": {
+        "tps": {
+          "n": 5,
+          "mean": 428.792,
+          "sd": 19.12,
+          "ci95": 23.74,
+          "values": [
+            458.73,
+            424.36,
+            411.66,
+            414.17,
+            435.04
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 7.547,
+          "sd": 0.212,
+          "ci95": 0.263,
+          "values": [
+            7.31,
+            7.449,
+            7.534,
+            7.561,
+            7.883
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 2.896,
+          "sd": 0.026,
+          "ci95": 0.032,
+          "values": [
+            2.9,
+            2.93,
+            2.87,
+            2.91,
+            2.87
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 5.082,
+          "sd": 0.15,
+          "ci95": 0.187,
+          "values": [
+            5.321,
+            5.042,
+            4.958,
+            4.963,
+            5.127
+          ]
+        },
+        "rpo_per_op": {
+          "n": 5,
+          "mean": 0.0,
+          "sd": 0.0,
+          "ci95": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "meta_ext_rpo_500ms": {
+        "tps": {
+          "n": 5,
+          "mean": 436.924,
+          "sd": 23.993,
+          "ci95": 29.791,
+          "values": [
+            470.53,
+            454.24,
+            418.01,
+            422.24,
+            419.6
+          ]
+        },
+        "p99_ms": {
+          "n": 5,
+          "mean": 7.465,
+          "sd": 0.153,
+          "ci95": 0.19,
+          "values": [
+            7.688,
+            7.312,
+            7.337,
+            7.46,
+            7.527
+          ]
+        },
+        "bg_ops_s": {
+          "n": 5,
+          "mean": 7.32,
+          "sd": 0.423,
+          "ci95": 0.525,
+          "values": [
+            7.35,
+            7.74,
+            7.7,
+            7.06,
+            6.75
+          ]
+        },
+        "host_mibs": {
+          "n": 5,
+          "mean": 5.129,
+          "sd": 0.19,
+          "ci95": 0.236,
+          "values": [
+            5.398,
+            5.263,
+            4.983,
+            5.009,
+            4.991
+          ]
+        },
+        "rpo_per_op": {
+          "n": 5,
+          "mean": 1.746,
+          "sd": 0.017,
+          "ci95": 0.021,
+          "values": [
+            1.748,
+            1.758,
+            1.766,
+            1.735,
+            1.725
+          ]
+        }
+      }
+    }
+  },
+  "t5_single_kernel_metrics": {
+    "ablation_b_n3": {
+      "post_entry_15ms": {
+        "tps": {
+          "n": 3,
+          "mean": 96.003,
+          "sd": 10.579,
+          "ci95": 26.279,
+          "values": [
+            93.56,
+            86.86,
+            107.59
+          ]
+        },
+        "p99_ms": {
+          "n": 3,
+          "mean": 48.916,
+          "sd": 21.108,
+          "ci95": 52.436,
+          "values": [
+            59.093,
+            63.007,
+            24.647
+          ]
+        }
+      },
+      "zero_lock_pre_admit": {
+        "tps": {
+          "n": 3,
+          "mean": 381.147,
+          "sd": 22.392,
+          "ci95": 55.625,
+          "values": [
+            366.28,
+            370.26,
+            406.9
+          ]
+        },
+        "p99_ms": {
+          "n": 3,
+          "mean": 7.921,
+          "sd": 0.021,
+          "ci95": 0.052,
+          "values": [
+            7.913,
+            7.945,
+            7.906
+          ]
+        }
+      },
+      "tps_gain": 3.97
+    },
+    "root_cause_1t_posix": {
+      "linux": {
+        "ops": 250,
+        "kib_per_op": 72.06,
+        "commits_settled": 0,
+        "delays_executed": 0
+      },
+      "meta_ext_posix_25hz_coal0": {
+        "ops": 250,
+        "kib_per_op": 72.06,
+        "commits_settled": 500,
+        "delays_executed": 987
+      },
+      "meta_ext_posix_25hz_coal15": {
+        "ops": 250,
+        "kib_per_op": 72.06,
+        "commits_settled": 500,
+        "delays_executed": 988
+      }
+    },
+    "m16_k4_gcoal_ext4": {
+      "linux": {
+        "ops": 800,
+        "elapsed_s": 2.79,
+        "kib_per_op": 36.51,
+        "locality_steered": 0,
+        "rpo_suppressed": 0
+      },
+      "meta_ext_posix_k4_gcoal": {
+        "ops": 800,
+        "elapsed_s": 6.04,
+        "kib_per_op": 37.09,
+        "locality_steered": 800,
+        "rpo_suppressed": 0
+      },
+      "meta_ext_rpo_500ms": {
+        "ops": 800,
+        "elapsed_s": 0.51,
+        "kib_per_op": 4.51,
+        "locality_steered": 800,
+        "rpo_suppressed": 1584
+      }
+    },
+    "arm64_tmpfs_fdatasync_n5x50k": {
+      "stock_ns": {
+        "n": 5,
+        "mean": 274.59,
+        "sd": 1.395,
+        "ci95": 1.732,
+        "values": [
+          276.94,
+          273.451,
+          274.584,
+          273.643,
+          274.334
+        ]
+      },
+      "meta_ext_ns": {
+        "n": 5,
+        "mean": 278.084,
+        "sd": 0.681,
+        "ci95": 0.845,
+        "values": [
+          277.915,
+          278.925,
+          277.42,
+          278.661,
+          277.498
+        ]
+      },
+      "delta_ns": 3.49
+    }
+  },
+  "dmesg_new_splats": 0,
+  "dmesg_splats_tail": [],
+  "lockdep_violations_total": 0,
+  "all_pass": true
+}

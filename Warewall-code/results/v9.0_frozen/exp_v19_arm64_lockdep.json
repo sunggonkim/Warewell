@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "kernel": "7.4.0-meta_ext-lockdep+",
+    "uname": "Linux (none) 7.4.0-meta_ext-lockdep+ #1 SMP PREEMPT Fri Jan  1 21:24:39 KST 2027 aarch64 GNU/Linux",
+    "proc_lockdep": true,
+    "mode": "lockdep",
+    "timestamp_utc": "1970-01-01T00:00:00Z"
+  },
+  "t1_p0_dir_rpo_and_guards": {
+    "atomicjson_ops": 200,
+    "elapsed_s": 0.42,
+    "rpo_suppressed_atomicjson": 399,
+    "rpo_per_op": 1.995,
+    "rpo_suppressed_unlinked_and_hardlink": 0,
+    "prov_outstanding_bytes": 0,
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "t2_p1_buffered_write_paths": {
+    "pwrite64": {
+      "elapsed_ms": 1001.84,
+      "admit_calls": 43,
+      "delayed_calls": 37
+    },
+    "pwritev_128k_single_iov": {
+      "elapsed_ms": 1001.18,
+      "admit_calls": 39,
+      "delayed_calls": 37
+    },
+    "sendfile": {
+      "elapsed_ms": 603.7,
+      "admit_calls": 37,
+      "delayed_calls": 35
+    },
+    "copy_file_range": {
+      "elapsed_ms": 603.94,
+      "admit_calls": 37,
+      "delayed_calls": 35
+    },
+    "splice": {
+      "elapsed_ms": 1001.06,
+      "admit_calls": 39,
+      "delayed_calls": 28
+    },
+    "appaware_pwrite64_odsync_dir_exempt": {
+      "admit_calls": 26,
+      "delayed_calls": 0,
+      "pass": true
+    },
+    "lockdep_violations": 0,
+    "pass": true
+  },
+  "t3_p1_slot_xattr_ss_i1": {
+    "slot_bind_dead_cgid": {
+      "returned_enoent": true,
+      "active_slots_before": 3,
+      "active_slots_after": 3,
+      "pass": true
+    },
+    "xattr_rmdir_reentrancy": {
+      "admit_delta": 75,
+      "lockdep_violations": 0,
+      "pass": true
+    },
+    "syncshield_root_daemon_protect": {
+      "root_10_fsync_ms": 108.53,
+      "root_delays_executed": 0,
+      "untrusted_10_fsync_ms": 242.31,
+      "pass": true
+    },
+    "tx_ring_i1_8thread": {
+      "sum_tenant_committed_bytes": 2211795,
+      "global_total_commit_bytes": 2224128,
+      "participant_drops": 0,
+      "ring_overwrites": 0,
+      "pass": true
+    },
+    "io_uring_p1_fixes": {
+      "buf_write_ms": 1604,
+      "buf_errs": 0,
+      "atfdcwd_ms": 376,
+      "atfdcwd_errs": 0,
+      "fsync8_ms": 1600,
+      "fsync8_errs": 0,
+      "sqpoll_ok": true,
+      "io_uring_deferred_delta": 20,
+      "pass": true
+    },
+    "pass": true
+  },
+  "dmesg_new_splats": 0,
+  "dmesg_splats_tail": [],
+  "lockdep_violations_total": 0,
+  "all_pass": true
+}

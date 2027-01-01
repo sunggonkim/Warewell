@@ -13,6 +13,7 @@ Warewall-code/meta_ext_bpf/meta_ext_ctl
 Warewall-code/meta_ext_bpf/bench_meta_ext
 Warewall-code/scripts/test_v32_uring_mmap
 Warewall-code/scripts/test_uring_async_cancel_v31
+Warewall-code/scripts/test_v19_uring_p1
 
 # LaTeX intermediate build artifacts (keep final main.pdf & Figures/*.pdf!)
 Warewall-Paper/*.aux

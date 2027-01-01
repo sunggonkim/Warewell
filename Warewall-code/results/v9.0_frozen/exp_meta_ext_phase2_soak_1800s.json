@@ -1,0 +1,130 @@
+{
+  "schema_version": "v4.0-phase2-soak-1800s",
+  "kernel": "7.4.0-meta_ext",
+  "duration_s": 1800,
+  "scale64_ring256": {
+    "tx_ring_size": 256,
+    "fsync_ops_s": 6965.8,
+    "ring_overwrites": 6,
+    "participant_drops": 0,
+    "slot_alloc_fail": 0
+  },
+  "total_sqlite_tx": 501686,
+  "mean_tps": 278.71,
+  "min_tps": 256.9,
+  "max_tps": 332.61,
+  "total_nvme_mib": 9965.75,
+  "total_nvme_gib": 9.7322,
+  "ephemeral_cgroups_churned": 3596,
+  "slots_reclaimed_delta": 3630,
+  "slot_alloc_fail_delta": 0,
+  "ring_overwrites": 36,
+  "participant_drops": 0,
+  "lockdep_violations": 0,
+  "slabs_start": {
+    "io_kiocb": {
+      "active_objs": 0,
+      "objsize": 256
+    },
+    "jbd2_journal_head": {
+      "active_objs": 1620,
+      "objsize": 128
+    }
+  },
+  "slabs_end": {
+    "io_kiocb": {
+      "active_objs": 0,
+      "objsize": 256
+    },
+    "jbd2_journal_head": {
+      "active_objs": 1620,
+      "objsize": 128
+    }
+  },
+  "windows": [
+    {
+      "window": 1,
+      "elapsed_min": 5,
+      "tps": 332.61,
+      "p50_ms": 3.048,
+      "p99_ms": 7.126,
+      "tx": 99784,
+      "nvme_mib": 1930.07,
+      "nvme_mibs": 6.43,
+      "ht_tombstones": 726,
+      "slots_reclaimed": 633,
+      "slot_alloc_fail": 0,
+      "lockdep_violations": 0
+    },
+    {
+      "window": 2,
+      "elapsed_min": 10,
+      "tps": 267.68,
+      "p50_ms": 3.284,
+      "p99_ms": 8.04,
+      "tx": 80305,
+      "nvme_mib": 1606.47,
+      "nvme_mibs": 5.35,
+      "ht_tombstones": 1312,
+      "slots_reclaimed": 1232,
+      "slot_alloc_fail": 0,
+      "lockdep_violations": 0
+    },
+    {
+      "window": 3,
+      "elapsed_min": 15,
+      "tps": 272.88,
+      "p50_ms": 3.271,
+      "p99_ms": 7.606,
+      "tx": 81864,
+      "nvme_mib": 1636.7,
+      "nvme_mibs": 5.46,
+      "ht_tombstones": 1904,
+      "slots_reclaimed": 1831,
+      "slot_alloc_fail": 0,
+      "lockdep_violations": 0
+    },
+    {
+      "window": 4,
+      "elapsed_min": 20,
+      "tps": 256.9,
+      "p50_ms": 3.335,
+      "p99_ms": 9.956,
+      "tx": 77071,
+      "nvme_mib": 1552.7,
+      "nvme_mibs": 5.18,
+      "ht_tombstones": 435,
+      "slots_reclaimed": 2430,
+      "slot_alloc_fail": 0,
+      "lockdep_violations": 0
+    },
+    {
+      "window": 5,
+      "elapsed_min": 25,
+      "tps": 270.71,
+      "p50_ms": 3.286,
+      "p99_ms": 7.745,
+      "tx": 81214,
+      "nvme_mib": 1618.99,
+      "nvme_mibs": 5.4,
+      "ht_tombstones": 1034,
+      "slots_reclaimed": 3030,
+      "slot_alloc_fail": 0,
+      "lockdep_violations": 0
+    },
+    {
+      "window": 6,
+      "elapsed_min": 30,
+      "tps": 271.49,
+      "p50_ms": 3.272,
+      "p99_ms": 7.68,
+      "tx": 81448,
+      "nvme_mib": 1620.82,
+      "nvme_mibs": 5.4,
+      "ht_tombstones": 1632,
+      "slots_reclaimed": 3630,
+      "slot_alloc_fail": 0,
+      "lockdep_violations": 0
+    }
+  ]
+}

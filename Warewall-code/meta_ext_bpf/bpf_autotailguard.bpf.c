@@ -71,7 +71,9 @@ __u64 BPF_PROG(autotailguard_admit, const struct meta_admit_ctx *mctx)
 		if (delay_ns > META_MAX_DELAY_NS)
 			delay_ns = META_MAX_DELAY_NS;
 	}
-	if (gcfg && gcfg->coalesce_ns > 0 && mctx->op_class == META_OP_SYNC_BARRIER) {
+	if (gcfg && gcfg->coalesce_ns > 0 &&
+	    (mctx->op_class == META_OP_SYNC_BARRIER ||
+	     ((mctx->flags & META_FL_COW_META) && mctx->op_class == META_OP_RENAME_LINK))) {
 		__u64 fg_grace = gcfg->fg_grace_ns ? gcfg->fg_grace_ns : 250000000ULL;
 		if (gst && gst->last_fg_ns > 0 && now < gst->last_fg_ns + fg_grace) {
 			if (delay_ns < gcfg->coalesce_ns)

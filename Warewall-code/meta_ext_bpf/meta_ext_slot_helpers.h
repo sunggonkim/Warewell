@@ -217,7 +217,7 @@ refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 n
 			credit_tokens_bounded(&st->tokens, add, burst);
 		}
 	}
-	/* Decay/refund stale unreconciled provisional debits on fixed 100 ms epochs */
+	/* Smoothly decay stale unreconciled provisional debits (50% per 100 ms epoch) */
 	__u64 lp = st->last_prov_ns;
 	if (lp > 0 && now > lp + 100000000ULL &&
 	    __sync_val_compare_and_swap(&st->last_prov_ns, lp, now) == lp) {
@@ -227,8 +227,10 @@ refill_tokens(struct meta_tenant_state *st, __u64 rate_bps, __u64 burst, __u64 n
 			__u64 rem = *(volatile __u64 *)&st->prov_outstanding;
 			if (rem == 0)
 				break;
-			if (__sync_val_compare_and_swap(&st->prov_outstanding, rem, 0) == rem) {
-				refunded = rem;
+			__u64 decay = (rem + 1) >> 1;
+			if (__sync_val_compare_and_swap(&st->prov_outstanding,
+							rem, rem - decay) == rem) {
+				refunded = decay;
 				break;
 			}
 		}
@@ -463,6 +465,21 @@ struct tx_settle_ctx {
 	__u64 bg_phys_bytes;
 };
 
+static long tx_sum_cb(__u32 idx, void *data)
+{
+	struct tx_settle_ctx *c = data;
+
+	asm volatile("" : "+r"(idx));
+	idx &= (META_TX_MAX_PARTIC - 1);
+	if (idx >= META_TX_MAX_PARTIC)
+		return 1;
+	__u32 slot = (__u32)c->ts->slots[idx];
+	__u64 d = (__u64)c->ts->dirty[idx];
+	if (slot > 0 && slot < META_MAX_SLOTS && d > 0)
+		c->total_dirty += d;
+	return 0;
+}
+
 static long tx_settle_cb(__u32 idx, void *data)
 {
 	struct tx_settle_ctx *c = data;
@@ -483,7 +500,7 @@ static long tx_settle_cb(__u32 idx, void *data)
 	struct meta_tenant_cfg *cfg = bpf_map_lookup_elem(&tenant_cfg_slots, &slot);
 	__u64 burst = (cfg && cfg->burst_bytes) ? cfg->burst_bytes : 131072ULL;
 
-	__u64 share = (c->phys_bytes > (1ULL << 32) || d > (1ULL << 32))
+	__u64 share = (c->phys_bytes >= (1ULL << 32) || d >= (1ULL << 32))
 		? (((c->phys_bytes >> 12) * d) / ((c->total_dirty >> 12) ? (c->total_dirty >> 12) : 1))
 		: ((c->phys_bytes * d) / c->total_dirty);
 	__sync_fetch_and_add(&st->committed_bytes, share);
@@ -551,10 +568,13 @@ common_charge_commit(__u32 dev_id, __u64 tx_seq, __u64 phys_bytes,
 	struct tx_settle_ctx sctx = {
 		.ts = ts,
 		.phys_bytes = phys_bytes,
-		.total_dirty = ts->total_dirty,
+		.total_dirty = 0,
 		.bg_phys_bytes = 0,
 	};
-	bpf_loop(META_TX_MAX_PARTIC, tx_settle_cb, &sctx, 0);
+	/* Re-sum participant dirty[] after acquiring CLEARING sentinel for exact I1 conservation */
+	bpf_loop(META_TX_MAX_PARTIC, tx_sum_cb, &sctx, 0);
+	if (sctx.total_dirty > 0)
+		bpf_loop(META_TX_MAX_PARTIC, tx_settle_cb, &sctx, 0);
 
 	/* Deduct ONLY background tenant committed bytes from dev_tokens
 	 * with bounded negative floor (-dev_burst), so Prio-0 DB commits never

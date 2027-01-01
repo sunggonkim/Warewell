@@ -85,7 +85,7 @@
 \node[font=\tiny\bfseries, text=telStrong] at (7.48, 0.58) {1 Watchdog F};
 
 \draw[brace] (6.74, 0.39) -- (0.20, 0.39)
-  node[midway, below=1.2pt, font=\tiny, text=darktxt] {\texttt{rpo\_ms} window (9 redundant flushes elided; strict fallback if \texttt{i\_nlink!=1} / cross-dir)};
+  node[midway, below=1.2pt, font=\tiny, text=darktxt] {\texttt{rpo\_ms} window (9 redundant flushes elided; fallback on non-dir \texttt{i\_nlink!=1} / cross-dir)};
 
 \end{tikzpicture}
 \end{document}

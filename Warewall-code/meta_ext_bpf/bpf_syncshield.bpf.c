@@ -21,9 +21,15 @@ SEC("struct_ops/admit")
 __u64 BPF_PROG(syncshield_admit, const struct meta_admit_ctx *mctx)
 {
 	__u16 slot = mctx->cgroup_slot;
-	struct meta_tenant_cfg *cfg = get_tenant_cfg(slot);
+	struct meta_tenant_cfg *cfg;
 	struct meta_tenant_state *st;
 	__u64 now = bpf_ktime_get_ns();
+
+	/* Never throttle root-cgroup host system daemons (sshd, systemd-journald) */
+	if (mctx->cgroup_id <= 1)
+		return 0;
+
+	cfg = get_tenant_cfg(slot);
 
 	if (!cfg) {
 		if ((mctx->flags & META_FL_SYNCFS_GLOBAL) ||

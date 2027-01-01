@@ -94,10 +94,10 @@
 % ===== Band 2: Plane 1 (Pre-Lock Admission + Fast Bypass) (y: 4.66..5.74) =====
 \draw[band, fill=telPale!75, draw=telStrong!75] (0, 4.66) rectangle (12.60, 5.74);
 \node[anchor=north west, font=\footnotesize\bfseries, text=telStrong] at (0.16, 5.70)
-  {Plane 1: Zero-Lock Pre-Admission \normalfont\scriptsize\textcolor{darktxt}{(29 Hooks Strictly Before FS/Journal Locks)}};
+  {Plane 1: Zero-Lock Pre-Admission \normalfont\scriptsize\textcolor{darktxt}{(36 Hooks Strictly Before FS/Journal Locks)}};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 4.76) rectangle (4.35, 5.32);
-\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (26 hooks)\\[-1pt]\fsz{6.1}{7.0} Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Clock};
+\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (33 hooks)\\[-1pt]\fsz{6.1}{7.0} Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Clock};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (4.55, 4.76) rectangle (8.55, 5.32);
 \node[align=center, font=\scriptsize] at (6.55, 5.04) {\textbf{\texttt{io\_uring}} (0~B \texttt{io\_kiocb} bloat)\\[-1pt]\fsz{6.1}{7.0} Detached soft-\texttt{hrtimer} $\to$ Task-Work};

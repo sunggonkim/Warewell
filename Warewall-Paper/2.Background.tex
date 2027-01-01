@@ -57,22 +57,21 @@ Fourth, rate pacing merely stretches operations over time. For open-loop workloa
 \subfloat[Fast-Path Overhead (log).]{\includegraphics[width=0.485\columnwidth]{fig3a.pdf}\label{fig:mot_a}}%
 \hfill%
 \subfloat[\texttt{ext4} Mount Tuning P99.]{\includegraphics[width=0.485\columnwidth]{fig3b.pdf}\label{fig:mot_b}}
-\caption{Why userspace trapping and global mount tuning fail. (a) On the same frozen Linux~7.4.0 kernel, userspace \texttt{seccomp\_unotify} costs 4,278 to 5,889~ns P50 total per call (4,056 to 5,667~ns net over 222~ns untrapped \texttt{tmpfs}) versus noise-floor static-branch bypass for \METAEXT ($+$96~ns mean delta within $\pm$180~ns 95\% CI). (b) Global \texttt{ext4} commit batching (\texttt{min\_batch\_time}) and \texttt{FastCommit} double \textit{SQLite} P99 tail latency.}
+\caption{Why userspace trapping and global mount tuning fail. (a) On ARM64 Linux~7.4.0 \texttt{tmpfs} \texttt{fdatasync}, userspace \texttt{seccomp\_unotify} costs 4,278 to 5,889~ns P50 total (4,056 to 5,667~ns net over 222~ns untrapped) versus $+$2.31~ns net static-branch bypass for \METAEXT (196.9 vs.\ 194.6~ns, $n{=}5{\times}50$k; $+$1.41~ns on \texttt{x86\_64}). (b) Under saturated microSD contention ($n{=}3{\times}20$~s interleaved, raw trials overlaid), every global \texttt{ext4} mount option leaves \textit{SQLite} P99 trapped at 60.8--77.0~ms (9--11$\times$ solo 6.77~ms).}
 \label{fig:motivation}
 \end{figure}
 
 Figure~\ref{fig:motivation} quantifies why neither userspace interposition nor global filesystem mount options can replace a tenant-aware kernel mechanism.
 
 \noindent\textbf{The Userspace IPC Cliff.}
-Figure~\ref{fig:motivation}(a) compares per-call fast-path overhead on ARM64 edge hardware.
-Trapping a \texttt{tmpfs} \texttt{fdatasync} through \texttt{seccomp\_unotify} on Linux~7.4.0 costs 4,278~ns total at P50 (4,056~ns net over 222~ns untrapped), rising to 5,889~ns (5,667~ns net) when resolving \texttt{/proc/pid/fd} paths in userspace to exempt \texttt{tmpfs}.
+Figure~\ref{fig:motivation}(a) compares same-architecture, same-syscall fast-path overhead on ARM64 \texttt{tmpfs} \texttt{fdatasync}.
+Trapping \texttt{tmpfs} \texttt{fdatasync} through \texttt{seccomp\_unotify} on Linux~7.4.0 costs 4,278~ns total at P50 (4,056~ns net over 222~ns untrapped), rising to 5,889~ns (5,667~ns net) when resolving \texttt{/proc/pid/fd} paths in userspace to exempt \texttt{tmpfs}.
 On a 91,000~ops/s \texttt{tmpfs} workload issuing three metadata calls per cycle, a 5.9~$\mu$s trap burns over a full CPU core in IPC overhead alone.
-In contrast, \METAEXT's in-kernel backing-device check bypasses pseudo-filesystems at noise-floor overhead ($+$95.8$\pm$179.5~ns 95\% CI across 5$\times$50k \texttt{open+close} calls, overlapping zero), eliminating the IPC cliff.
+In contrast, \METAEXT's in-kernel backing-device check bypasses \texttt{tmpfs} \texttt{fdatasync} at \textbf{$+$2.31~ns} net overhead on ARM64 (196.9 vs.\ 194.6~ns, 5.08M/s across $n{=}5{\times}50$k calls; $+$95.8$\pm$179.5~ns noise-floor CI on \texttt{open+close}, and $+$1.41~ns on \texttt{x86\_64}), eliminating the IPC cliff by three orders of magnitude.
 
-\noindent\textbf{Global Filesystem Mount Tunables Hurt Tail Latency.}
+\noindent\textbf{Global Filesystem Mount Tunables Leave Tail Latency Unprotected.}
 Operators often attempt to amortize metadata commits using global mount options~\cite{linux2026ext4,shirwadkar2024fastcommit}.
-Figure~\ref{fig:motivation}(b) compares four \texttt{ext4} mount modes over physical flash (\textit{SQLite} co-located with a 60~Hz atomic JSON writer).
-Default \texttt{ext4} (\texttt{data=ordered}) yields 54.88~TPS and 32.32~ms P99 (6.58~MiB/s writes), and \texttt{data=writeback} behaves nearly identically (56.85~TPS, 30.91~ms P99).
-Increasing \texttt{min\_batch\_time} to 15~ms batches commits across \emph{all} tenants indiscriminately, dropping \textit{SQLite} to 50.88~TPS and inflating P99 latency by 2.20$\times$ to 71.15~ms.
-Enabling \texttt{FastCommit}~\cite{shirwadkar2024fastcommit} modestly lifts throughput to 63.77~TPS, yet still inflates P99 by 2.15$\times$ to 69.40~ms because contending add-on \texttt{rename} and directory \texttt{fsync} operations fall back to full commits or serialize behind shared fast-commit queues.
+Figure~\ref{fig:motivation}(b) compares four \texttt{ext4} mount modes across $n{=}3{\times}20$~s interleaved trials on physical microSD (\textit{SQLite} co-located with saturated atomic JSON and queue-spool add-ons).
+Default \texttt{ext4} (\texttt{data=ordered}) collapses to 42.6$\pm$7.2~TPS and 60.8~ms mean P99 (60.4~bg/s, 4.25~MiB/s); \texttt{data=writeback} (40.8$\pm$2.4~TPS, 77.0$\pm$5.3~ms P99) and \texttt{min\_batch\_time=15~ms} (42.2$\pm$6.9~TPS, 62.1~ms P99) fail to isolate foreground tail latency.
+Enabling \texttt{FastCommit}~\cite{shirwadkar2024fastcommit} lifts throughput modestly to 62.3$\pm$3.5~TPS, yet accelerates the noisy neighbor by $+$57.6\% (95.1$\pm$3.5 vs.\ 60.4~bg/s) as well, trapping \textit{SQLite} P99 at \textbf{70.3$\pm$2.7~ms} (10.4$\times$ solo 6.77~ms) with host writes unchanged (4.04 vs.\ 4.25~MiB/s).
 Thus, resolving the trilemma requires tenant-selective pre-lock admission coupled with cross-context kernel charging.

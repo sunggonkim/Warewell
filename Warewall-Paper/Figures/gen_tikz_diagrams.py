@@ -157,7 +157,7 @@ DIAGRAMS["fig2b_inversion"] = r"""
 \draw[cell, fill=bluFill] (1.18, 0.60) rectangle (1.94, 1.04);
 \node[font=\tiny] at (1.56, 0.82) {WAL};
 \draw[cell, fill=redPale, draw=redStrong] (1.94, 0.60) rectangle (4.62, 1.04);
-\node[font=\fsz{6.5}{7.5}\bfseries, text=redStrong] at (3.28, 0.82) {STALLED (23$\times$ slower)};
+\node[font=\fsz{6.5}{7.5}\bfseries, text=redStrong] at (3.28, 0.82) {STALLED (4.0$\times$ slower)};
 \draw[cell, fill=bluFill] (4.62, 0.60) rectangle (5.42, 1.04);
 \node[font=\tiny] at (5.02, 0.82) {Done};
 
@@ -265,10 +265,10 @@ DIAGRAMS["fig4_overall_arch"] = r"""
 % ===== Band 2: Plane 1 (Pre-Lock Admission + Fast Bypass) (y: 4.66..5.74) =====
 \draw[band, fill=telPale!75, draw=telStrong!75] (0, 4.66) rectangle (12.60, 5.74);
 \node[anchor=north west, font=\footnotesize\bfseries, text=telStrong] at (0.16, 5.70)
-  {Plane 1: Zero-Lock Pre-Admission \normalfont\scriptsize\textcolor{darktxt}{(29 Hooks Strictly Before FS/Journal Locks)}};
+  {Plane 1: Zero-Lock Pre-Admission \normalfont\scriptsize\textcolor{darktxt}{(36 Hooks Strictly Before FS/Journal Locks)}};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 4.76) rectangle (4.35, 5.32);
-\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (26 hooks)\\[-1pt]\fsz{6.1}{7.0} Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Clock};
+\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (33 hooks)\\[-1pt]\fsz{6.1}{7.0} Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Clock};
 
 \draw[fill=white, draw=black!65, line width=0.45pt] (4.55, 4.76) rectangle (8.55, 5.32);
 \node[align=center, font=\scriptsize] at (6.55, 5.04) {\textbf{\texttt{io\_uring}} (0~B \texttt{io\_kiocb} bloat)\\[-1pt]\fsz{6.1}{7.0} Detached soft-\texttt{hrtimer} $\to$ Task-Work};
@@ -639,7 +639,7 @@ DIAGRAMS["fig7b_rpo"] = r"""
 \node[font=\tiny\bfseries, text=telStrong] at (7.48, 0.58) {1 Watchdog F};
 
 \draw[brace] (6.74, 0.39) -- (0.20, 0.39)
-  node[midway, below=1.2pt, font=\tiny, text=darktxt] {\texttt{rpo\_ms} window (9 redundant flushes elided; strict fallback if \texttt{i\_nlink!=1} / cross-dir)};
+  node[midway, below=1.2pt, font=\tiny, text=darktxt] {\texttt{rpo\_ms} window (9 redundant flushes elided; fallback on non-dir \texttt{i\_nlink!=1} / cross-dir)};
 """
 
 
