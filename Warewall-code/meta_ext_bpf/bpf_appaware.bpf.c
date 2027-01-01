@@ -7,6 +7,7 @@
  * Impossible to express with static cgroup v2 io.max/io.latency knobs.
  */
 #include "vmlinux.h"
+#include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 #include "meta_ext_slot_helpers.h"
@@ -32,7 +33,7 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 	__sync_fetch_and_add(&st->admit_calls, 1);
 
 	/* Intra-container WAL/DB fast-path: match (dev_id, ino) or parent_ino under META_CFG_F_DIR_EXEMPT */
-	__u64 pino = mctx->parent_ino;
+	__u64 pino = bpf_core_field_exists(mctx->parent_ino) ? mctx->parent_ino : 0;
 	int dir_exempt = (cfg->flags & META_CFG_F_DIR_EXEMPT) != 0;
 
 	if ((cfg->wal_ino != 0 &&
@@ -55,8 +56,10 @@ __u64 BPF_PROG(appaware_admit, const struct meta_admit_ctx *mctx)
 	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : 131072ULL;
 	refill_tokens(st, eff_rate, burst, now);
 
-	__u64 prov = calc_provisional(mctx);
-	debit_provisional(st, prov, burst, now);
+	if (!(mctx->flags & META_FL_BUFFERED_DELALLOC)) {
+		__u64 prov = calc_provisional(mctx);
+		debit_provisional(st, prov, burst, now);
+	}
 
 	__u64 delay_ns = 0;
 	__s64 tok = *(volatile __s64 *)&st->tokens;

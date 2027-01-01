@@ -12,5 +12,5 @@ At $M{\ge}4$, pre-lock pacing merges updates, and $K$-group sharded $G_{\text{co
 
 \noindent\textbf{Four-FS Depth, Maintenance, and Hardware Scope.}
 All four FSes implement zero-lock pre-admission, commit charging, and \texttt{kworker} \texttt{delalloc} propagation (\texttt{meta\_ext\_wb\_enter()}), while \texttt{ext4}/\texttt{jbd2} (350~LOC) adds checkpoint home-WB, $G_{\text{coal}}$, and opt-in RPO (\texttt{Btrfs} delayed-ref P99 remains future work).
-Exposing 29 zero-lock points across four FSes takes 2,889~LOC (51 files)---larger than \texttt{cache\_ext}'s $\approx$200~LOC---making \METAEXT a specialized storage-isolation architecture.
+Exposing 29 zero-lock points across four FSes takes 2,882~LOC (51 files)---larger than \texttt{cache\_ext}'s $\approx$200~LOC---making \METAEXT a specialized storage-isolation architecture.
 \texttt{AppAware}'s lockless \texttt{parent\_ino} bypass (\texttt{DIR\_EXEMPT}) handles dynamic \textit{SQLite} \texttt{VACUUM} and \texttt{pg\_wal} rotation with 0~B bloat; 128-core raw NVMe, SMART/FTL WAF telemetry, and BPF kfunc/\texttt{ioctl} \texttt{slot\_bind} remain future work.

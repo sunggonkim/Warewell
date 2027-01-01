@@ -1,18 +1,18 @@
-# Exclude private reference paper archives, slides, kernel build tree, and scratch pilot tests
+# Exclude private reference paper archives, slides, and Linux kernel build tree
 *.zip
 *.pptx
-pilots/
 linux-meta-ext/
 
 # Compiled binaries & temporary experiment outputs
 Warewall-code/bin/
 Warewall-code/results/_tmp*
-Warewall-code/bpf/*.o
-Warewall-code/bpf/vmlinux.h
+Warewall-code/results/v9.0_frozen/_tmp*
 Warewall-code/meta_ext_bpf/*.o
 Warewall-code/meta_ext_bpf/vmlinux.h
 Warewall-code/meta_ext_bpf/meta_ext_ctl
 Warewall-code/meta_ext_bpf/bench_meta_ext
+Warewall-code/scripts/test_v32_uring_mmap
+Warewall-code/scripts/test_uring_async_cancel_v31
 
 # LaTeX intermediate build artifacts (keep final main.pdf & Figures/*.pdf!)
 Warewall-Paper/*.aux
@@ -20,9 +20,8 @@ Warewall-Paper/*.bbl
 Warewall-Paper/*.blg
 Warewall-Paper/*.log
 Warewall-Paper/*.out
-Warewall-Paper/Figures/src/*.aux
-Warewall-Paper/Figures/src/*.log
-Warewall-Paper/Figures/src/*.pdf
+Warewall-Paper/Figures/*.aux
+Warewall-Paper/Figures/*.log
 
 __pycache__/
 *.pyc

@@ -2170,10 +2170,10 @@ index 75bc56109..92713b2a4 100644
  	 * NOTE: We *cannot* combine this with b_modified into a bitfield
 diff --git a/include/linux/meta_ext.h b/include/linux/meta_ext.h
 new file mode 100644
-index 000000000..c5ecafecd
+index 000000000..c353e5f4a
 --- /dev/null
 +++ b/include/linux/meta_ext.h
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,394 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * include/linux/meta_ext.h — Extensible Cross-Context Storage Metadata Isolation
@@ -2512,16 +2512,8 @@ index 000000000..c5ecafecd
 +static inline u64 meta_ext_wb_enter(struct writeback_control *wbc) { return 0; }
 +static inline void meta_ext_wb_exit(u64 prev_cgid) {}
 +static inline u64 meta_ext_dentry_parent_ino(struct dentry *dentry) { return 0; }
-+static inline int __meta_ext_pre_admit_query_cgid(struct super_block *sb, u64 cgid,
-+						  u32 op_class, u32 flags, u64 ino,
-+						  u64 hint_bytes,
-+						  struct meta_admit_verdict *v_out)
-+{
-+	if (v_out)
-+		memset(v_out, 0, sizeof(*v_out));
-+	return 0;
-+}
 +static inline void __meta_ext_pre_admit_sleep(u64 delay_ns) {}
++static inline void __meta_ext_pre_admit_sleep_slot(u16 slot, u64 delay_ns) {}
 +
 +static inline bool meta_ext_enabled(void) { return false; }
 +static inline dev_t meta_ext_backing_dev(struct super_block *sb)
@@ -2538,6 +2530,7 @@ index 000000000..c5ecafecd
 +static inline void meta_ext_slot_free_cgid(u64 cgid) {}
 +static inline void meta_ext_admit_enter(void) {}
 +static inline void meta_ext_admit_exit(void) {}
++static inline void __meta_ext_count_tmpfs_bypass(void) {}
 +static inline void __meta_ext_count_locality(void) {}
 +static inline void __meta_ext_count_rpo_suppress(void) {}
 +static inline void __meta_ext_count_io_uring_defer(void) {}

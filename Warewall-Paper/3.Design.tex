@@ -225,7 +225,7 @@ __u64 BPF_PROG(tailguard_admit,
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 743~LOC of Common ABI and Lockless Slot/Ring Helpers)}
+\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 740~LOC of Common ABI and Lockless Slot/Ring Helpers)}
 \label{tab:policies}
 \centering
 \scriptsize
@@ -238,7 +238,7 @@ __u64 BPF_PROG(tailguard_admit,
 \textbf{\METAAUTO} (\texttt{AutoTail}) & 156 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} (POSIX/RPO) & 144 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
 \texttt{ElasticFair} & 108 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
-\texttt{AppAware} & 118 & Intra-container \texttt{(dev, ino)} and dynamic directory \texttt{parent\_ino} bypass (\texttt{DIR\_EXEMPT}, 48~B, 0~B bloat) surviving \texttt{VACUUM}/\texttt{pg\_wal} rotation. \\
+\texttt{AppAware} & 121 & Intra-container \texttt{(dev, ino)} and dynamic directory \texttt{parent\_ino} bypass (\texttt{DIR\_EXEMPT}, 48~B, 0~B bloat) surviving \texttt{VACUUM}/\texttt{pg\_wal} rotation. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
 \end{tabularx}
@@ -285,7 +285,7 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Implementation Breakdown of \METAEXT (2,889 Kernel LOC)}
+\caption{Implementation Breakdown of \METAEXT (2,882 Kernel LOC)}
 \label{tab:loc}
 \centering
 \scriptsize
@@ -294,15 +294,15 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \toprule
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \midrule
-Core \texttt{struct\_ops} & Core registry, slot table, virtual pacing clock, cgroup/sb hooks & 1,384 \\
+Core \texttt{struct\_ops} & Core registry, slot table, virtual pacing clock, cgroup/sb hooks & 1,377 \\
 Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 938 \\
 \texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 350 \\
 \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (2), \texttt{F2FS} (6), \texttt{Btrfs} (7) adapters & 217 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 49 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,889} \\
-BPF \& Control CLI & Shared ABI/helpers (743), 6 policies (742), \texttt{libbpf} CLI (357) & 1,842 \\
+\textbf{Kernel Total} & \textbf{2 new + 49 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,882} \\
+BPF \& Control CLI & Shared ABI/helpers (740), 6 policies (745), \texttt{libbpf} CLI (357) & 1,842 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:loc} summarizes our 2,889-LOC implementation (34 deleted across 51 files, 0\% SLUB bloat, 18 per-CPU \texttt{sysfs} counters), compiled with \texttt{clang}~19 against kernel BTF and attached atomically via a 357-LOC \texttt{libbpf} CLI; we also evaluate a 3,439-LOC stock-kernel userspace baseline (\METAUSER) using \texttt{seccomp\_unotify} and \texttt{jbd2} tracepoints.
+Table~\ref{tab:loc} summarizes our 2,882-LOC implementation (34 deleted across 51 files, 0\% SLUB bloat, 18 per-CPU \texttt{sysfs} counters), compiled with \texttt{clang}~19 against kernel BTF and attached atomically via a 357-LOC \texttt{libbpf} CLI; we also evaluate a 3,439-LOC stock-kernel userspace baseline (\METAUSER) using \texttt{seccomp\_unotify} and \texttt{jbd2} tracepoints.

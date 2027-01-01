@@ -49,9 +49,6 @@
 #define META_CFG_F_CONFIGURED		(1U << 3) /* Explicitly registered tenant */
 #define META_CFG_F_DIR_EXEMPT		(1U << 4) /* AppAware: also match parent_ino (WAL rot / VACUUM) */
 
-/* Magic numbers */
-#define META_BTRFS_SUPER_MAGIC		0x9123683EU
-
 /* Ablation modes in meta_global_cfg.ablation_mode */
 #define META_ABL_FULL			0
 #define META_ABL_PROV_ONLY		1	/* Ignore charge_dirty & charge_commit */

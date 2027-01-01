@@ -195,7 +195,6 @@ static int run_iouring(const char *dir, int ops, int inflight)
 	uint32_t *sq_array = (uint32_t *)((char *)sq_ptr + p.sq_off.array);
 	uint32_t *cq_head = (uint32_t *)((char *)sq_ptr + p.cq_off.head);
 	uint32_t *cq_tail = (uint32_t *)((char *)sq_ptr + p.cq_off.tail);
-	uint32_t *cq_mask = (uint32_t *)((char *)sq_ptr + p.cq_off.ring_mask);
 
 	mkdir(dir, 0755);
 	char path[512];
