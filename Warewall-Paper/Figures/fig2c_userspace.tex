@@ -1,0 +1,98 @@
+\documentclass[tikz,border=1.5pt]{standalone}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,patterns,calc,decorations.pathreplacing}
+\pdfsuppressptexinfo=15
+
+\definecolor{bandbg}{HTML}{F4F5F7}
+\definecolor{bandbd}{HTML}{6B7280}
+\definecolor{cellgray}{HTML}{E5E7EB}
+\definecolor{darktxt}{HTML}{111827}
+\definecolor{mutetxt}{HTML}{4B5563}
+
+\definecolor{oraStrong}{HTML}{C84B11}
+\definecolor{oraFill}{HTML}{F49D6E}
+\definecolor{oraPale}{HTML}{FDECE2}
+
+\definecolor{bluStrong}{HTML}{1E3A8A}
+\definecolor{bluFill}{HTML}{C8DCF4}
+\definecolor{bluPale}{HTML}{EDF4FC}
+
+\definecolor{telStrong}{HTML}{0F766E}
+\definecolor{telFill}{HTML}{BFE6DC}
+\definecolor{telPale}{HTML}{EBF8F4}
+
+\definecolor{redStrong}{HTML}{B91C1C}
+\definecolor{redFill}{HTML}{F8C9C9}
+\definecolor{redPale}{HTML}{FEF2F2}
+
+\newcommand{\stepb}[1]{\ding{\numexpr181+#1\relax}}
+\newcommand{\stepo}[1]{\textcolor{oraStrong}{\ding{\numexpr181+#1\relax}}}
+\newcommand{\badx}{\textcolor{redStrong}{\textbf{\ding{55}}}}
+\newcommand{\fsz}[2]{\fontsize{#1}{#2}\selectfont}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  band/.style={draw=bandbd, fill=bandbg, line width=0.5pt},
+  cell/.style={draw=black!75, line width=0.45pt},
+  arr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.7pt, draw=black!85},
+  oarr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.05pt, draw=oraStrong},
+  barr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.0pt, draw=bluStrong},
+  rarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=redStrong},
+  tarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=telStrong},
+  brace/.style={decorate, decoration={brace, amplitude=2.8pt}, line width=0.55pt, draw=black!75},
+]
+
+\useasboundingbox (0,0) rectangle (5.65, 3.70);
+
+\draw[band, fill=white] (0.04, 2.52) rectangle (5.61, 3.66);
+\draw[band] (0.04, 0.86) rectangle (5.61, 2.52);
+\draw[band, fill=cellgray!55] (0.04, 0.04) rectangle (5.61, 0.86);
+
+\node[anchor=north west, font=\scriptsize\bfseries, text=mutetxt] at (0.10, 3.62) {User};
+\node[anchor=north west, font=\scriptsize\bfseries, text=mutetxt] at (0.10, 2.48) {Kernel};
+\node[anchor=north west, font=\scriptsize\bfseries, text=mutetxt] at (0.10, 0.82) {Flash};
+
+% Userspace supervisor
+\draw[cell, fill=redPale, draw=redStrong] (1.02, 2.88) rectangle (2.82, 3.48);
+\node[align=center, font=\scriptsize] at (1.92, 3.18) {\textbf{Supervisor}\\[-1pt]\tiny \stepb{3}\;\badx\;4.3--5.9~$\mu$s IPC};
+
+% tmpfs path cleanly clear of "Kernel" label!
+\draw[cell, fill=bluFill] (1.08, 1.66) rectangle (2.76, 2.18);
+\node[align=center, font=\scriptsize] at (1.92, 1.92) {\texttt{tmpfs} (91k/s)\\[-1pt]\tiny \texttt{seccomp\_unotify}};
+\draw[rarr] (1.58, 2.18) -- (1.58, 2.88);
+\draw[rarr] (2.26, 2.88) -- (2.26, 2.18);
+
+% io_uring ring buffer
+\draw[cell, fill=oraPale, draw=oraStrong] (3.04, 2.88) rectangle (4.30, 3.48);
+\node[font=\tiny\bfseries, anchor=north] at (3.67, 3.46) {\texttt{io\_uring} SQ};
+\foreach \x in {3.13, 3.40, 3.67, 3.94} {
+  \draw[cell, fill=oraFill] (\x, 2.96) rectangle (\x+0.23, 3.18);
+}
+\draw[rarr] (3.67, 2.88) -- (3.67, 1.56);
+\node[font=\tiny\bfseries, text=redStrong, fill=bandbg, inner sep=0.8pt] at (3.67, 2.20) {\badx\;No Trap};
+
+% kworker
+\draw[cell, fill=telFill] (4.46, 1.66) rectangle (5.50, 2.28);
+\node[align=center, font=\tiny] at (4.98, 1.97) {\textbf{\texttt{kworker}}\\[-1pt]\texttt{delalloc}\\[-1pt]\badx\;Unseen};
+\draw[rarr] (4.98, 1.66) -- (4.98, 0.86);
+
+% Shared FS Commit Engine
+\draw[cell, fill=white] (2.98, 0.98) rectangle (4.34, 1.56);
+\node[align=center, font=\tiny] at (3.66, 1.27) {Shared FS\\[-1pt]Commit Engine};
+\draw[rarr] (3.66, 0.98) -- (3.66, 0.86);
+
+% Bottom flash strip
+\foreach \x in {1.06, 1.44, 1.82, 2.20} {
+  \draw[cell, fill=oraFill] (\x, 0.20) rectangle (\x+0.34, 0.46);
+}
+\node[font=\scriptsize, anchor=west] at (2.64, 0.39) {\textcolor{redStrong}{\textbf{No Wear Cut:}} 80.4~KiB/op};
+\node[font=\tiny, text=mutetxt, anchor=west] at (2.64, 0.18) {Open-loop flushes still hit flash};
+
+\end{tikzpicture}
+\end{document}

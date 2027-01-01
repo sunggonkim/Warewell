@@ -17,8 +17,11 @@ Third, userspace syscall interposition (\METAUSER, via \texttt{seccomp\_unotify}
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.86\columnwidth]{fig1_teaser.pdf}
-\caption{Shared-metadata interference on physical microSD flash. In (a), saturated 4-tenant \textit{SQLite} collapses under \texttt{io.latency} and calibrated \texttt{blk-iocost}, whereas strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) sustains 512.5~TPS. In (b), intermittent 20~Hz \textit{SQLite} ($n=3$) suffers 8.14 (unprotected) to 7.92~MiB/s (\texttt{blk-iocost}) of unattributed flash writes that \METAEXT reduces by 87.9\%.}
+\includegraphics[width=0.98\columnwidth]{fig1_legend.pdf}\\[2pt]
+\subfloat[Saturated DB Throughput.]{\includegraphics[width=0.485\columnwidth]{fig1a.pdf}\label{fig:teaser_a}}%
+\hfill%
+\subfloat[20~Hz Host Flash Writes.]{\includegraphics[width=0.485\columnwidth]{fig1b.pdf}\label{fig:teaser_b}}
+\caption{Shared-metadata interference on physical microSD flash. In (a), saturated 4-tenant \textit{SQLite} collapses under \texttt{io.latency} and calibrated \texttt{blk-iocost}, whereas strict-POSIX \METAEXT (\texttt{TailGuard}, \texttt{rpo\_ms=0}) sustains 512.5~TPS. In (b), intermittent 20~Hz \textit{SQLite} ($n{=}3$, $\pm$95\% CI) suffers 8.14 (unprotected) to 7.92~MiB/s (\texttt{blk-iocost}) of unattributed flash writes that \METAEXT reduces by 87.9\%.}
 \label{fig:teaser}
 \end{figure}
 

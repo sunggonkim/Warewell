@@ -1,86 +1,213 @@
-\documentclass[tikz,border=5pt]{standalone}
-\usepackage{helvet}
-\renewcommand{\familydefault}{\sfdefault}
+\documentclass[tikz,border=1.5pt]{standalone}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
 \usepackage{pifont}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,patterns,calc,decorations.pathreplacing}
+\pdfsuppressptexinfo=15
 
-\definecolor{bandgray}{HTML}{F8FAFC}
-\definecolor{bordergray}{HTML}{94A3B8}
-\definecolor{metaorange}{HTML}{E05A1E}
-\definecolor{metapeach}{HTML}{FFF1EB}
-\definecolor{metatan}{HTML}{FDE2D4}
-\definecolor{privblue}{HTML}{DBEAFE}
-\definecolor{deepblue}{HTML}{1E3A8A}
-\definecolor{fsbg}{HTML}{ECFDF5}
-\definecolor{fsborder}{HTML}{059669}
+\definecolor{bandbg}{HTML}{F4F5F7}
+\definecolor{bandbd}{HTML}{6B7280}
+\definecolor{cellgray}{HTML}{E5E7EB}
+\definecolor{darktxt}{HTML}{111827}
+\definecolor{mutetxt}{HTML}{4B5563}
 
-\newcommand{\stepnum}[1]{\tikz[baseline=(char.base)]{\node[shape=circle,fill=metaorange,text=white,inner sep=1.2pt,font=\scriptsize\bfseries] (char) {#1};}}
+\definecolor{oraStrong}{HTML}{C84B11}
+\definecolor{oraFill}{HTML}{F49D6E}
+\definecolor{oraPale}{HTML}{FDECE2}
+
+\definecolor{bluStrong}{HTML}{1E3A8A}
+\definecolor{bluFill}{HTML}{C8DCF4}
+\definecolor{bluPale}{HTML}{EDF4FC}
+
+\definecolor{telStrong}{HTML}{0F766E}
+\definecolor{telFill}{HTML}{BFE6DC}
+\definecolor{telPale}{HTML}{EBF8F4}
+
+\definecolor{redStrong}{HTML}{B91C1C}
+\definecolor{redFill}{HTML}{F8C9C9}
+\definecolor{redPale}{HTML}{FEF2F2}
+
+\newcommand{\stepb}[1]{\ding{\numexpr181+#1\relax}}
+\newcommand{\stepo}[1]{\textcolor{oraStrong}{\ding{\numexpr181+#1\relax}}}
+\newcommand{\badx}{\textcolor{redStrong}{\textbf{\ding{55}}}}
+\newcommand{\fsz}[2]{\fontsize{#1}{#2}\selectfont}
 
 \begin{document}
 \begin{tikzpicture}[
   font=\footnotesize,
-  band/.style={draw=bordergray, fill=bandgray, rounded corners=3pt, line width=0.65pt},
-  box/.style={draw=black!65, fill=white, rounded corners=2pt, align=center, inner sep=4pt, line width=0.6pt},
-  mbox/.style={box, fill=metapeach, draw=metaorange, line width=0.85pt},
-  fbox/.style={box, fill=fsbg, draw=fsborder, line width=0.7pt},
-  oarr/.style={-{Stealth[length=4.5pt]}, line width=1.15pt, draw=metaorange},
-  barr/.style={-{Stealth[length=4.5pt]}, line width=1.0pt, draw=deepblue}
+  band/.style={draw=bandbd, fill=bandbg, line width=0.5pt},
+  cell/.style={draw=black!75, line width=0.45pt},
+  arr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.7pt, draw=black!85},
+  oarr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.05pt, draw=oraStrong},
+  barr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.0pt, draw=bluStrong},
+  rarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=redStrong},
+  tarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=telStrong},
+  brace/.style={decorate, decoration={brace, amplitude=2.8pt}, line width=0.55pt, draw=black!75},
 ]
 
-% ===== Band 1: Container Tenants (Running Example) =====
-\draw[band] (0, 6.10) rectangle (16.4, 7.70);
-\node[font=\footnotesize\bfseries, text=black!75, anchor=north west] at (0.2, 7.62) {Container Tenants (\texttt{cgroup v2}) \normalfont\scriptsize--- Running Example: Priority-0 DB vs.\ Noisy Add-on};
+\useasboundingbox (0, -0.46) rectangle (16.90, 7.62);
 
-\node[box, fill=privblue, draw=deepblue!70, minimum width=3.4cm] (t0) at (2.2, 6.73) {\textbf{Priority-0 DB}\\\scriptsize \textit{SQLite} 4 KiB WAL $\to$ 0 delay};
-\node[box, fill=privblue, draw=deepblue!70, minimum width=3.7cm] (t1) at (6.25, 6.73) {\textbf{Background Add-on}\\\scriptsize 1 KiB JSON $\to$ 40 KiB Journal};
-\node[box, fill=privblue, draw=deepblue!70, minimum width=3.3cm] (t2) at (10.25, 6.73) {\textbf{Async Ring / \texttt{mmap}}\\\scriptsize \texttt{io\_uring} SQEs / Shared VM};
-\node[box, fill=white, draw=black!50, minimum width=3.2cm] (t3) at (14.25, 6.73) {\textbf{Pseudo-FS Calls}\\\scriptsize \texttt{tmpfs} / \texttt{procfs} / pipes};
+% ===== Band 1: Container Tenants (y: 6.16..7.58) =====
+\draw[band] (0, 6.16) rectangle (16.90, 7.58);
+\node[anchor=north west, font=\footnotesize\bfseries] at (0.16, 7.53) {Container Tenants (\texttt{cgroup v2})};
 
-% ===== Band 2: Plane 1 - Pre-Lock Admission =====
-\draw[band, fill=metapeach!65, draw=metaorange!75] (0, 4.35) rectangle (16.4, 5.70);
-\node[mbox, fill=white, minimum width=11.5cm] (admit) at (5.95, 5.03) {\textbf{Plane 1: Zero-Lock Pre-Admission} (Executed Before Any Filesystem or Journal Lock)\\
-\scriptsize VFS / \texttt{OverlayFS} Entry (Killable Sleep) $\;\cdot\;$ \texttt{io\_uring} (Detached Soft-Timer) $\;\cdot\;$ \texttt{mmap} (Lock-Free Fault Retry)};
+% T0: Priority-0 DB
+\draw[fill=white, draw=black!65, line width=0.5pt] (0.20, 6.26) rectangle (3.95, 7.16);
+\node[anchor=north west, font=\scriptsize\bfseries, text=bluStrong] at (0.30, 7.13) {Priority-0 DB (\textit{SQLite})};
+\draw[cell, fill=bluFill] (0.32, 6.36) rectangle (1.34, 6.66);
+\node[font=\tiny] at (0.83, 6.51) {4~KiB WAL};
+\node[font=\scriptsize, anchor=west, text=bluStrong] at (1.46, 6.51) {$\to$ \textbf{0 delay}};
 
-\node[box, fill=white, draw=deepblue, line width=0.8pt, minimum width=3.95cm] (bypass) at (14.20, 5.03) {\textbf{In-Register Fast Bypass}\\\scriptsize Non-block mounts (noise floor)};
+% T1: Noisy Background Add-on
+\draw[fill=white, draw=black!65, line width=0.5pt] (4.25, 6.26) rectangle (8.45, 7.16);
+\node[anchor=north west, font=\scriptsize\bfseries, text=oraStrong] at (4.35, 7.13) {Background Add-on (Capped)};
+\draw[cell, fill=oraFill] (4.38, 6.36) rectangle (5.16, 6.66);
+\node[font=\tiny] at (4.77, 6.51) {1~KiB};
+\node[font=\scriptsize] at (5.42, 6.51) {$\Rightarrow$};
+\foreach \x in {5.68, 6.08, 6.48, 6.88} {
+  \draw[cell, fill=oraFill] (\x, 6.36) rectangle (\x+0.36, 6.66);
+}
+\draw[cell, fill=redFill] (7.28, 6.36) rectangle (8.32, 6.66);
+\node[font=\tiny\bfseries, text=redStrong] at (7.80, 6.51) {40~KiB JBD};
 
-% ===== Band 3: Plane 3 - Programmable BPF struct_ops =====
-\node[mbox, fill=metatan!75, minimum width=16.0cm] (bpf) at (8.2, 3.16) {\textbf{Plane 3: Programmable eBPF \texttt{struct\_ops} Policy Engine} (\texttt{CAP\_BPF} Verifier-Checked, Live Hot-Swap)\\
-\scriptsize 4-Callback Contract: \texttt{admit()} $\to$ (delay, locality, RPO) \;\textbar\; \texttt{charge\_dirty()} \;\textbar\; \texttt{charge\_commit()} \;\textbar\; \texttt{slot\_release()}\\
-\scriptsize Policies: \textbf{\texttt{meta\_ext}} (Strict POSIX) $\cdot$ \textbf{\texttt{meta\_ext-Auto}} (Zero-Tuning SLO) $\cdot$ \textbf{\texttt{meta\_ext-RPO}} (Bounded-RPO) $\cdot$ \texttt{ElasticFair} $\cdot$ \texttt{AppAware} $\cdot$ \texttt{SyncShield}};
+% T2: Async io_uring / mmap
+\draw[fill=white, draw=black!65, line width=0.5pt] (8.75, 6.26) rectangle (12.60, 7.16);
+\node[anchor=north west, font=\scriptsize\bfseries] at (8.85, 7.13) {\texttt{io\_uring} / \texttt{MAP\_SHARED}};
+\foreach \x in {8.88, 9.22, 9.56, 9.90} {
+  \draw[cell, fill=oraPale, draw=oraStrong] (\x, 6.36) rectangle (\x+0.30, 6.66);
+}
+\node[font=\tiny, anchor=west] at (10.30, 6.51) {SQEs / Faults};
 
-% ===== Band 4: Plane 2 - 4-FS Cross-Context Causal Charging =====
-\draw[band] (0, 0.72) rectangle (16.4, 2.12);
-\node[font=\scriptsize\bfseries, text=fsborder, anchor=north west] at (0.2, 2.06) {Plane 2: Cross-Context Causal Charging (Non-Blocking $O(1)$ RCU Hooks Across Four Filesystems)};
-\node[fbox, minimum width=3.65cm] (fs1) at (2.12, 1.24) {\textbf{\texttt{ext4 / jbd2}}\\\scriptsize Sync, \texttt{kworker}, Checkpoint};
-\node[fbox, minimum width=3.65cm] (fs2) at (6.18, 1.24) {\textbf{\texttt{XFS}}\\\scriptsize CIL Insert \& Log Write};
-\node[fbox, minimum width=3.65cm] (fs3) at (10.22, 1.24) {\textbf{\texttt{F2FS}}\\\scriptsize Node, Roll-Forward, CP, GC};
-\node[fbox, minimum width=3.65cm] (fs4) at (14.25, 1.24) {\textbf{\texttt{Btrfs}}\\\scriptsize Delayed Refs, Tree-Log, CoW};
+% T3: Pseudo-FS
+\draw[fill=white, draw=black!65, line width=0.5pt] (12.90, 6.26) rectangle (16.70, 7.16);
+\node[anchor=north west, font=\scriptsize\bfseries, text=mutetxt] at (13.00, 7.13) {Pseudo-FS Calls};
+\draw[cell, fill=cellgray] (13.02, 6.36) rectangle (14.12, 6.66);
+\node[font=\tiny] at (13.57, 6.51) {\texttt{tmpfs}};
+\draw[cell, fill=cellgray] (14.18, 6.36) rectangle (15.26, 6.66);
+\node[font=\tiny] at (14.72, 6.51) {\texttt{procfs}};
+\draw[cell, fill=cellgray] (15.32, 6.36) rectangle (16.56, 6.66);
+\node[font=\tiny] at (15.94, 6.51) {pipes/sock};
 
-% ===== Band 5: Hardware Storage + Legend =====
-\node[box, fill=gray!15, draw=black!50, minimum width=16.0cm] (flash) at (8.2, 0.14) {\textbf{Shared Flash Storage} (ARM64 Edge microSD $\;\cdot\;$ \texttt{x86\_64} PCIe Gen4 NVMe \& SATA SSD)};
+% ===== Band 2: Plane 1 (Pre-Lock Admission + Fast Bypass) (y: 4.66..5.74) =====
+\draw[band, fill=telPale!75, draw=telStrong!75] (0, 4.66) rectangle (12.60, 5.74);
+\node[anchor=north west, font=\footnotesize\bfseries, text=telStrong] at (0.16, 5.70)
+  {Plane 1: Zero-Lock Pre-Admission \normalfont\scriptsize\textcolor{darktxt}{(29 Hooks Strictly Before FS/Journal Locks)}};
 
-\node[anchor=center, font=\footnotesize] at (8.2, -0.45) {\stepnum{1}~Policy Query \hspace{14pt} \stepnum{2}~Zero-Lock Delay / Timer Deferral \hspace{14pt} \stepnum{3}~Cross-Context Dirty Charge \hspace{14pt} \stepnum{4}~Proportional Commit Settlement};
+\draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 4.76) rectangle (4.35, 5.32);
+\node[align=center, font=\scriptsize] at (2.275, 5.04) {\textbf{VFS / \texttt{OverlayFS}} (26 hooks)\\[-1pt]\tiny Killable sleep $\cdot$ 64~KiB \texttt{delalloc} $\cdot$ Virtual Clock};
 
-% ===== Arrows =====
-\draw[barr] (t0.south) -- (t0.south |- admit.north);
-\draw[oarr] (t1.south) -- (t1.south |- admit.north);
-\draw[oarr] (t2.south) -- (t2.south |- admit.north);
-\draw[barr] (t3.south) -- (bypass.north);
+\draw[fill=white, draw=black!65, line width=0.45pt] (4.55, 4.76) rectangle (8.55, 5.32);
+\node[align=center, font=\scriptsize] at (6.55, 5.04) {\textbf{\texttt{io\_uring}} (0~B \texttt{io\_kiocb} bloat)\\[-1pt]\tiny Detached soft-\texttt{hrtimer} $\to$ Task-Work};
 
-\draw[oarr] ([xshift=-2.3cm]admit.south) -- node[left, xshift=-2pt] {\stepnum{1}} ([xshift=-2.3cm]admit.south |- bpf.north);
-\draw[oarr] ([xshift=1.8cm]bpf.north) -- node[right, xshift=2pt] {\stepnum{2} \scriptsize $\Delta t \le 200$ ms} ([xshift=1.8cm]bpf.north |- admit.south);
+\draw[fill=white, draw=black!65, line width=0.45pt] (8.75, 4.76) rectangle (12.42, 5.32);
+\node[align=center, font=\scriptsize] at (10.585, 5.04) {\textbf{\texttt{mmap}} Write Faults (2 hooks)\\[-1pt]\tiny Drop folio/VMA lock $\to$ \texttt{FaultRetry}};
 
-\draw[oarr] ([xshift=-0.5cm]fs1.north) -- node[left, xshift=-2pt, pos=0.68] {\stepnum{3}} ([xshift=-0.5cm]fs1.north |- bpf.south);
-\draw[barr] ([xshift=0.7cm]fs1.north) -- node[right, xshift=2pt, pos=0.68] {\stepnum{4}} ([xshift=0.7cm]fs1.north |- bpf.south);
-\draw[oarr] (fs2.north |- 0,2.12) -- (fs2.north |- bpf.south);
-\draw[oarr] (fs3.north |- 0,2.12) -- (fs3.north |- bpf.south);
-\draw[oarr] (fs4.north |- 0,2.12) -- (fs4.north |- bpf.south);
+\draw[band, fill=bluPale, draw=bluStrong!75] (12.90, 4.66) rectangle (16.90, 5.74);
+\node[align=center, font=\scriptsize] at (14.90, 5.20)
+  {\textbf{\textcolor{bluStrong}{In-Register Fast Bypass}}\\[1pt]
+   \texttt{static\_branch} + no block dev\\[-1pt]
+   \textbf{$+$1.41~ns} (zero BPF call)};
 
-\draw[barr] (fs1.south) -- (fs1.south |- flash.north);
-\draw[barr] (fs2.south) -- (fs2.south |- flash.north);
-\draw[barr] (fs3.south) -- (fs3.south |- flash.north);
-\draw[barr] (fs4.south) -- (fs4.south |- flash.north);
+% ===== Band 3: Plane 3 (eBPF struct_ops Policy Engine) (y: 2.52..4.02 — roomy 1.50 cm!) =====
+\draw[band, fill=oraPale!80, draw=oraStrong, line width=0.85pt] (0, 2.52) rectangle (16.90, 4.02);
+\node[anchor=north west, font=\footnotesize\bfseries, text=oraStrong] at (0.16, 3.97)
+  {Plane 3: Verifier-Checked eBPF \texttt{struct\_ops} Policy Engine \normalfont\scriptsize\textcolor{darktxt}{(4-Callback ABI, Atomic \texttt{BPF\_LINK\_UPDATE} Hot-Swap)}};
+
+% Left: Per-Slot Token Buckets (generous vertical clearance below heading!)
+\draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 2.64) rectangle (4.55, 3.58);
+\node[anchor=north west, font=\scriptsize\bfseries] at (0.30, 3.54) {Per-Slot Token Buckets};
+\node[font=\tiny, anchor=west] at (0.30, 3.12) {Prio-0:};
+\draw[cell, fill=bluFill] (1.14, 3.03) rectangle (2.64, 3.21);
+\node[font=\tiny, text=bluStrong, anchor=west] at (2.72, 3.12) {unlimited};
+\node[font=\tiny, anchor=west] at (0.30, 2.82) {Add-on:};
+\draw[cell, fill=oraFill] (1.14, 2.73) rectangle (1.74, 2.91);
+\draw[cell, fill=white]   (1.74, 2.73) rectangle (2.64, 2.91);
+\node[font=\tiny, text=oraStrong, anchor=west] at (2.72, 2.82) {deficit $\to \Delta t$};
+
+% Center: Lockless Per-Device Tx Ring
+\draw[fill=white, draw=black!65, line width=0.45pt] (4.80, 2.64) rectangle (10.30, 3.58);
+\node[anchor=north west, font=\scriptsize\bfseries] at (4.90, 3.54) {Lockless Per-Device Tx Ring (136~KiB)};
+\foreach \x in {4.95, 5.48, 6.01, 6.54, 7.07, 7.60, 8.13, 8.66} {
+  \draw[cell, fill=white] (\x, 2.78) rectangle (\x+0.48, 3.12);
+}
+\draw[cell, fill=oraFill] (6.01, 2.78) rectangle (6.49, 3.12);
+\node[font=\tiny\bfseries] at (6.25, 2.95) {tx};
+\draw[cell, fill=bluFill] (7.60, 2.78) rectangle (8.08, 3.12);
+\node[font=\tiny\bfseries] at (7.84, 2.95) {tx};
+\node[font=\tiny, anchor=west, text=mutetxt] at (9.22, 2.95) {256$\times$64};
+
+% Right: 6 Hot-Swappable Policies (clean clearance below heading!)
+\draw[fill=white, draw=black!65, line width=0.45pt] (10.55, 2.64) rectangle (16.70, 3.58);
+\node[anchor=north west, font=\scriptsize\bfseries] at (10.65, 3.54) {6 Hot-Swappable Policies};
+\node[cell, fill=oraPale, draw=oraStrong, minimum width=1.88cm, inner sep=1.1pt, font=\tiny\bfseries] at (11.62, 3.06) {\texttt{meta\_ext} (POSIX)};
+\node[cell, fill=oraPale, draw=oraStrong, minimum width=1.88cm, inner sep=1.1pt, font=\tiny\bfseries] at (13.62, 3.06) {\texttt{meta\_ext-Auto}};
+\node[cell, fill=redPale, draw=redStrong, minimum width=1.88cm, inner sep=1.1pt, font=\tiny\bfseries] at (15.62, 3.06) {\texttt{meta\_ext-RPO}};
+\node[cell, fill=bluPale, draw=bluStrong!75, minimum width=1.88cm, inner sep=1.1pt, font=\tiny] at (11.62, 2.77) {\texttt{ElasticFair}};
+\node[cell, fill=bluPale, draw=bluStrong!75, minimum width=1.88cm, inner sep=1.1pt, font=\tiny] at (13.62, 2.77) {\texttt{AppAware}};
+\node[cell, fill=bluPale, draw=bluStrong!75, minimum width=1.88cm, inner sep=1.1pt, font=\tiny] at (15.62, 2.77) {\texttt{SyncShield}};
+
+% ===== Band 4: Plane 2 (4-FS Cross-Context Causal Charging) (y: 0.72..1.88) =====
+\draw[band] (0, 0.72) rectangle (16.90, 1.88);
+\node[anchor=north west, font=\footnotesize\bfseries] at (0.16, 1.84)
+  {Plane 2: Cross-Context Causal Charging \normalfont\scriptsize\textcolor{mutetxt}{(Non-Blocking $O(1)$ RCU Hooks Across Four Filesystems)}};
+
+% ext4/jbd2 card widened cleanly so left text and right 4-slot tag never touch!
+\draw[fill=white, draw=black!65, line width=0.45pt] (0.20, 0.82) rectangle (5.75, 1.44);
+\node[anchor=west, font=\scriptsize\bfseries] at (0.30, 1.26) {\texttt{ext4/jbd2}};
+\node[anchor=west, font=\tiny, text=mutetxt] at (0.30, 0.99) {Sync, \texttt{kworker}, Home-WB};
+\foreach \x/\lbl/\fc in {3.42/sA/bluFill, 3.92/sB/oraFill, 4.42/0/white, 4.92/0/white} {
+  \draw[cell, fill=\fc] (\x, 1.14) rectangle (\x+0.48, 1.38);
+  \node[font=\tiny] at (\x+0.24, 1.26) {\lbl};
+}
+\node[font=\tiny, text=mutetxt] at (4.42, 0.96) {\texttt{b\_meta\_slots[4]} (0~B bloat)};
+
+\draw[fill=white, draw=black!65, line width=0.45pt] (5.96, 0.82) rectangle (9.40, 1.44);
+\node[align=center, font=\scriptsize] at (7.68, 1.13) {\textbf{\texttt{XFS}}\\[-1pt]\tiny CIL Insert \& Log Write};
+
+\draw[fill=white, draw=black!65, line width=0.45pt] (9.62, 0.82) rectangle (13.06, 1.44);
+\node[align=center, font=\scriptsize] at (11.34, 1.13) {\textbf{\texttt{F2FS}}\\[-1pt]\tiny Node, Roll-Fwd, CP, GC};
+
+\draw[fill=white, draw=black!65, line width=0.45pt] (13.28, 0.82) rectangle (16.70, 1.44);
+\node[align=center, font=\scriptsize] at (14.99, 1.13) {\textbf{\texttt{Btrfs}}\\[-1pt]\tiny Delayed Refs, Tree-Log, CoW};
+
+% ===== Band 5: Shared Flash Storage (y: 0.00..0.42) =====
+\draw[band, fill=cellgray!70] (0, 0.00) rectangle (16.90, 0.42);
+\node[font=\scriptsize, text=darktxt] at (8.45, 0.21)
+  {\textbf{Shared Flash Storage} \;---\; ARM64 microSD \;\textbar\; \texttt{x86\_64} Bare-Metal Native Zero-Loop SATA SSD \& PCIe Gen4 NVMe SSD};
+
+% ===== THICK STATOR-STYLE COLOR-CODED FLOW ARROWS IN OPEN GUTTERS =====
+\draw[barr] (2.08, 6.16) -- (2.08, 5.74);
+\draw[oarr] (6.35, 6.16) -- (6.35, 5.74);
+\draw[oarr] (10.68, 6.16) -- (10.68, 5.74);
+\draw[arr, dashed] (14.80, 6.16) -- (14.80, 5.74);
+
+\draw[oarr] (2.38, 4.66) -- (2.38, 4.02);
+\node[anchor=west, font=\scriptsize] at (2.48, 4.34) {\stepb{1}\;\texttt{admit(ctx)} Query};
+
+\draw[oarr] (7.20, 4.02) -- (7.20, 4.66);
+\node[anchor=west, font=\scriptsize] at (7.30, 4.34) {\stepb{2}\;Verdict ($\Delta t{\le}200$~ms, $g_{\text{loc}}$, RPO)};
+
+\draw[oarr] (2.68, 1.88) -- (2.68, 2.52);
+\node[anchor=west, font=\scriptsize] at (2.78, 2.20) {\stepb{3}\;\texttt{charge\_dirty()} (Sync + \texttt{kworker})};
+
+\draw[barr] (9.10, 1.88) -- (9.10, 2.52);
+\node[anchor=west, font=\scriptsize] at (9.20, 2.20) {\stepb{4}\;\texttt{charge\_commit()} \& Checkpoint Home-WB};
+
+\draw[arr] (2.98, 0.72) -- (2.98, 0.42);
+\draw[arr] (7.68, 0.72) -- (7.68, 0.42);
+\draw[arr] (11.34, 0.72) -- (11.34, 0.42);
+\draw[arr] (14.99, 0.72) -- (14.99, 0.42);
+
+% Clean centered bottom legend (fits strictly inside 0..16.90!)
+\draw[oarr] (0.28, -0.24) -- (0.80, -0.24);
+\node[anchor=west, font=\scriptsize] at (0.85, -0.24) {Admission / Dirty};
+\draw[barr] (3.42, -0.24) -- (3.94, -0.24);
+\node[anchor=west, font=\scriptsize] at (3.99, -0.24) {Prio-0 / Settlement};
+\node[anchor=west, font=\scriptsize] at (7.05, -0.24)
+  {\stepb{1}~Policy Query \hspace{8pt} \stepb{2}~Zero-Lock Deferral \hspace{8pt} \stepb{3}~Dirty Charge \hspace{8pt} \stepb{4}~Commit Settlement};
 
 \end{tikzpicture}
 \end{document}

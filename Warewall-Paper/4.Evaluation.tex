@@ -34,11 +34,13 @@ Under full \texttt{PROVE\_LOCKING}+\texttt{DEBUG\_ATOMIC\_SLEEP}+\texttt{PROVE\_
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.92\textwidth]{fig8_legend.pdf}\\[2pt]
-\subfloat[Saturated SQLite TPS (45~s)]{\includegraphics[width=0.32\textwidth]{fig8a.pdf}}\hfill
-\subfloat[Saturated SQLite P99 (45~s)]{\includegraphics[width=0.32\textwidth]{fig8b.pdf}}\hfill
-\subfloat[$n{=}5$ Matched-Rate Pareto ($\pm$95\% CI)]{\includegraphics[width=0.32\textwidth]{fig8c.pdf}}
-\caption{Saturated 4-tenant isolation on ARM64 microSD. (a)–(b) 45~s ($n{=}1$) TPS and P99 vs.\ Linux, \texttt{io.latency}, calibrated \texttt{blk-iocost}, and \texttt{io.max}. (c) $n{=}5$ matched-rate Pareto (lower-right better; Linux CI $\pm$24~ms clipped at $y{=}35$): strict-POSIX \METAEXT tracks FG-only (6.77~ms) with 3.3--6.5$\times$ tighter P99 CI than \texttt{wiops=4}, while opt-in 500~ms \METARPO delivers 6.49$\times$ bg/s ($p{=}2{\times}10^{-6}$).}
+\includegraphics[width=0.96\textwidth]{fig8_legend.pdf}\\[0pt]
+\subfloat[Saturated SQLite TPS (45~s).]{\includegraphics[width=0.322\textwidth]{fig8a.pdf}\label{fig:g7_a}}%
+\hfill%
+\subfloat[Saturated SQLite P99 (45~s).]{\includegraphics[width=0.322\textwidth]{fig8b.pdf}\label{fig:g7_b}}%
+\hfill%
+\subfloat[$n{=}5$ Matched-Rate Pareto ($\pm$95\% CI).]{\includegraphics[width=0.322\textwidth]{fig8c.pdf}\label{fig:g7_c}}
+\caption{Saturated 4-tenant isolation on ARM64 microSD. (a)–(b) 45~s ($n{=}1$) TPS and P99 vs.\ Linux, \texttt{io.latency}, calibrated \texttt{blk-iocost}, and \texttt{io.max}. (c) $n{=}5$ matched-rate Pareto (lower-right better; Linux CI $\pm$24~ms clipped at $y{=}38$): strict-POSIX \METAEXT tracks FG-only (6.77~ms) with 3.3--6.5$\times$ tighter P99 CI than \texttt{wiops=4}, while opt-in 500~ms \METARPO delivers 6.49$\times$ bg/s ($p{=}2{\times}10^{-6}$).}
 \label{fig:g7}
 \end{figure*}
 
@@ -53,9 +55,12 @@ Opt-in 500~ms \METARPO holds 482.1$\pm$34.6~TPS (7.03$\pm$0.34~ms) at 26.4$\pm$1
 
 \begin{figure*}[!t]
 \centering
-\subfloat[20~Hz Host Writes ($n{=}3$, $\pm$95\% CI)]{\includegraphics[width=0.32\textwidth]{fig9a.pdf}}\hfill
-\subfloat[20~Hz SQLite P50 ($n{=}3$, $\pm$95\% CI)]{\includegraphics[width=0.32\textwidth]{fig9b.pdf}}\hfill
-\subfloat[4-FS Generalization ($n{=}3$, $\pm$95\% CI)]{\includegraphics[width=0.32\textwidth]{fig9c.pdf}}
+\includegraphics[width=0.86\textwidth]{fig9_legend.pdf}\\[0pt]
+\subfloat[20~Hz Host Writes ($n{=}3$, $\pm$95\% CI).]{\includegraphics[width=0.322\textwidth]{fig9a.pdf}\label{fig:4fs_a}}%
+\hfill%
+\subfloat[20~Hz SQLite P50 ($n{=}3$, $\pm$95\% CI).]{\includegraphics[width=0.322\textwidth]{fig9b.pdf}\label{fig:4fs_b}}%
+\hfill%
+\subfloat[4-FS Generalization ($n{=}3$, $\pm$95\% CI).]{\includegraphics[width=0.322\textwidth]{fig9c.pdf}\label{fig:4fs_c}}
 \caption{Intermittent 20~Hz \textit{SQLite} ($n{=}3{\times}30$~s, $\pm$95\% CI) and 4-FS ($n{=}3{\times}15$~s). (a)–(b) Writes $-$87.9\% (0.981 vs.\ 8.142~MiB/s), P50 $-$58.0\% (4.77 vs.\ 11.35~ms). (c) Identical BPF lifts \texttt{ext4} 2.57$\times$, \texttt{XFS} 1.42$\times$, \texttt{F2FS} 4.97$\times$, \texttt{Btrfs} 1.37$\times$.}
 \label{fig:4fs}
 \end{figure*}
@@ -99,9 +104,12 @@ Compared to \texttt{Linux} (8.142$\pm$0.563~MiB/s, 11.35~ms P50), \texttt{blk-io
 
 \begin{figure*}[!t]
 \centering
-\subfloat[Open-Loop 100\% Completion Writes]{\includegraphics[width=0.34\textwidth]{fig10a.pdf}}\hfill
-\subfloat[300~s Soak SQLite TPS]{\includegraphics[width=0.31\textwidth]{fig10b.pdf}}\hfill
-\subfloat[300~s Soak Cumulative Writes]{\includegraphics[width=0.31\textwidth]{fig10c.pdf}}
+\includegraphics[width=0.84\textwidth]{fig10_legend.pdf}\\[0pt]
+\subfloat[Open-Loop 100\% Completion Writes.]{\includegraphics[width=0.322\textwidth]{fig10a.pdf}\label{fig:tbw_a}}%
+\hfill%
+\subfloat[300~s Soak SQLite TPS.]{\includegraphics[width=0.322\textwidth]{fig10b.pdf}\label{fig:tbw_b}}%
+\hfill%
+\subfloat[300~s Soak Cumulative Writes.]{\includegraphics[width=0.322\textwidth]{fig10c.pdf}\label{fig:tbw_c}}
 \caption{Open-loop 100\% host writes (KiB/op, 1T/$M{=}4$) and 300~s soak. (a) 1T POSIX $+$8.5\%, $M{=}4$ POSIX+$G_{\text{coal}}$ $-$29.8\% ($-$40.5\% across 4 dirs), \METARPO 5.85--7.45$\times$. (b)–(c) 300~s TPS 2.94$\times$ (POSIX, $-$12.9\% writes) and 2.72$\times$ (\METARPO, $-$16.8\%, 75.1~bg/s).}
 \label{fig:tbw_soak}
 \end{figure*}
@@ -126,9 +134,12 @@ Over 300~s (Fig.~\ref{fig:tbw_soak}(b)–(c)), strict-POSIX \METAEXT lifts \text
 
 \begin{figure*}[!t]
 \centering
-\subfloat[1~Hz Trace (\METAAUTO, 12~ms SLO)]{\includegraphics[width=0.39\textwidth]{fig11a.pdf}}\hfill
-\subfloat[BG Rate ($n{=}3$, $\pm$95\% CI)]{\includegraphics[width=0.29\textwidth]{fig11b.pdf}}\hfill
-\subfloat[SQLite P99 ($n{=}3$, $\pm$95\% CI)]{\includegraphics[width=0.29\textwidth]{fig11c.pdf}}
+\includegraphics[width=0.86\textwidth]{fig11_legend.pdf}\\[0pt]
+\subfloat[1~Hz Trace (\METAAUTO, 12~ms SLO).]{\includegraphics[width=0.391\textwidth]{fig11a.pdf}\label{fig:auto_a}}%
+\hfill%
+\subfloat[BG Rate ($n{=}3$, $\pm$95\% CI).]{\includegraphics[width=0.283\textwidth]{fig11b.pdf}\label{fig:auto_b}}%
+\hfill%
+\subfloat[SQLite P99 ($n{=}3$, $\pm$95\% CI).]{\includegraphics[width=0.283\textwidth]{fig11c.pdf}\label{fig:auto_c}}
 \caption{SLO-guided \METAAUTO control. (a) 1~Hz trace (12~ms SLO): cold Burst~1 converges in 10~s, idle bg reaches 138~ops/s, warm Burst~2 recovers $<$12~ms in 3~s (616~TPS). (b)–(c) Bg ops/s and \textit{SQLite} P99 across 8/15/30~ms SLOs ($n{=}3$, $\pm$95\% CI).}
 \label{fig:autotailguard}
 \end{figure*}

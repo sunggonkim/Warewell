@@ -1,0 +1,91 @@
+\documentclass[tikz,border=1.5pt]{standalone}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,patterns,calc,decorations.pathreplacing}
+\pdfsuppressptexinfo=15
+
+\definecolor{bandbg}{HTML}{F4F5F7}
+\definecolor{bandbd}{HTML}{6B7280}
+\definecolor{cellgray}{HTML}{E5E7EB}
+\definecolor{darktxt}{HTML}{111827}
+\definecolor{mutetxt}{HTML}{4B5563}
+
+\definecolor{oraStrong}{HTML}{C84B11}
+\definecolor{oraFill}{HTML}{F49D6E}
+\definecolor{oraPale}{HTML}{FDECE2}
+
+\definecolor{bluStrong}{HTML}{1E3A8A}
+\definecolor{bluFill}{HTML}{C8DCF4}
+\definecolor{bluPale}{HTML}{EDF4FC}
+
+\definecolor{telStrong}{HTML}{0F766E}
+\definecolor{telFill}{HTML}{BFE6DC}
+\definecolor{telPale}{HTML}{EBF8F4}
+
+\definecolor{redStrong}{HTML}{B91C1C}
+\definecolor{redFill}{HTML}{F8C9C9}
+\definecolor{redPale}{HTML}{FEF2F2}
+
+\newcommand{\stepb}[1]{\ding{\numexpr181+#1\relax}}
+\newcommand{\stepo}[1]{\textcolor{oraStrong}{\ding{\numexpr181+#1\relax}}}
+\newcommand{\badx}{\textcolor{redStrong}{\textbf{\ding{55}}}}
+\newcommand{\fsz}[2]{\fontsize{#1}{#2}\selectfont}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  band/.style={draw=bandbd, fill=bandbg, line width=0.5pt},
+  cell/.style={draw=black!75, line width=0.45pt},
+  arr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.7pt, draw=black!85},
+  oarr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.05pt, draw=oraStrong},
+  barr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.0pt, draw=bluStrong},
+  rarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=redStrong},
+  tarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=telStrong},
+  brace/.style={decorate, decoration={brace, amplitude=2.8pt}, line width=0.55pt, draw=black!75},
+]
+
+\useasboundingbox (0, 0) rectangle (8.35, 2.02);
+\draw[band] (0.04, 0.04) rectangle (8.31, 1.98);
+
+\node[anchor=west, font=\scriptsize\bfseries] at (0.14, 1.72) {Strict POSIX};
+\node[anchor=east, font=\tiny, text=mutetxt] at (8.20, 1.72) {10 barriers / window};
+
+\foreach \x in {0.20, 1.48, 2.76, 4.04} {
+  \draw[cell, fill=bluFill] (\x, 1.26) rectangle (\x+0.70, 1.54);
+  \node[font=\tiny] at (\x+0.35, 1.40) {W+ren};
+  \draw[cell, fill=redFill, draw=redStrong] (\x+0.72, 1.26) rectangle (\x+1.16, 1.54);
+  \node[font=\tiny\bfseries, text=redStrong] at (\x+0.94, 1.40) {F};
+}
+\node[font=\footnotesize, text=mutetxt] at (5.64, 1.40) {$\cdots$};
+\draw[cell, fill=bluFill] (6.00, 1.26) rectangle (6.70, 1.54);
+\node[font=\tiny] at (6.35, 1.40) {W+ren};
+\draw[cell, fill=redFill, draw=redStrong] (6.72, 1.26) rectangle (7.22, 1.54);
+\node[font=\tiny\bfseries, text=redStrong] at (6.97, 1.40) {F};
+\node[font=\tiny, text=redStrong, anchor=west] at (7.28, 1.40) {80.4~K/op};
+
+\draw[bandbd!45, dotted, line width=0.5pt] (0.14, 1.12) -- (8.20, 1.12);
+
+\node[anchor=west, font=\scriptsize\bfseries, text=redStrong] at (0.14, 0.92) {Opt-In \texttt{meta\_ext-RPO}};
+\node[anchor=east, font=\tiny\bfseries, text=redStrong] at (8.20, 0.92) {5.85--7.45$\times$ TBW Cut $\cdot$ 1,300/1,300 PASS};
+
+\foreach \x in {0.20, 1.48, 2.76, 4.04} {
+  \draw[cell, fill=oraFill] (\x, 0.44) rectangle (\x+0.74, 0.72);
+  \node[font=\tiny] at (\x+0.37, 0.58) {W+pin};
+  \draw[cell, fill=white, draw=bandbd!60, dashed] (\x+0.78, 0.44) rectangle (\x+1.16, 0.72);
+  \node[font=\scriptsize] at (\x+0.97, 0.58) {\badx};
+}
+\node[font=\footnotesize, text=mutetxt] at (5.64, 0.58) {$\cdots$};
+\draw[cell, fill=oraFill] (6.00, 0.44) rectangle (6.74, 0.72);
+\node[font=\tiny] at (6.37, 0.58) {W+pin};
+\draw[cell, fill=telFill, draw=telStrong, line width=0.7pt] (6.78, 0.44) rectangle (8.18, 0.72);
+\node[font=\tiny\bfseries, text=telStrong] at (7.48, 0.58) {1 Watchdog F};
+
+\draw[brace] (6.74, 0.39) -- (0.20, 0.39)
+  node[midway, below=1.2pt, font=\tiny, text=darktxt] {\texttt{rpo\_ms} window (9 redundant flushes elided; strict fallback if \texttt{i\_nlink!=1} / cross-dir)};
+
+\end{tikzpicture}
+\end{document}

@@ -7,7 +7,7 @@ Rather than modifying on-disk filesystem layouts, \METAEXT interposes cleanly at
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.78\textwidth]{fig4_overall_arch.pdf}
+\includegraphics[width=0.85\textwidth]{fig4_overall_arch.pdf}
 \caption{Overall architecture of \METAEXT. Container metadata requests enter the Pre-Lock Admission Plane, which bypasses pseudo-filesystems at noise-floor static-branch overhead and queries the active eBPF \texttt{struct\_ops} policy (\ding{182}) to enforce lock-free pacing or async timer deferral (\ding{183}). Four filesystem adapters report cross-context dirty (\ding{184}) and physical commit/checkpoint costs (\ding{185}) back to the policy.}
 \label{fig:arch}
 \end{figure*}
@@ -40,7 +40,7 @@ The BPF verifier guarantees bounded execution and memory safety on read-only con
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.86\columnwidth]{fig5_preadmit_walkthrough.pdf}
+\includegraphics[width=0.89\columnwidth]{fig5_preadmit_walkthrough.pdf}
 \caption{Lock-boundary walkthrough across VFS, \texttt{io\_uring}, and \texttt{mmap} write faults. Every \METAEXT delay executes inside the 0-Lock Safe Sleep Zone, preserving zero priority inversion.}
 \label{fig:preadmit}
 \end{figure}
@@ -129,7 +129,7 @@ When a delay is required and retries are permitted (supporting both per-VMA lock
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.86\columnwidth]{fig6_causal_lifecycle.pdf}
+\includegraphics[width=0.88\columnwidth]{fig6_causal_lifecycle.pdf}
 \caption{Cross-context causal charging lifecycle with a concrete running example. Synchronous handles (\ding{182}) and \texttt{kworker} writeback (\ding{183}) record per-tenant dirty bytes in a lockless transaction ring. At commit (\ding{184}), physical journal bytes settle proportionally, and checkpoint removal (\ding{185}) charges home-location writes.}
 \label{fig:lifecycle}
 \end{figure}
@@ -183,8 +183,9 @@ Per-device sharding prevents cross-SSD interference, while bounded \texttt{bpf\_
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.86\columnwidth]{fig7_coalesce_modes.pdf}
-\caption{Two-tier host-write reduction in \METAEXT. (a) Strict-POSIX \METAEXT steers concurrent background allocations into a shared coalesce block group ($G_{\text{coal}}$), reducing bitmap/inode-table scatter. (b) Opt-in \METARPO decouples data ordering from barrier frequency while pinning source (replacing) inodes for crash atomicity.}
+\subfloat[Strict-POSIX Coalescing \& $K$-Group Sharded $G_{\text{coal}}$.]{\includegraphics[width=0.89\columnwidth]{fig7a_gcoal.pdf}\label{fig:coal_a}}\\[1pt]
+\subfloat[Opt-In Bounded-RPO Ordered Flush Coalescing (\METARPO).]{\includegraphics[width=0.89\columnwidth]{fig7b_rpo.pdf}\label{fig:coal_b}}
+\caption{Two-tier host-write reduction in \METAEXT. (a) Strict-POSIX \METAEXT steers concurrent background allocations into a $K$-group sharded coalesce pool ($G_{\text{coal}}$), reducing bitmap/inode-table scatter. (b) Opt-in \METARPO decouples data ordering from barrier frequency while pinning source inodes for crash atomicity.}
 \label{fig:coalesce}
 \end{figure}
 

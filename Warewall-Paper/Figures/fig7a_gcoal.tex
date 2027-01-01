@@ -1,0 +1,91 @@
+\documentclass[tikz,border=1.5pt]{standalone}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,patterns,calc,decorations.pathreplacing}
+\pdfsuppressptexinfo=15
+
+\definecolor{bandbg}{HTML}{F4F5F7}
+\definecolor{bandbd}{HTML}{6B7280}
+\definecolor{cellgray}{HTML}{E5E7EB}
+\definecolor{darktxt}{HTML}{111827}
+\definecolor{mutetxt}{HTML}{4B5563}
+
+\definecolor{oraStrong}{HTML}{C84B11}
+\definecolor{oraFill}{HTML}{F49D6E}
+\definecolor{oraPale}{HTML}{FDECE2}
+
+\definecolor{bluStrong}{HTML}{1E3A8A}
+\definecolor{bluFill}{HTML}{C8DCF4}
+\definecolor{bluPale}{HTML}{EDF4FC}
+
+\definecolor{telStrong}{HTML}{0F766E}
+\definecolor{telFill}{HTML}{BFE6DC}
+\definecolor{telPale}{HTML}{EBF8F4}
+
+\definecolor{redStrong}{HTML}{B91C1C}
+\definecolor{redFill}{HTML}{F8C9C9}
+\definecolor{redPale}{HTML}{FEF2F2}
+
+\newcommand{\stepb}[1]{\ding{\numexpr181+#1\relax}}
+\newcommand{\stepo}[1]{\textcolor{oraStrong}{\ding{\numexpr181+#1\relax}}}
+\newcommand{\badx}{\textcolor{redStrong}{\textbf{\ding{55}}}}
+\newcommand{\fsz}[2]{\fontsize{#1}{#2}\selectfont}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  band/.style={draw=bandbd, fill=bandbg, line width=0.5pt},
+  cell/.style={draw=black!75, line width=0.45pt},
+  arr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.7pt, draw=black!85},
+  oarr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.05pt, draw=oraStrong},
+  barr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.0pt, draw=bluStrong},
+  rarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=redStrong},
+  tarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=telStrong},
+  brace/.style={decorate, decoration={brace, amplitude=2.8pt}, line width=0.55pt, draw=black!75},
+]
+
+\useasboundingbox (0, 0) rectangle (8.35, 2.10);
+\draw[band] (0.04, 0.04) rectangle (8.31, 2.06);
+
+\node[anchor=north west, font=\scriptsize\bfseries] at (0.14, 2.02) {Default \texttt{ext4} (49.0~KiB/op)};
+\foreach \row/\y/\bg/\fc in {1/1.38/BG~1/bluFill, 2/1.03/BG~7/oraFill, 3/0.68/BG~19/telFill, 4/0.33/BG~31/redFill} {
+  \node[anchor=west, font=\tiny, text=mutetxt] at (0.14, \y+0.12) {\bg};
+  \draw[cell, fill=cellgray] (0.98, \y) rectangle (1.58, \y+0.24);
+  \node[font=\tiny] at (1.28, \y+0.12) {Bmp};
+  \draw[cell, fill=cellgray] (1.58, \y) rectangle (2.18, \y+0.24);
+  \node[font=\tiny] at (1.88, \y+0.12) {Ino};
+  \draw[cell, fill=\fc] (2.18, \y) rectangle (2.90, \y+0.24);
+  \node[font=\tiny] at (2.54, \y+0.12) {W\row};
+}
+\node[font=\tiny, text=redStrong] at (1.60, 0.16) {4$\times$ bitmap + inode blocks};
+
+\draw[oarr] (3.08, 1.00) -- (4.30, 1.00);
+\node[align=center, font=\scriptsize\bfseries, text=oraStrong, anchor=south] at (3.69, 1.06) {$g_{\text{loc}}$ hint};
+\node[align=center, font=\tiny, text=mutetxt, anchor=north] at (3.69, 0.94) {$K$-group pool\\[-1pt]($K{\le}4$)};
+
+\node[anchor=north west, font=\scriptsize\bfseries, text=telStrong] at (4.48, 2.02) {\texttt{meta\_ext} $G_{\text{coal}}$ (0-RPO)};
+
+\draw[fill=telPale, draw=telStrong, line width=0.6pt] (4.50, 0.62) rectangle (8.16, 1.60);
+\node[anchor=north west, font=\tiny\bfseries, text=telStrong] at (4.58, 1.57) {Shared Coalesce Group ($G_{\text{coal}}$)};
+
+\draw[cell, fill=cellgray] (4.62, 0.78) rectangle (5.26, 1.24);
+\node[align=center, font=\tiny\bfseries] at (4.94, 1.01) {1$\times$\\[-2pt]Bmp};
+\draw[cell, fill=cellgray] (5.26, 0.78) rectangle (5.90, 1.24);
+\node[align=center, font=\tiny\bfseries] at (5.58, 1.01) {1$\times$\\[-2pt]Ino};
+\draw[cell, fill=bluFill] (5.96, 0.78) rectangle (6.48, 1.24);
+\node[font=\tiny] at (6.22, 1.01) {W1};
+\draw[cell, fill=oraFill] (6.48, 0.78) rectangle (7.00, 1.24);
+\node[font=\tiny] at (6.74, 1.01) {W2};
+\draw[cell, fill=telFill] (7.00, 0.78) rectangle (7.52, 1.24);
+\node[font=\tiny] at (7.26, 1.01) {W3};
+\draw[cell, fill=redFill] (7.52, 0.78) rectangle (8.04, 1.24);
+\node[font=\tiny] at (7.78, 1.01) {W4};
+
+\node[font=\scriptsize\bfseries, text=telStrong] at (6.33, 0.30) {$-$29.8\% to $-$40.5\% TBW \normalfont\tiny\textcolor{darktxt}{(full \texttt{fsync})}};
+
+\end{tikzpicture}
+\end{document}

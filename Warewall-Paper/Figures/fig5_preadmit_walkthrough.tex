@@ -1,0 +1,107 @@
+\documentclass[tikz,border=1.5pt]{standalone}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,patterns,calc,decorations.pathreplacing}
+\pdfsuppressptexinfo=15
+
+\definecolor{bandbg}{HTML}{F4F5F7}
+\definecolor{bandbd}{HTML}{6B7280}
+\definecolor{cellgray}{HTML}{E5E7EB}
+\definecolor{darktxt}{HTML}{111827}
+\definecolor{mutetxt}{HTML}{4B5563}
+
+\definecolor{oraStrong}{HTML}{C84B11}
+\definecolor{oraFill}{HTML}{F49D6E}
+\definecolor{oraPale}{HTML}{FDECE2}
+
+\definecolor{bluStrong}{HTML}{1E3A8A}
+\definecolor{bluFill}{HTML}{C8DCF4}
+\definecolor{bluPale}{HTML}{EDF4FC}
+
+\definecolor{telStrong}{HTML}{0F766E}
+\definecolor{telFill}{HTML}{BFE6DC}
+\definecolor{telPale}{HTML}{EBF8F4}
+
+\definecolor{redStrong}{HTML}{B91C1C}
+\definecolor{redFill}{HTML}{F8C9C9}
+\definecolor{redPale}{HTML}{FEF2F2}
+
+\newcommand{\stepb}[1]{\ding{\numexpr181+#1\relax}}
+\newcommand{\stepo}[1]{\textcolor{oraStrong}{\ding{\numexpr181+#1\relax}}}
+\newcommand{\badx}{\textcolor{redStrong}{\textbf{\ding{55}}}}
+\newcommand{\fsz}[2]{\fontsize{#1}{#2}\selectfont}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  band/.style={draw=bandbd, fill=bandbg, line width=0.5pt},
+  cell/.style={draw=black!75, line width=0.45pt},
+  arr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.7pt, draw=black!85},
+  oarr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.05pt, draw=oraStrong},
+  barr/.style={-{Stealth[length=4.0pt,width=3.0pt]}, line width=1.0pt, draw=bluStrong},
+  rarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=redStrong},
+  tarr/.style={-{Stealth[length=3.6pt,width=2.6pt]}, line width=0.85pt, draw=telStrong},
+  brace/.style={decorate, decoration={brace, amplitude=2.8pt}, line width=0.55pt, draw=black!75},
+]
+
+\useasboundingbox (-0.22, 0) rectangle (8.40, 4.46);
+
+% Top Swatch Legend (ample vertical clearance above zone headers!)
+\draw[cell, fill=bluFill] (0.12, 4.18) rectangle (0.34, 4.36);
+\node[anchor=west, font=\scriptsize] at (0.38, 4.27) {0-Lock Check};
+\draw[cell, fill=oraFill] (2.15, 4.18) rectangle (2.37, 4.36);
+\node[anchor=west, font=\scriptsize] at (2.41, 4.27) {0-Lock Sleep / Timer};
+\draw[cell, fill=redFill] (5.05, 4.18) rectangle (5.27, 4.36);
+\node[anchor=west, font=\scriptsize] at (5.31, 4.27) {FS / Ring / VMA Lock Held};
+
+% Safe Zone (left) | Vertical Lock Boundary | Lock-Held Zone (right)
+\fill[telPale!65] (1.34, 0.34) rectangle (5.08, 3.66);
+\fill[redPale!55] (5.08, 0.34) rectangle (8.36, 3.66);
+\draw[bandbd, line width=0.5pt] (1.34, 0.34) rectangle (8.36, 3.66);
+\draw[redStrong, dashed, line width=0.95pt] (5.08, 0.34) -- (5.08, 3.74);
+\node[anchor=south, font=\scriptsize\bfseries, text=telStrong] at (3.21, 3.70) {0-Lock Safe Sleep Zone};
+\node[anchor=south, font=\scriptsize\bfseries, text=redStrong] at (6.72, 3.70) {Lock-Held Zone (No Sleep)};
+
+\draw[bandbd!40, dotted, line width=0.45pt] (0.04, 2.54) -- (8.36, 2.54);
+\draw[bandbd!40, dotted, line width=0.45pt] (0.04, 1.44) -- (8.36, 1.44);
+
+% Row 1: VFS / OverlayFS
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.26, 3.10) {VFS \&\\[-1pt]\texttt{OverlayFS}};
+\draw[cell, fill=bluFill] (1.46, 2.84) rectangle (2.68, 3.36);
+\node[align=center, font=\fsz{6.2}{7.2}] at (2.07, 3.10) {Ref-Walk\\Has Dev?};
+\draw[cell, fill=oraFill] (2.90, 2.84) rectangle (4.94, 3.36);
+\node[align=center, font=\fsz{6.4}{7.4}] at (3.92, 3.10) {\stepb{1}\;Pre-Flush +\\Killable Sleep};
+\draw[cell, fill=redFill] (5.26, 2.84) rectangle (8.22, 3.36);
+\node[align=center, font=\fsz{6.4}{7.4}] at (6.74, 3.10) {SB Write / Dir Mutex\\+ \texttt{jbd2} Handle};
+\draw[arr]  (2.68, 3.10) -- (2.90, 3.10);
+\draw[oarr] (4.94, 3.10) -- (5.26, 3.10);
+
+% Row 2: io_uring Async Ring
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.26, 1.99) {\texttt{io\_uring}\\[-1pt]Async Ring};
+\draw[cell, fill=redFill] (5.26, 2.02) rectangle (8.22, 2.38);
+\node[font=\fsz{6.3}{7.2}] at (6.74, 2.20) {\stepb{2}\;Ring Lock: \texttt{admit} $\to$ \texttt{Skip}};
+\draw[cell, fill=oraFill] (1.48, 1.56) rectangle (4.94, 1.98);
+\node[font=\fsz{6.3}{7.2}] at (3.21, 1.77) {Detached Soft-\texttt{hrtimer} (0 Locks)};
+\draw[cell, fill=bluFill] (6.80, 1.56) rectangle (8.22, 1.92);
+\node[font=\fsz{6.3}{7.2}] at (7.51, 1.74) {\texttt{task\_work}};
+\draw[oarr] (5.26, 2.20) -| (4.20, 1.98);
+\draw[barr] (4.94, 1.74) -- (6.80, 1.74);
+
+% Row 3: mmap Write Fault
+\node[anchor=east, align=right, font=\scriptsize\bfseries] at (1.26, 0.89) {\texttt{mmap}\\[-1pt]Write Fault};
+\draw[cell, fill=redFill] (5.26, 0.94) rectangle (8.22, 1.30);
+\node[font=\fsz{6.1}{7.0}] at (6.74, 1.12) {Fault: Unlock Folio \& VMA Lock};
+\draw[cell, fill=oraFill] (1.48, 0.46) rectangle (4.94, 0.88);
+\node[font=\fsz{6.3}{7.2}] at (3.21, 0.67) {\stepb{3}\;Sleep (0 Locks) $\to$ \texttt{FaultRetry}};
+\draw[oarr] (5.26, 1.12) -| (4.20, 0.88);
+\draw[barr, dashed] (4.94, 0.64) -- (6.74, 0.64) -- (6.74, 0.94);
+\node[font=\tiny, text=bluStrong, anchor=west] at (6.82, 0.68) {re-enter};
+
+\node[font=\tiny\itshape, text=mutetxt] at (4.85, 0.14) {Invariant: every sleep/timer bar stays strictly left of the dashed Lock Boundary};
+
+\end{tikzpicture}
+\end{document}
