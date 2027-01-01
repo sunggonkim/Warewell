@@ -66,7 +66,7 @@ __u64 BPF_PROG(wearbudget_admit, const struct meta_admit_ctx *mctx)
 		/* Suppressed barrier has no matching jbd2 commit; charge 4 KiB directly without inflating prov_outstanding */
 		debit_tokens_bounded(&st->tokens, 4096ULL, burst);
 		__sync_fetch_and_add(&st->total_tokens_debited, 4096ULL);
-	} else {
+	} else if (!(mctx->flags & META_FL_BUFFERED_DELALLOC)) {
 		debit_provisional(st, calc_provisional(mctx), burst, now);
 	}
 

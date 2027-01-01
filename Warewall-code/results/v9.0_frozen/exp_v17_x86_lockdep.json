@@ -1,0 +1,22 @@
+{
+  "all_pass": true,
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext-lockdep #9 SMP PREEMPT_DYNAMIC Fri Jan  1 13:46:17 KST 2027 x86_64 x86_64 x86_64 GNU/Linux",
+  "timestamp_utc": "2027-01-01T05:15:02Z",
+  "dmesg_splats_delta": 0,
+  "lockdep_violations": 0,
+  "paths": {
+    "path1_buffered_delalloc": {
+      "pass": true,
+      "admits": 181959,
+      "kworker_reattributed": 175
+    },
+    "path2_16thread_vclock": {
+      "pass": true,
+      "ops": 41,
+      "delays_executed": 96
+    },
+    "path3_rpo_guards": {
+      "pass": true
+    }
+  }
+}

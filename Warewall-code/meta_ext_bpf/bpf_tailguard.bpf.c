@@ -45,8 +45,10 @@ __u64 BPF_PROG(tailguard_admit, const struct meta_admit_ctx *mctx)
 	__u64 burst = cfg->burst_bytes ? cfg->burst_bytes : 131072ULL;
 	refill_tokens(st, eff_rate, burst, now);
 
-	__u64 prov = calc_provisional(mctx);
-	debit_provisional(st, prov, burst, now);
+	if (!(mctx->flags & META_FL_BUFFERED_DELALLOC)) {
+		__u64 prov = calc_provisional(mctx);
+		debit_provisional(st, prov, burst, now);
+	}
 
 	__u64 delay_ns = 0;
 	__s64 tok = *(volatile __s64 *)&st->tokens;

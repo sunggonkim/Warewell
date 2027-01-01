@@ -78,7 +78,9 @@ To eliminate lock priority inversion across all modern Linux I/O interfaces, \ME
 \end{algorithm}
 
 \noindent\textbf{VFS Syscalls and Stacked \texttt{OverlayFS}.}
-Across 29 zero-lock pre-admission hooks (25 VFS, 1 \texttt{OverlayFS}, 2 \texttt{mm}, 1 \texttt{io\_uring}) (covering \texttt{fsync}, \texttt{sync\_file\_range}, \texttt{open}, \texttt{unlink}, \texttt{rename}, \texttt{truncate}, \texttt{fallocate}, \texttt{xattr}, and synchronous \texttt{write}/\texttt{writev}), \METAEXT invokes Algorithm~\ref{alg:preadmit} strictly before acquiring superblock write protection or directory locks (plain buffered \texttt{write()} is charged asynchronously via \texttt{kworker} writeback in \S\ref{sec:design_charge}, draining the tenant's bucket to pace subsequent admissions).
+Across 29 zero-lock pre-admission hooks (25 VFS, 1 \texttt{OverlayFS}, 2 \texttt{mm}, 1 \texttt{io\_uring}) covering \texttt{fsync}, \texttt{sync\_file\_range}, \texttt{open}, \texttt{unlink}, \texttt{rename}, \texttt{truncate}, \texttt{fallocate}, \texttt{xattr}, and synchronous \texttt{write}/\texttt{writev}, \METAEXT invokes Algorithm~\ref{alg:preadmit} strictly before acquiring superblock write protection or directory locks.
+To close pure buffered \texttt{write}/\texttt{writev} \texttt{delalloc} bypasses without \texttt{task\_struct} bloat, \METAEXT samples block-backed buffered writes every 64~KiB per CPU before \texttt{fd\_pos} locking (\texttt{META\_FL\_BUFFERED\_DELALLOC}), sleeping only if asynchronous \texttt{kworker} charging has driven the tenant's token bucket negative.
+To serialize multi-threaded bursts without \texttt{pids.max}, \METAEXT maintains a lock-free per-slot virtual pacing clock (\texttt{meta\_slot\_pace\_ns[4096]}, capped at 2~s queue depth and sleeping in $\le$200~ms \texttt{TASK\_KILLABLE} slices so \texttt{SIGKILL} wakes immediately).
 For path lookups running under RCU, \METAEXT queries the sleep-free BPF policy first and exits RCU traversal lazily only when $\Delta t > 0$, preserving multicore lookup scalability for unthrottled workloads.
 When a sync request is delayed, \METAEXT initiates a non-blocking data pre-flush before sleeping (\bding{182}) so dirty data pages flush to storage in parallel with admission pacing.
 For stacked container filesystems (\texttt{OverlayFS}), whose virtual superblock has no direct block device, a filesystem callback resolves the underlying upper-layer device safely (returning empty for read-only overlays).
@@ -222,7 +224,7 @@ __u64 BPF_PROG(tailguard_admit,
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 741~LOC of Common ABI and Lockless Slot/Ring Helpers)}
+\caption{Programmable eBPF Policies Built on \METAEXT (Sharing 742~LOC of Common ABI and Lockless Slot/Ring Helpers)}
 \label{tab:policies}
 \centering
 \scriptsize
@@ -231,10 +233,10 @@ __u64 BPF_PROG(tailguard_admit,
 \toprule
 \textbf{Policy} & \textbf{LOC} & \textbf{Isolation \& Persistence Strategy} \\
 \midrule
-\textbf{\METAEXT} (\texttt{TailGuard}) & 113 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
-\textbf{\METAAUTO} (\texttt{AutoTail}) & 154 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
+\textbf{\METAEXT} (\texttt{TailGuard}) & 115 & Default strict-POSIX: 0 delay for Prio-0 DBs, 15~ms pre-lock coalescing during DB bursts, 2$\times$ bg rate when DB idle. \\
+\textbf{\METAAUTO} (\texttt{AutoTail}) & 156 & SLO-guided closed-loop AIMD driven by hardware \texttt{commit\_ns} against operator \texttt{target\_slo\_ns}. \\
 \textbf{\texttt{WearBudget}} (POSIX/RPO) & 144 & Unified TBW policy supporting both strict-POSIX $G_{\text{coal}}$ (\texttt{rpo\_ms=0}) and opt-in bounded-RPO \METARPO (\texttt{rpo\_ms>0}). \\
-\texttt{ElasticFair} & 106 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
+\texttt{ElasticFair} & 108 & Slack-reclaiming fair share expanding active tenant rate when background token slack exceeds 50\%. \\
 \texttt{AppAware} & 113 & Intra-container (\texttt{wal\_dev\_id}, \texttt{wal\_ino}) and (\texttt{db\_dev\_id}, \texttt{db\_ino}) bypass (48~B, 0~B bloat) shielding DB commits. \\
 \texttt{SyncShield} & 101 & Global-flush DoS defense pacing untrusted \texttt{sync}/\texttt{syncfs} calls onto 20~ms epochs with jitter. \\
 \bottomrule
@@ -245,13 +247,13 @@ __u64 BPF_PROG(tailguard_admit,
 Under strict POSIX durability (\texttt{rpo\_ms = 0}), every \texttt{fsync} preserves full crash durability.
 As illustrated in Figure~\ref{fig:coalesce}(a), \METAEXT reduces multi-tenant metadata amplification through two cooperative mechanisms.
 First, brief pre-lock coalescing (15~ms) paired with asynchronous data pre-flushing batches concurrent background writers into fewer journal transactions while allowing Priority-0 databases bypass immediately.
-Second, when a policy returns a positive locality hint on file creation, the \texttt{ext4} inode and multiblock allocators steer background metadata and data allocations into a shared coalesce block group ($G_{\text{coal}}$, selected via a 64-group free-space scan), consolidating scattered inode-table and bitmap updates into fewer physical flash blocks.
+Second, when a policy returns a positive locality hint on file creation, the \texttt{ext4} inode and multiblock allocators steer background metadata and data allocations into a $K$-group sharded coalesce pool ($G_{\text{coal}}$, $K{=}\min(4,\max(\text{ngroups}/8,1))$, matching \texttt{b\_meta\_slots[4]} 1:1 while avoiding single-group spinlock contention at $M{>}4$).
 
 \noindent\textbf{Opt-In Bounded-RPO Ordered Flush Coalescing (\METARPO).}
 Non-critical telemetry add-ons and caches often tolerate bounded recency loss on sudden power failure (e.g., 500 to 1,000~ms) while still requiring crash-atomic files (never zero-byte or half-written).
 As shown in Figure~\ref{fig:coalesce}(b), \METARPO adapts \texttt{OptFS}-style ordering-durability decoupling~\cite{chidambaram2013optfs} selectively per opted-in cgroup on ordered-data mounts with barriers enabled, gated by a 4-guard \texttt{meta\_rpo\_supported(sb)} superblock callback (excluding \texttt{ext2}, \texttt{data=writeback}, \texttt{nobarrier}, and \texttt{fast\_commit}).
 When an opted-in container calls \texttt{fsync} within its \texttt{rpo\_ms} window, \METARPO writes data pages to storage but elides redundant journal commits and device cache flushes, while an idle watchdog initiates an asynchronous flush once \texttt{rpo\_ms} elapses (bounding rollback by \texttt{rpo\_ms} plus device flush completion latency; \texttt{ext4\_freeze()} rolls back \texttt{s\_meta\_rpo\_frozen} on freeze errors).
-Crucially, to guarantee crash-atomic single-file replacement (recovering either the pre-replacement file or the complete post-replacement file, never zero-byte or partial data) even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source (replacing) inode's full byte range to the active journal transaction, ensuring its data blocks persist strictly before the rename metadata commits (multi-file databases, \texttt{O\_TMPFILE}, hard links, and cross-directory moves remain on strict-POSIX \texttt{rpo\_ms=0}, and Priority-0 commits flush co-located RPO handles early without harming atomicity).
+Crucially, to guarantee crash-atomic single-file replacement even under volatile disk write-cache reordering on \texttt{ext4} \texttt{data=ordered} mounts, \texttt{ext4} rename pins the source inode's full byte range to the active journal transaction, while the kernel enforces strict-POSIX fallbacks automatically whenever \texttt{inode->i\_nlink != 1} (\texttt{O\_TMPFILE} and hard links) or \texttt{old.dir != new.dir} (cross-directory \texttt{ext4\_handle\_sync}).
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.95}
@@ -282,7 +284,7 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 
 \begin{table}[!t]
 \renewcommand{\arraystretch}{0.92}
-\caption{Implementation Breakdown of \METAEXT (2,633 Kernel LOC)}
+\caption{Implementation Breakdown of \METAEXT (2,735 Kernel LOC)}
 \label{tab:loc}
 \centering
 \scriptsize
@@ -291,17 +293,17 @@ Table~\ref{tab:contract} separates the unconditional kernel safety invariants fr
 \toprule
 \textbf{Subsystem} & \textbf{Files Modified / Added} & \textbf{LOC} \\
 \midrule
-Core \texttt{struct\_ops} & Core registry, slot table, cgroup lifecycle, superblock hooks & 1,239 \\
-Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 858 \\
-\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 350 \\
+Core \texttt{struct\_ops} & Core registry, slot table, virtual pacing clock, cgroup/sb hooks & 1,290 \\
+Pre-Admission & VFS (6 files), \texttt{OverlayFS} (3), \texttt{mm} (1), \texttt{io\_uring} (7) & 905 \\
+\texttt{ext4} \& \texttt{jbd2} & \texttt{ext4} (8 files), \texttt{jbd2} (3), \texttt{journal\_head} tag & 354 \\
 \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} & \texttt{XFS} (1), \texttt{F2FS} (5), \texttt{Btrfs} (7) adapters & 186 \\
 \midrule
-\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,633} \\
-BPF \& Control CLI & Shared ABI/helpers (741), 6 policies (731), \texttt{libbpf} CLI (357) & 1,829 \\
+\textbf{Kernel Total} & \textbf{2 new + 47 modified files (0\% \texttt{jh}/\texttt{io\_kiocb} bloat)} & \textbf{2,735} \\
+BPF \& Control CLI & Shared ABI/helpers (742), 6 policies (737), \texttt{libbpf} CLI (357) & 1,836 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:loc} summarizes our implementation: 2,633 added kernel lines (30 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
+Table~\ref{tab:loc} summarizes our implementation: 2,735 added kernel lines (30 deleted across 49 files) with zero SLUB slab bloat, exporting 18 per-CPU diagnostic counters via \texttt{sysfs}.
 All six eBPF policies compile with \texttt{clang}~19 against kernel BTF and attach atomically via a 357-line \texttt{libbpf} control utility.
 For appliances unable to boot custom kernels, we also evaluate a 3,439-line stock-kernel userspace baseline (\METAUSER) combining \texttt{seccomp\_unotify} with \texttt{jbd2} tracepoints.

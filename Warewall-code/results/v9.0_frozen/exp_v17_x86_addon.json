@@ -1,0 +1,125 @@
+{
+  "kernel": "Linux bigdatalab-B660M-Pro-RS 7.4.0-meta_ext #7 SMP PREEMPT_DYNAMIC Fri Jan  1 13:44:27 KST 2027 x86_64 x86_64 x86_64 GNU/Linux",
+  "timestamp_utc": "2027-01-01T05:08:52Z",
+  "sec1c_rpo_kernel_guards": {
+    "normal_nlink1_rpo_delta": 14,
+    "normal_nlink1_commits": 1,
+    "unlinked_nlink0_commits": 10,
+    "hardlink_nlink2_commits": 10,
+    "unlinked_nlink0_rpo_delta": 10,
+    "hardlink_nlink2_rpo_delta": 10,
+    "cross_dir_renames_ok": 15,
+    "pass": true
+  },
+  "sec1a_kworker_check": {
+    "admit_calls_delta": 214814,
+    "delays_executed_delta": 19,
+    "kworker_reattributed_delta": 250,
+    "commits_settled_delta": 13
+  },
+  "sec_2ssd_slc_n5": {
+    "fg_drift_pct": {
+      "n": 5,
+      "mean": -2.288,
+      "sd": 1.079,
+      "ci95": 1.339,
+      "raw": [
+        -3.64,
+        -1.127,
+        -1.835,
+        -3.207,
+        -1.633
+      ]
+    },
+    "bg_crosstalk_pct": {
+      "n": 5,
+      "mean": 4.361,
+      "sd": 1.401,
+      "ci95": 1.739,
+      "raw": [
+        3.947,
+        4.735,
+        3.027,
+        6.599,
+        3.496
+      ]
+    },
+    "trials": [
+      {
+        "trial": 1,
+        "solo": {
+          "fg_tps": 641.606,
+          "fg_p99_ms": 5.619,
+          "sata_bg_ops_s": 59.133
+        },
+        "storm": {
+          "fg_tps": 618.253,
+          "fg_p99_ms": 5.729,
+          "sata_bg_ops_s": 61.467
+        },
+        "fg_drift_pct": -3.64,
+        "bg_crosstalk_pct": 3.947
+      },
+      {
+        "trial": 2,
+        "solo": {
+          "fg_tps": 612.165,
+          "fg_p99_ms": 6.066,
+          "sata_bg_ops_s": 59.133
+        },
+        "storm": {
+          "fg_tps": 605.266,
+          "fg_p99_ms": 6.092,
+          "sata_bg_ops_s": 61.933
+        },
+        "fg_drift_pct": -1.127,
+        "bg_crosstalk_pct": 4.735
+      },
+      {
+        "trial": 3,
+        "solo": {
+          "fg_tps": 609.707,
+          "fg_p99_ms": 5.84,
+          "sata_bg_ops_s": 59.467
+        },
+        "storm": {
+          "fg_tps": 598.519,
+          "fg_p99_ms": 5.971,
+          "sata_bg_ops_s": 61.267
+        },
+        "fg_drift_pct": -1.835,
+        "bg_crosstalk_pct": 3.027
+      },
+      {
+        "trial": 4,
+        "solo": {
+          "fg_tps": 611.189,
+          "fg_p99_ms": 5.855,
+          "sata_bg_ops_s": 58.6
+        },
+        "storm": {
+          "fg_tps": 591.588,
+          "fg_p99_ms": 6.128,
+          "sata_bg_ops_s": 62.467
+        },
+        "fg_drift_pct": -3.207,
+        "bg_crosstalk_pct": 6.599
+      },
+      {
+        "trial": 5,
+        "solo": {
+          "fg_tps": 606.721,
+          "fg_p99_ms": 5.888,
+          "sata_bg_ops_s": 59.133
+        },
+        "storm": {
+          "fg_tps": 596.816,
+          "fg_p99_ms": 5.898,
+          "sata_bg_ops_s": 61.2
+        },
+        "fg_drift_pct": -1.633,
+        "bg_crosstalk_pct": 3.496
+      }
+    ]
+  }
+}

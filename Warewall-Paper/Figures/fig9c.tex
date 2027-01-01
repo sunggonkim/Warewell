@@ -1,0 +1,56 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIolat}{HTML}{93C5FD}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaP}{HTML}{F59E0B}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+\definecolor{cElast}{HTML}{0D9488}
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1E3A8A}
+\definecolor{cIdle}{HTML}{ECFDF5}
+
+\begin{document}
+\begin{tikzpicture}
+
+\begin{axis}[
+    width=5.6cm, height=3.35cm,
+    ybar=3pt,
+    bar width=8.5pt,
+    ymin=0, ymax=280,
+    ytick={0,80,160,240},
+    ylabel={SQLite TPS ($\uparrow$)},
+    ylabel style={font=\small, yshift=-3pt},
+    yticklabel style={font=\footnotesize},
+    symbolic x coords={ext4,XFS,F2FS,Btrfs},
+    xtick=data,
+    xticklabel style={font=\footnotesize},
+    enlarge x limits=0.18,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!70, line width=0.7pt},
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, font=\footnotesize, draw=none, fill=none},
+]
+\addplot[fill=cLinux, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(ext4,67.4) +- (0,22.0) (XFS,117.7) +- (0,29.3) (F2FS,33.0) +- (0,3.0) (Btrfs,31.9) +- (0,3.3)};
+\addplot[fill=cMeta, draw=black!85, error bars/.cd, y dir=both, y explicit] coordinates {(ext4,173.3) +- (0,23.4) (XFS,167.2) +- (0,31.0) (F2FS,164.1) +- (0,24.6) (Btrfs,43.8) +- (0,3.9)};
+\node[font=\scriptsize, anchor=south, xshift=-7pt] at (axis cs:ext4,93) {67};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south, xshift=7pt] at (axis cs:ext4,202) {173};
+\node[font=\scriptsize, anchor=south, xshift=-7pt] at (axis cs:XFS,150) {118};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south, xshift=7pt] at (axis cs:XFS,203) {167};
+\node[font=\scriptsize, anchor=south, xshift=-7pt] at (axis cs:F2FS,40) {33};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south, xshift=7pt] at (axis cs:F2FS,194) {164};
+\node[font=\scriptsize, anchor=south, xshift=-7pt] at (axis cs:Btrfs,39) {32};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south, xshift=7pt] at (axis cs:Btrfs,52) {44};
+\legend{\texttt{Linux}, \textbf{\texttt{meta\_ext}}}
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

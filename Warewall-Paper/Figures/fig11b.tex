@@ -1,0 +1,54 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIolat}{HTML}{93C5FD}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaP}{HTML}{F59E0B}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+\definecolor{cElast}{HTML}{0D9488}
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1E3A8A}
+\definecolor{cIdle}{HTML}{ECFDF5}
+
+\begin{document}
+\begin{tikzpicture}
+
+\begin{axis}[
+    width=4.8cm, height=3.15cm,
+    ybar,
+    bar width=14pt,
+    ymin=0, ymax=220,
+    ytick={0,50,100,150},
+    symbolic x coords={8 ms,15 ms,30 ms},
+    xtick=data,
+    xlabel={Target SLO},
+    ylabel={BG ops/s ($\uparrow$)},
+    xlabel style={font=\footnotesize, yshift=1pt},
+    ylabel style={font=\small, text=cBG, yshift=-3pt},
+    yticklabel style={font=\footnotesize},
+    xticklabel style={font=\footnotesize},
+    enlarge x limits=0.30,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!70, line width=0.7pt},
+]
+\addplot[fill=cBG, draw=black!80, error bars/.cd, y dir=both, y explicit] coordinates {
+  (8 ms, 7.11) +- (0, 6.22)
+  (15 ms, 45.11) +- (0, 40.63)
+  (30 ms, 68.44) +- (0, 77.52)
+};
+\node[font=\footnotesize\bfseries, text=cBG, anchor=south] at (axis cs:8 ms,18) {7.1};
+\node[font=\footnotesize\bfseries, text=cBG, anchor=south] at (axis cs:15 ms,91) {45.1};
+\node[font=\footnotesize\bfseries, text=cBG, anchor=south] at (axis cs:30 ms,152) {68.4};
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

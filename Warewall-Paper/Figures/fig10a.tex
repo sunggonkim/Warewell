@@ -1,0 +1,57 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIolat}{HTML}{93C5FD}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaP}{HTML}{F59E0B}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+\definecolor{cElast}{HTML}{0D9488}
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1E3A8A}
+\definecolor{cIdle}{HTML}{ECFDF5}
+
+\begin{document}
+\begin{tikzpicture}
+
+\begin{axis}[
+    width=5.8cm, height=3.20cm,
+    ybar=0pt,
+    bar width=9pt,
+    ymin=0, ymax=118,
+    ytick={0,30,60,90},
+    ylabel={Writes (KiB/op, $\downarrow$)},
+    ylabel style={font=\small, yshift=-3pt},
+    yticklabel style={font=\footnotesize},
+    xtick={1,2,3,4.2,5.2,6.2},
+    xticklabels={Lin 1T,POSIX,RPO 1s,Lin M4,$G_{\text{coal}}$,RPO M4},
+    xticklabel style={font=\scriptsize, rotate=28, anchor=east},
+    enlarge x limits=0.14,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!70, line width=0.7pt},
+]
+\addplot[ybar, bar shift=0pt, fill=cLinux, draw=black!85] coordinates {(1,80.35)(4.2,45.36)};
+\addplot[ybar, bar shift=0pt, fill=cMeta!75, postaction={pattern=north east lines}, draw=black!85] coordinates {(2,87.17)(5.2,31.85)};
+\addplot[ybar, bar shift=0pt, fill=cMetaRPO, draw=black!85] coordinates {(3,10.79)(6.2,7.75)};
+
+\node[font=\scriptsize, anchor=south] at (axis cs:1,82.5) {80.4};
+\node[font=\scriptsize, anchor=south] at (axis cs:2,89.5) {87.2};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,13) {10.8};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:3,30) {(7.5$\times$)};
+\node[font=\scriptsize, anchor=south] at (axis cs:4.2,47.5) {45.4};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:5.2,34) {31.9};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:5.2,51) {(-30\%)};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:6.2,10) {7.8};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:6.2,27) {(5.9$\times$)};
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

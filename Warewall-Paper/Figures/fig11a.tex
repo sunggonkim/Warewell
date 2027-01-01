@@ -1,0 +1,71 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIolat}{HTML}{93C5FD}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaP}{HTML}{F59E0B}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+\definecolor{cElast}{HTML}{0D9488}
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1E3A8A}
+\definecolor{cIdle}{HTML}{ECFDF5}
+
+\begin{document}
+\begin{tikzpicture}
+
+\begin{axis}[
+    name=t1,
+    width=6.4cm, height=3.15cm,
+    xmin=0, xmax=36,
+    ymin=0, ymax=860,
+    xtick={0,6,12,18,24,30,36},
+    ytick={0,200,400,600},
+    xlabel={Time (s)},
+    ylabel={SQLite TPS ($\uparrow$)},
+    xlabel style={font=\footnotesize, yshift=2pt},
+    ylabel style={font=\small, text=cFG, yshift=-3pt},
+    tick label style={font=\footnotesize},
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!70, line width=0.7pt},
+    clip=false,
+]
+\fill[cIdle, opacity=0.85] (axis cs:12,0) rectangle (axis cs:24,860);
+\node[font=\scriptsize\bfseries, text=black!75] at (axis cs:6.0,760) {Burst 1};
+\node[font=\scriptsize\bfseries, text=black!75] at (axis cs:18.0,760) {FG Idle};
+\node[font=\scriptsize\bfseries, text=black!75] at (axis cs:30.0,760) {Burst 2 (3s)};
+\draw[dashed, gray!70, line width=0.55pt] (axis cs:12,0) -- (axis cs:12,860);
+\draw[dashed, gray!70, line width=0.55pt] (axis cs:24,0) -- (axis cs:24,860);
+
+\addplot[color=cFG, line width=1.25pt, mark=*, mark size=1.1pt] coordinates {
+  (1,156)(2,112)(3,89)(4,86)(5,89)(6,89)(7,91)(8,92)(9,97)(10,174)(11,409)(12,574)(13,0)(14,0)(15,0)(16,0)(17,0)(18,0)(19,0)(20,0)(21,0)(22,0)(23,0)(24,0)(25,228)(26,293)(27,360)(28,550)(29,423)(30,437)(31,505)(32,591)(33,567)(34,570)(35,616)(36,600)
+};
+\end{axis}
+\begin{axis}[
+    at={(t1.south west)}, anchor=south west,
+    width=6.4cm, height=3.15cm,
+    xmin=0, xmax=36,
+    ymin=0, ymax=200,
+    axis y line*=right,
+    axis x line=none,
+    ytick={0,50,100,150,200},
+    ylabel={BG ops/s},
+    ylabel style={font=\small, text=cBG, yshift=-5pt},
+    yticklabel style={font=\footnotesize, text=cBG},
+    axis line style={draw=cBG!75, line width=0.7pt},
+]
+\addplot[color=cBG, densely dashed, line width=1.1pt, mark=square*, mark size=1.0pt] coordinates {
+  (1,49)(2,76)(3,89)(4,87)(5,90)(6,91)(7,93)(8,94)(9,100)(10,89)(11,40)(12,10)(13,9)(14,22)(15,48)(16,77)(17,103)(18,117)(19,136)(20,135)(21,129)(22,138)(23,138)(24,135)(25,85)(26,78)(27,63)(28,20)(29,39)(30,43)(31,25)(32,4)(33,5)(34,3)(35,3)(36,3)
+};
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

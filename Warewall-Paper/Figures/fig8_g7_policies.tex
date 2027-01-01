@@ -139,8 +139,8 @@
 % io.max trade-off line (wiops=4 -> wiops=10) with exact 95% CI
 \addplot[color=cIomax, line width=0.9pt, mark=square*, mark size=2.1pt, error bars/.cd, y dir=both, y explicit]
   coordinates {(4.07,7.57) +- (0,1.18) (10.07,8.60) +- (0,1.73)};
-\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:4.4,9.8) {w4};
-\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:10.07,11.2) {w10};
+\node[font=\tiny, text=cIomax, anchor=south west] at (axis cs:4.2,11.2) {w4};
+\node[font=\tiny, text=cIomax, anchor=south] at (axis cs:10.5,11.8) {w10};
 
 % Linux unprotected (exact mean 28.31 ms, exact 95% CI +-23.96 ms; clipped at ymax=35)
 \addplot[only marks, mark=triangle*, mark size=2.5pt, color=cLinux, error bars/.cd, y dir=both, y explicit]
@@ -150,10 +150,10 @@
 % meta_ext strict-POSIX frontier (Wear/TailG, Auto, ElasticFair) with exact 95% CI
 \addplot[color=cMeta, line width=1.0pt, mark=*, mark size=2.2pt, error bars/.cd, y dir=both, y explicit]
   coordinates {(2.83,6.89) +- (0,0.18) (3.85,7.29) +- (0,0.35) (11.27,7.63) +- (0,0.41)};
-\node[font=\tiny\bfseries, text=cMeta, anchor=north west] at (axis cs:1.95,6.0) {TailG/Wear};
-\node[font=\tiny\bfseries, text=cMeta, anchor=south east] at (axis cs:3.7,14.5) {Auto};
-\draw[cMeta!75, line width=0.45pt] (axis cs:3.5,14.5) -- (axis cs:3.82,7.9);
-\node[font=\tiny\bfseries, text=cElast, anchor=north] at (axis cs:12.5,6.0) {Elast};
+\node[font=\tiny\bfseries, text=cMeta, anchor=north west] at (axis cs:1.85,5.6) {TailG/Wear};
+\node[font=\tiny\bfseries, text=cMeta, anchor=south] at (axis cs:2.55,19.5) {Auto};
+\draw[cMeta!75, line width=0.45pt] (axis cs:2.85,19.0) -- (axis cs:3.78,8.1);
+\node[font=\tiny\bfseries, text=cElast, anchor=north] at (axis cs:12.8,5.6) {Elast};
 
 % meta_ext-RPO (exploratory opt-in) with exact 95% CI
 \addplot[only marks, mark=diamond*, mark size=2.8pt, color=cMetaRPO, error bars/.cd, y dir=both, y explicit]

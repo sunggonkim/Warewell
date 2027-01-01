@@ -1,0 +1,54 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIolat}{HTML}{93C5FD}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaP}{HTML}{F59E0B}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+\definecolor{cElast}{HTML}{0D9488}
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1E3A8A}
+\definecolor{cIdle}{HTML}{ECFDF5}
+
+\begin{document}
+\begin{tikzpicture}
+
+\begin{axis}[
+    width=4.8cm, height=3.15cm,
+    ybar,
+    bar width=14pt,
+    ymin=0, ymax=28,
+    ytick={0,5,10,15,20},
+    symbolic x coords={8 ms,15 ms,30 ms},
+    xtick=data,
+    xlabel={Target SLO},
+    ylabel={SQLite P99 (ms, $\downarrow$)},
+    xlabel style={font=\footnotesize, yshift=1pt},
+    ylabel style={font=\small, text=cFG, yshift=-3pt},
+    yticklabel style={font=\footnotesize},
+    xticklabel style={font=\footnotesize},
+    enlarge x limits=0.30,
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    axis line style={draw=black!70, line width=0.7pt},
+]
+\addplot[fill=cFG, draw=black!80, error bars/.cd, y dir=both, y explicit] coordinates {
+  (8 ms, 8.05) +- (0, 1.11)
+  (15 ms, 10.28) +- (0, 5.68)
+  (30 ms, 13.22) +- (0, 6.02)
+};
+\node[font=\footnotesize\bfseries, text=cFG, anchor=south] at (axis cs:8 ms,9.8) {8.1};
+\node[font=\footnotesize\bfseries, text=cFG, anchor=south] at (axis cs:15 ms,16.8) {10.3};
+\node[font=\footnotesize\bfseries, text=cFG, anchor=south] at (axis cs:30 ms,20.2) {13.2};
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

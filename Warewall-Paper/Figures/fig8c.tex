@@ -1,0 +1,68 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns}
+\pgfplotsset{compat=1.18}
+
+\definecolor{cLinux}{HTML}{334155}
+\definecolor{cIolat}{HTML}{93C5FD}
+\definecolor{cIocost}{HTML}{3B82F6}
+\definecolor{cIomax}{HTML}{1E3A8A}
+\definecolor{cMeta}{HTML}{E05A1E}
+\definecolor{cMetaP}{HTML}{F59E0B}
+\definecolor{cMetaRPO}{HTML}{B83A08}
+\definecolor{cElast}{HTML}{0D9488}
+\definecolor{cFG}{HTML}{E05A1E}
+\definecolor{cBG}{HTML}{1E3A8A}
+\definecolor{cIdle}{HTML}{ECFDF5}
+
+\begin{document}
+\begin{tikzpicture}
+
+\begin{axis}[
+    width=5.6cm, height=3.35cm,
+    xmode=log,
+    log basis x=10,
+    xmin=1.7, xmax=80,
+    ymin=-2, ymax=38,
+    xtick={2,5,10,25,60},
+    xticklabels={2,5,10,25,60},
+    ytick={0,10,20,30},
+    xlabel={App Bg ops/s ($\uparrow$)},
+    ylabel={SQLite P99 (ms, $\downarrow$)},
+    xlabel style={font=\footnotesize, yshift=2pt},
+    ylabel style={font=\small, yshift=-3pt},
+    tick label style={font=\footnotesize},
+    ymajorgrids=true,
+    xmajorgrids=true,
+    grid style={dashed, gray!35},
+    axis line style={draw=black!70, line width=0.7pt},
+]
+\addplot[dashed, black!70, line width=0.8pt, domain=1.9:76] {6.77};
+\node[font=\scriptsize, text=black!75, anchor=north east] at (axis cs:75,6.0) {FG-only 6.77};
+
+\addplot[color=cIomax, line width=1.0pt, mark=square*, mark size=2.3pt, error bars/.cd, y dir=both, y explicit]
+  coordinates {(4.07,7.57) +- (0,1.18) (10.07,8.60) +- (0,1.73)};
+\node[font=\scriptsize, text=cIomax, anchor=south west] at (axis cs:4.1,11.0) {w4};
+\node[font=\scriptsize, text=cIomax, anchor=south] at (axis cs:10.5,11.8) {w10};
+
+\addplot[only marks, mark=triangle*, mark size=2.8pt, color=cLinux, error bars/.cd, y dir=both, y explicit]
+  coordinates {(58.36,28.31) +- (0,23.96)};
+\node[font=\scriptsize, text=cLinux, anchor=east] at (axis cs:48,28.5) {Linux};
+
+\addplot[color=cMeta, line width=1.1pt, mark=*, mark size=2.4pt, error bars/.cd, y dir=both, y explicit]
+  coordinates {(2.83,6.89) +- (0,0.18) (3.85,7.29) +- (0,0.35) (11.27,7.63) +- (0,0.41)};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=north west] at (axis cs:1.8,5.6) {TailG/Wear};
+\node[font=\scriptsize\bfseries, text=cMeta, anchor=south] at (axis cs:2.5,21.0) {Auto};
+\draw[cMeta!80, line width=0.55pt] (axis cs:2.75,20.5) -- (axis cs:3.75,8.2);
+\node[font=\scriptsize\bfseries, text=cElast, anchor=north] at (axis cs:12.5,5.6) {Elast};
+
+\addplot[only marks, mark=diamond*, mark size=3.0pt, color=cMetaRPO, error bars/.cd, y dir=both, y explicit]
+  coordinates {(26.41,7.03) +- (0,0.34)};
+\node[font=\scriptsize\bfseries, text=cMetaRPO, anchor=south] at (axis cs:26.41,9.0) {RPO};
+\end{axis}
+
+\end{tikzpicture}
+\end{document}

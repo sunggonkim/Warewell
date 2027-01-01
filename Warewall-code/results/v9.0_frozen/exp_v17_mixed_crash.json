@@ -1,0 +1,33 @@
+{
+  "kernel": "Linux bigdatalab 7.4.0-meta_ext+ #40 SMP PREEMPT_DYNAMIC Fri Jan  1 09:52:04 KST 2027 aarch64 GNU/Linux",
+  "timestamp_utc": "2027-01-01T04:54:35Z",
+  "mixed_crash": {
+    "pass": true,
+    "replays": 300,
+    "fifo_replays": 150,
+    "reordered_replays": 150,
+    "log_entries": 1078,
+    "flush_epochs": 174,
+    "e2fsck_pass": 300,
+    "sqlite_integrity_pass": 300,
+    "zero_byte_json": 0,
+    "corrupt_json": 0
+  },
+  "root_cause_1t_posix": {
+    "linux": {
+      "ops": 250,
+      "total_mib": 19.37,
+      "kib_per_op": 79.33
+    },
+    "meta_ext_coal0_no_preflush": {
+      "ops": 250,
+      "total_mib": 32.34,
+      "kib_per_op": 132.45
+    },
+    "meta_ext_coal15_preflush": {
+      "ops": 250,
+      "total_mib": 29.03,
+      "kib_per_op": 118.91
+    }
+  }
+}

@@ -1,12 +1,19 @@
 \section{Discussion and Failure Anatomy}\label{sec:discussion}
 
-\noindent\textbf{Boundary Anatomy: Where \METAEXT Stops.}
-(1)~\emph{Single-writer POSIX floor:} one sequential \texttt{fsync} writer cannot batch barriers (+8.5\%), whereas $M{=}4$+$G_{\text{coal}}$ consolidates metadata and opt-in \METARPO cuts atomic-replace writes 3.73--7.45$\times$ (excl.\ multi-file DBs, \texttt{O\_TMPFILE}, hard/cross-dir links).
-(2)~\emph{Per-verdict clamp:} the 200~ms cap prevents starvation, bounding $N$-thread bursts to $N/0.2$~ops/s unless paired with \texttt{pids.max}.
-(3)~\emph{SSD SLC dynamics:} SLC cache exhaustion shifts baselines mid-soak, requiring warm-up and interleaved trials.
+\noindent\textbf{Strict-POSIX vs.\ Opt-In RPO: Honest Performance Boundaries.}
+Our matched-rate evaluation (\S\ref{sec:eval_g7}) separates two distinct regimes.
+When background tenants issue data-heavy writes at identical background rates (\texttt{io.max wiops=4}), strict-POSIX \METAEXT matches \texttt{io.max} mean throughput ($p{=}0.366$) while tightening P99 variance by 3.3--6.5$\times$ by pacing before filesystem locks.
+By contrast, strict-POSIX \METAEXT provides structural isolation where data-IOPS proxies fail---0-byte \texttt{ZeroXattr} (1.86$\times$), intra-container \texttt{AppAware} (241.5$\times$), \texttt{SyncShield} (2.81--3.08$\times$), buffered \texttt{write(2)} \texttt{delalloc} (4.15$\times$), and 16-thread bursts without \texttt{pids.max} (1.91$\times$, $-$52.3\% P99).
+Conversely, simultaneous Pareto gains in both foreground TPS and multi-fold background progress rely on opt-in \METARPO's 500--1,000~ms durability relaxation, which still beats an equal-RPO 500~ms-batched \texttt{io.max} baseline (748.3 vs.\ 709.1~TPS, 7.22 vs.\ 10.27~MiB/s) with kernel-enforced \texttt{i\_nlink==1} and cross-dir sync fallbacks.
 
-\noindent\textbf{Concurrency Hardening and Multi-FS Lessons.}
-\texttt{PROVE\_LOCKING=y} and audit caught re-entrant syncs, \texttt{OverlayFS} copy-up, \texttt{chown\_common} sleep, non-RCU lookups, and spinlock jump-label bugs, hardening \texttt{io\_uring}, \texttt{ext4\_rename} RPO, and ARM64 barriers (14/14+9/9 lockdep, 6/6+4/4 regressions, 0 splats).
+\noindent\textbf{Single-Writer POSIX Floor (+8.5\%) and $G_{\text{coal}}$ Scaling.}
+Controlled 1T open-loop experiments isolate why strict-POSIX pacing raises single-writer writes $+$8.5\% (80.35 to 87.17~KiB/op at 25~Hz): delaying a single writer triggers \texttt{filemap\_flush()} and splits \texttt{fsync(file)}/\texttt{fsync(dir)} into separate \texttt{jbd2} transactions, preventing piggybacking.
+With $M{\ge}4$ writers, pre-lock pacing aligns updates into shared transactions, and $K$-group sharded $G_{\text{coal}}$ ($K{=}\min(4,\max(\text{ngroups}/8,1))$) matches \texttt{b\_meta\_slots[4]} 1:1 to avoid \texttt{ext4\_lock\_group()} contention at $M{>}4$.
 
-\noindent\textbf{Hardware Scope and Future Work.}
-We measure host writes (not FTL) on ARM64 flash and 24-thread \texttt{x86\_64} NVMe/SATA; 128-core NVMe, \texttt{XFS}/\texttt{F2FS} locality, per-cgroup wait queues, and stateless BPF kfunc/\texttt{ioctl} \texttt{slot\_bind} remain future work.
+\noindent\textbf{Four-FS Asymmetry and Maintenance Surface.}
+Feature depth is asymmetric across filesystems: \texttt{ext4}/\texttt{jbd2} (354~LOC) implements full \texttt{kworker} \texttt{delalloc}, checkpoint home-WB, $G_{\text{coal}}$, and RPO, whereas \texttt{XFS}/\texttt{F2FS}/\texttt{Btrfs} (186~LOC) focus on sync commit charging (\texttt{XFS}/\texttt{F2FS} \texttt{kworker} and \texttt{Btrfs} delayed-ref P99 remain future work).
+Exposing 29 zero-lock points across four FSes takes 2,735~LOC (49 files)---larger than \texttt{cache\_ext}'s $\approx$200~LOC---making \METAEXT a specialized storage-isolation architecture.
+
+\noindent\textbf{Dynamic Inodes, Hardware Scope, and Upstreaming.}
+\texttt{AppAware} currently registers static \texttt{(dev\_id, ino)} pairs, requiring re-registration across \textit{PostgreSQL} WAL rotation or \textit{SQLite} \texttt{VACUUM}; directory/filename-pattern BPF kfuncs are a natural next step.
+We measure host writes (not NAND FTL WAF) on ARM64 flash and 24-thread \texttt{x86\_64} native SATA plus \DIRECTIO-loop NVMe; raw 128-core NVMe, FTL telemetry, and stateless BPF kfunc/\texttt{ioctl} \texttt{slot\_bind} for upstreaming remain future work.
